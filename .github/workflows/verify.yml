@@ -18,6 +18,14 @@ jobs:
           node tests/v04_gameplay.test.cjs
           node tests/browser_runtime.test.cjs
           node tests/v05_biomes_boss.test.cjs
+      - name: Actual headless Chrome gameplay smoke
+        run: python tests/chrome_smoke.py
+      - name: Upload real browser screenshot evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-factory-browser-visual-evidence
+          path: browser-evidence/
+          if-no-files-found: error
       - name: Upload browser prototype
         uses: actions/upload-artifact@v4
         with:
