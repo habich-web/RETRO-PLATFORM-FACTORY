@@ -53,7 +53,7 @@ const profileSelect=document.querySelector('#profile'),themeSelect=document.quer
 const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0;
-function bestKey(){return 'retro-platform-v04:'+world.profile+':'+world.theme+':'+seed}
+function bestKey(){return 'retro-platform-v05:'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
  if(bestTime===null||seconds<bestTime){
@@ -66,7 +66,8 @@ function reset(customSeed){
  hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,health:3,invuln:0};
  won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;deaths=0;elapsedFrames=0;particles=[];accumulator=0;
  bestTime=loadBest();seedInput.value=String(seed);pauseButton.textContent='Pause';
- status.textContent='Seed '+seed+' — explore this biome, collect sky relics, then stomp the Sentinel three times to open the portal!';
+ const biomeTip={forest:'Healing mushrooms boost your jump.',ember:'Wait for heat vents to cool.',twilight:'Ride updraft columns into the sky.'}[world.theme];
+ status.textContent='Seed '+seed+' — '+biomeTip+' Stomp the Sentinel three times to open the portal!';
 }
 function playSeed(){
  const raw=seedInput.value.trim(),parsed=Number(raw);
