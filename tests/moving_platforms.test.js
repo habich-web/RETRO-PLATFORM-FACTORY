@@ -17,6 +17,16 @@ for(const profile of Object.keys(PROFILES)){
 }
 const bad=generate(1);bad.platforms[1].x+=200;
 assert.equal(validateStage(bad).ok,false,'Invalid gaps must be detected');
+// Keep all generated moving platforms inside the playable world for every profile.
+for(const profile of Object.keys(PROFILES))
+ for(const theme of Object.keys(THEMES))
+  for(let seed=100;seed<200;seed++){
+   const stage=generate(seed,profile,theme);
+   for(const m of stage.movingPlatforms){
+    assert.ok(m.originX-m.range>=0,'Moving platform exits left boundary');
+    assert.ok(m.originX+m.range+m.w<=stage.length,'Moving platform exits right boundary');
+   }
+  }
 for(const mutation of [
  m=>{m.originX=-10;},
  m=>{m.originX=Number.NaN;},
