@@ -59,7 +59,7 @@ const modeSelect=document.querySelector('#mode'),nextButton=document.querySelect
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null;
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0};
-function bestKey(){return 'retro-platform-v06:'+world.profile+':'+world.theme+':'+seed}
+function bestKey(){return 'retro-platform-v07:'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
  if(bestTime===null||seconds<bestTime){
@@ -280,7 +280,16 @@ function update(){
  if(!died&&hero.x>world.finish-45&&world.boss.defeated){
   won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
   medal=PlatformFactory.completionMedal(deaths,world.relics.filter(r=>r.got).length,world.relics.length,elapsedFrames);
-  status.textContent=medal+' medal! Stage complete: '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
+  const totals=campaignTotals();
+  if(campaignCount===3&&campaignLevel<2){
+   saveCampaignCheckpoint();nextButton.disabled=false;
+   status.textContent=medal+' medal! World '+(campaignLevel+1)+'/3 complete · '+score+
+    ' points. Press N or Next world to continue.';
+  }else if(campaignCount===3){
+   try{localStorage.setItem(CAMPAIGN_SAVE,'')}catch{}
+   status.textContent='CAMPAIGN CLEARED! '+totals.score+' total points, '+totals.relics+
+    '/9 relics, '+totals.retries+' retries. Press R for a new campaign.';
+  }else status.textContent=medal+' medal! Stage complete: '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
   burst(hero.x,hero.y,'#f5d6ff',30);
  }
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life--;}
@@ -399,24 +408,39 @@ function draw(){
  }
  const guardian=world.boss;
  for(const shot of guardian.shots){
-  const pulse=.5+.5*Math.sin(frame*.34);
-  rect(shot.x-5,shot.y-4,shot.w+10,shot.h+8,'#765cbe');
-  rect(shot.x,shot.y,shot.w,shot.h,pulse>.5?'#b8f5ff':'#e5b3ff');
-  rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,'#fff5cf');
+  const colors=shot.type==='cinder'?['#b44347','#ff9c40','#fff3b1']:
+   shot.type==='arc'?['#5060b4','#8ff3ff','#ffffff']:
+   ['#4e8a65','#8be7a1','#fffcc9'];
+  rect(shot.x-5,shot.y-4,shot.w+10,shot.h+8,colors[0]);
+  rect(shot.x,shot.y,shot.w,shot.h,colors[1]);
+  rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,colors[2]);
  }
  if(!guardian.defeated){
   ctx.globalAlpha=guardian.hitCooldown>0&&frame%6<3?.55:1;
-  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,'#54345d');
-  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,'#e4b7f5');
-  rect(guardian.x+7,guardian.y-7,12,22,'#ac6acc');
-  rect(guardian.x+37,guardian.y-7,12,22,'#ac6acc');
+  const armor=guardian.variant==='ember'?['#833747','#f3a156','#ffe3aa']:
+   guardian.variant==='twilight'?['#315779','#8ee9ec','#cceaff']:
+   ['#376e59','#b6dd86','#edfcbb'];
+  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,armor[0]);
+  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,armor[1]);
+  rect(guardian.x+7,guardian.y-7,12,22,armor[0]);
+  rect(guardian.x+37,guardian.y-7,12,22,armor[0]);
+  if(guardian.variant==='ember'){
+   rect(guardian.x+18,guardian.y-19,10,14,'#ffb04c');
+   rect(guardian.x+30,guardian.y-28,8,24,'#f96b52');
+  }else if(guardian.variant==='twilight'){
+   rect(guardian.x-3,guardian.y+11,8,30,'#74e3ff');
+   rect(guardian.x+52,guardian.y+11,8,30,'#74e3ff');
+  }else{
+   rect(guardian.x+17,guardian.y-19,7,15,'#99de86');
+   rect(guardian.x+31,guardian.y-19,7,15,'#99de86');
+  }
   rect(guardian.x+14,guardian.y+24,10,9,'#fff0ae');
   rect(guardian.x+33,guardian.y+24,10,9,'#fff0ae');
   rect(guardian.x+12,guardian.y+45,guardian.w-24,5,'#d18dda');
   const period=160+(guardian.health-3)*30;
   if(guardian.attackTimer>period-30){
-   rect(guardian.x-14,guardian.y+18,18,18,'#ffb9f4');
-   rect(guardian.x-11,guardian.y+22,12,10,'#fff4bf');
+   rect(guardian.x-14,guardian.y+18,18,18,armor[1]);
+   rect(guardian.x-11,guardian.y+22,12,10,armor[2]);
   }
   ctx.globalAlpha=1;
   rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
@@ -449,27 +473,38 @@ function draw(){
  const relicCount=world.relics.filter(r=>r.got).length;
  const elapsed=(elapsedFrames/60).toFixed(1);
  ctx.fillStyle='#fff';ctx.font='bold 17px monospace';
- ctx.fillText('SHARDS '+score+'   RELICS '+relicCount+'/'+world.relics.length+
-  '   CHECKPOINT '+(checkpointIndex+1)+'/'+world.checkpoints.length+
-  '   RETRIES '+deaths+'   TIME '+elapsed+'s',22,35);
+ ctx.fillText('WORLD '+(campaignLevel+1)+'/'+campaignCount+'  SHARDS '+score+
+  '  RELICS '+relicCount+'/'+world.relics.length+
+  '  CP '+(checkpointIndex+1)+'/'+world.checkpoints.length+
+  '  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35);
  ctx.font='14px monospace';
  ctx.fillStyle='#e4d4ff';
- ctx.fillText('SEED '+seed+'   '+world.profile.toUpperCase()+' / '+world.theme.toUpperCase()+
-  '   HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(3-hero.health)+
-  '   DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
-  '   SENTINEL '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3'),22,59);
+ ctx.fillText('RUN '+rootSeed+'  '+stageTitle()+
+  '  HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(3-hero.health)+
+  '  DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
+  '  BOSS '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3')+
+  '  TOTAL '+campaignTotals().score,22,59);
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
  ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
  if(won||paused){
-  ctx.fillStyle='#17132be8';ctx.fillRect(228,179,504,157);
+  ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
   ctx.fillStyle='#fff';ctx.font='bold 31px monospace';
-  ctx.fillText(won?'STAGE COMPLETE!':'PAUSED',won?315:416,230);
+  const campaignDone=won&&campaignCount===3&&campaignLevel===2;
+  const heading=!won?'PAUSED':campaignDone?'CAMPAIGN CLEARED!':'WORLD COMPLETE!';
+  ctx.fillText(heading,campaignDone?307:won?317:416,209);
   ctx.font='18px monospace';
-  ctx.fillText(won?'Press T to retry, or R for a new stage':'Press P or Resume to continue',won?274:318,266);
+  const instruction=!won?'Press P or Resume to continue':
+   campaignCount===3&&campaignLevel<2?'Press N or Next World to continue':
+   'Press T to retry, or R for a new run';
+  ctx.fillText(instruction,260,250);
   if(won){
    ctx.fillStyle=medal==='GOLD'?'#ffde82':medal==='SILVER'?'#dce4ef':'#e9ad83';
-   ctx.fillText(medal+' MEDAL  ·  Time '+elapsed+'s  ·  Relics '+relicCount+'/'+world.relics.length,280,302);
+   ctx.fillText(medal+' MEDAL  ·  Time '+elapsed+'s  ·  Relics '+relicCount+'/'+world.relics.length,275,287);
+   const totals=campaignTotals();
+   ctx.fillStyle='#c3f5e5';
+   ctx.fillText('CAMPAIGN  '+totals.score+' PTS   '+totals.relics+'/'+(campaignCount*3)+
+    ' RELICS   '+totals.retries+' RETRIES',260,320);
   }
  }
 }
