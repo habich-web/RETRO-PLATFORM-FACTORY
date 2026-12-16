@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact}=require('../generator.js');
+const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
 for(const profile of Object.keys(PROFILES)){
  for(const theme of Object.keys(THEMES)){
   const a=generate(12345,profile,theme),b=generate(12345,profile,theme);
@@ -72,5 +72,22 @@ assert.equal(resolveEnemyContact(
  {x:122,y:359,w:28,h:42,vy:9},enemy,NaN),null,
  'Nonfinite previous position must be ignored');
 
+// Patrols clamp to the platform corridor at turns; no overshoot into gaps.
+const patrol={x:149,min:100,max:150,dir:1};
+assert.equal(advanceEnemyPatrol(patrol,1.9),true);
+assert.equal(patrol.x,150);
+assert.equal(patrol.dir,-1);
+assert.equal(advanceEnemyPatrol(patrol,1.9),true);
+assert.ok(patrol.x>=100 && patrol.x<150);
+patrol.x=100.5;patrol.dir=-1;
+assert.equal(advanceEnemyPatrol(patrol,1.9),true);
+assert.equal(patrol.x,100);
+assert.equal(patrol.dir,1);
+const frozen={...patrol};
+assert.equal(advanceEnemyPatrol(patrol,-1),false,'Negative patrol speed rejected');
+assert.deepEqual(patrol,frozen,'Invalid speed never mutates the enemy');
+assert.equal(advanceEnemyPatrol({x:0,min:9,max:1,dir:1},2),false,
+ 'Inverted patrol corridor rejected');
+console.log('Bounded enemy patrol turning behavior: PASS');
 console.log('Enemy stomp and side-contact classification: PASS');
 console.log('Generator determinism, bounds, profile/theme matrix: PASS');
