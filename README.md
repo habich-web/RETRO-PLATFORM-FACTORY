@@ -1,49 +1,50 @@
 # Retro Platform Factory
 
-Original, standalone browser-based 2D platform game generator with procedural levels, themes, three movement profiles, original pixel-style characters and no external runtime dependencies.
+An original, offline playable 2D platform game generator with procedural stages, three movement physics modes, three world biomes, original Canvas pixel-art, enemies, powerups, checkpoints and theme-specific boss battles. It is still a prototype, not yet a full generalized game factory.
 
-## Play prototype 0.6
+## Play version 0.7
 
-**Easy offline launch:** download the `platform-factory-browser-prototype` artifact from a successful GitHub Actions run (or download a direct ZIP/standalone HTML prepared from this build), extract it, and double-click `index.html`. Keep `generator.js` in the same folder as `index.html`.
+Download the latest successful `platform-factory-browser-prototype` artifact or the provided direct-release ZIP, extract both `index.html` and `generator.js`, and double-click `index.html`. The game runs offline in a modern desktop browser with no installation or server.
 
-Choose Precision, Momentum or Explorer movement and one of three themed worlds; generate a new stage or enter a world seed to replay the same layout.
+**New: 3-World Campaign** is the default mode. Select a starting world, physics profile and optional numerical seed. Each completed world leads to the next biome, with a different stage seed, enemies, layout, hazards and a distinctive Sentinel variant. You visit all three worlds once in a rotation; complete all three bosses to clear the campaign. **Single Stage** mode remains available for quick play and speedruns.
 
 ### Controls
 
 | Key / controller | Action |
 | --- | --- |
 | A / D or left/right arrow | Move |
-| Space / W / up arrow | Jump (buffered, with coyote time) |
-| **Shift / K** or onscreen DASH | **Dash**, a short horizontal burst with cooldown; destroy/parry energy bolts while dashing |
-| **Standard gamepad left stick or D-pad** | Move |
-| **Gamepad A** | Jump |
-| **Gamepad B or right shoulder** | Dash |
-| P | Pause / resume |
-| T | Replay the current seed |
-| R | Generate another seed |
+| Space / W / up arrow | Jump (includes input buffering and coyote time) |
+| Shift / K | Dash and parry enemy energy projectiles |
+| P | Pause or resume |
+| T | Retry **current world** without losing earlier campaign clears |
+| N or **Next world** button | After defeating the guardian, continue to the next campaign world |
+| R or **New run** button | Start a new procedurally generated campaign |
+| **Resume saved campaign** | Resume from your most recent completed-world checkpoint, if any |
+| Touch buttons | Move / jump / dash on touchscreen devices |
+| Gamepad left stick or D-pad | Move |
+| Gamepad A / B | Jump / dash |
 
-Touch buttons (left, right, jump and dash) are available on touch devices. The game auto-pauses if the tab loses focus.
+### New in 0.7
 
-### New in 0.6
+- **Full three-stage campaign loop**: the chosen starting world determines the rotation through Verdant Ruins, Ember Canyons and Twilight Peaks, all with deterministic stage seeds. Completion unlocks **Next world** (N); finishing the third ends the campaign.
+- **Cumulative campaign statistics**: shards, sky relics, retries and time across all three levels appear in the HUD and end-of-world summary.
+- **Safe local campaign checkpoints**: after completing world 1 or 2, the seed, mode, movement profile, aggregated performance and health carry-over are stored in browser localStorage. Resume later with one click. The data remains on your computer, not uploaded.
+- **Three visually and mechanically distinct Sentinel variants**:
+  - Verdant Ruins: **Forest Sentinel**, fires gravity-affected arcing seed pods.
+  - Ember Canyons: **Cinder Sentinel**, fires faster, lower horizontal flame shots.
+  - Twilight Peaks: **Storm Sentinel**, fires vertically oscillating electric bolts.
+- **Boss-specific styling**: new palettes and distinct horns/head details for each Guardian, plus matching projectile effects.
+- **Choice of play mode**: Single Stage retains original version 0.6 style; the new Campaign mode is a longer goal with persistent chapter checkpoints.
+- **Regression coverage**: at least **5,400 generated campaign worlds** (200 base seeds × 9 start-theme/profile combinations × 3 stages) for unique seeds, biome rotation, consistency, boss projectile trajectories, and checkpoint logic. Node simulated DOM tests exercise UI stage transitions, retry, single-stage mode and browser-local save restoration.
+- **Actual-browser evidence**: GitHub Actions starts the game in headless Chrome and captures a screenshot, alongside the full Node gameplay checks.
 
-- **Active Sentinel boss combat:** the final guardian charges and fires visible energy projectiles toward the player within its arena. A 30-frame wind-up gives an advance warning. Firing rate increases as its health drops. Shots expire outside the arena; defeating the guardian clears them.
-- **Player dash** with a cooldown. Dash across short distances, avoid attacks, and parry incoming energy shots for bonus score. Both keyboard and touch control the same dash state; standard browser gamepads are supported when connected.
-- **Two recovery hearts** in each stage. Hearts are only consumed when health is missing, restoring up to three hearts; this supports more forgiving multi-phase boss attempts.
-- **Victory medals**: Gold for a no-death, all-relic run within 90 seconds; Silver for one or more relics with at most two retries; Bronze otherwise. Timing is based on the fixed 60 Hz simulation.
-- **More responsive visuals**: energy-bolt warning, animated projectiles, dash afterimages, floating heart pickups and medal on the victory screen.
-- **Expanded tests**: a new 1,980-stage seeded generation matrix plus tests for dash, heart recovery, boss projectile timing/culling and medal rules. Existing generator and simulated browser tests remain; GitHub also runs real headless Chrome startup and captures a screenshot.
+### Existing features retained
 
-### Retained gameplay
-
-- Three enemy types (runner, hopper and glider), stomps, invulnerability after damage and checkpoint respawn.
-- Verdant Ruins healing bounce mushrooms, Ember Canyons timed heat vents, Twilight Peaks lifting updrafts.
-- Three-heart health, Sentinel end boss with three stomps needed, portal unlocked only after victory.
-- Sixteen connected procedural platforms, moving platforms, spring pads, spikes, shards and rare relics.
-- 60 Hz fixed simulation, seeds, local best times, three movement profiles, touch controls and pause.
+Sixteen procedurally generated grounded platform segments per world, moving platforms, spring pads, three enemy archetypes, spikes, three optional relics, collectible hearts, themed interactive hazards, dash/parry, three-health system, checkpoints, three-hit Sentinel boss, medals, and touch/gamepad controls.
 
 ## Automated checks
 
-The GitHub workflow executes these commands on every push and pull request:
+The GitHub workflow runs on pushes and pull requests:
 
 ```sh
 python -m unittest discover -s tests -v
@@ -54,13 +55,12 @@ node tests/v04_gameplay.test.cjs
 node tests/browser_runtime.test.cjs
 node tests/v05_biomes_boss.test.cjs
 node tests/v06_dash_boss.test.cjs
+node tests/v07_campaign.test.cjs
 python tests/chrome_smoke.py
 ```
 
-The Chrome smoke test verifies that the page initializes in a real browser and produces screenshot evidence, **not** that a complete level has been played or that every visual detail is good. The JavaScript gameplay tests run in a simulated DOM/canvas and are not a substitute for a full visual/playthrough test.
+The Chrome smoke test proves browser initialization and screenshot generation; it does **not** prove an entire campaign was completed in a real browser or that visual assets passed expert QA. Simulated Node gameplay tests are more thorough functionally but also do not replace human visual review.
 
-## Scope and next milestones
+## Originality and future milestones
 
-This is a working original platform-game **prototype**, not yet a complete generalized game factory. Next priorities include a longer campaign/level sequence, richer unique pixel-sprite animation, boss variations by theme and automatic full playthrough testing. No copyrighted character likenesses, franchise maps, unlicensed sprites or music may be imported.
-
-The game works offline. Personal bests are saved in local browser storage when available; there is no telemetry.
+Only use original or appropriately licensed characters, sprites, levels, sounds and game mechanics. No direct copying of named games or recognizable franchise assets. Future milestones: original character/enemy animation sheets, more distinct bosses, multiple playable character classes, improved accessibility, automatic real-browser full-stage interaction tests and convenient local Windows distribution.

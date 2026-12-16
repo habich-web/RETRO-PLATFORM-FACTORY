@@ -25,9 +25,9 @@ function boot(){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  nodes.set('#game',canvas);
- nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';
+ nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
  });
@@ -93,6 +93,47 @@ b.frames(60,2);
 assert.equal(b.read('won'),true,'Defeated sentinel must open the portal');
 assert.ok(b.storage.size>0,'Best time saved when stage is completed');
 assert.equal(b.read('medal'),'BRONZE','Ordinary completion should award a bronze medal');
+assert.equal(b.read('campaignLevel'),0,'First world must be campaign stage zero');
+assert.equal(b.nodes.get('#next').disabled,false,'Next button unlocks after Sentinel defeat');
+const checkpoint=b.storage.get('platform-v07-campaign-checkpoint');
+assert.ok(checkpoint,'Winning world one must persist resumable progress');
+assert.equal(JSON.parse(checkpoint).level,1,'Resume checkpoint points to second world');
+b.key('KeyN');
+assert.equal(b.read('campaignLevel'),1,'N must enter world two');
+assert.equal(b.read('world.theme'),'ember','Campaign rotates into Ember Canyons');
+assert.equal(b.read('rootSeed'),123456,'Campaign retains original seed');
+assert.equal(b.read('seed'),PlatformFactory.campaignStageSeed(123456,1));
+assert.equal(b.read('won'),false,'Next world must start in playable state');
+assert.equal(b.nodes.get('#next').disabled,true,'Next world button resets after transition');
+b.key('KeyT');
+assert.equal(b.read('campaignLevel'),1,'Retry must restart current world, not campaign');
+b.read('world.boss.defeated=true;hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;');
+b.frames(60,2);
+assert.equal(b.read('won'),true,'World two win condition');
+b.key('KeyN');
+assert.equal(b.read('campaignLevel'),2,'N must reach final world');
+assert.equal(b.read('world.theme'),'twilight','Third world rotates to Twilight Peaks');
+b.read('world.boss.defeated=true;hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;');
+b.frames(60,2);
+assert.equal(b.read('won'),true,'Third world concludes campaign');
+assert.equal(b.read('nextStage()'),false,'Final win cannot create a fourth level');
+assert.ok(b.nodes.get('#status').textContent.includes('CAMPAIGN CLEARED'));
+assert.equal(b.read('campaignTotals().retries'),0);
+const restore=boot();
+restore.storage.set('platform-v07-campaign-checkpoint',checkpoint);
+restore.nodes.get('#resume').fire('click');
+assert.equal(restore.read('campaignLevel'),1,'A fresh tab must resume at saved stage');
+assert.equal(restore.read('rootSeed'),123456);
+assert.equal(restore.read('world.theme'),'ember');
+assert.equal(restore.read('won'),false);
+const single=boot();
+single.nodes.get('#mode').value='single';
+single.nodes.get('#mode').fire('change');
+assert.equal(single.read('campaignCount'),1);
+single.read('world.boss.defeated=true;hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;');
+single.frames(60,3);
+assert.equal(single.read('won'),true);
+assert.equal(single.read('nextStage()'),false,'Single stage mode must not advance campaign');
 const d=boot();
 assert.equal(d.read('hero.health'),3);
 d.read("hurt('test strike',false)");
@@ -132,14 +173,14 @@ z.frames(60,3);
 assert.equal(z.read('hero.health'),2,'World heart pickups should heal player');
 assert.equal(z.read('world.hearts[0].got'),true,'Used heart should disappear');
 // Dash through a Sentinel pulse parries it; ordinary pulse contact costs a heart.
-z.read('hero.x=world.boss.min-185;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
+z.read('hero.x=world.boss.min-40;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
  'hero.dashFrames=6;hero.dashDir=1;hero.dashCooldown=90;'+
  'world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
 const parryScore=z.read('score');
 z.frames(60,2);
 assert.equal(z.read('score'),parryScore+1,'Dash must parry energy projectile');
 assert.equal(z.read('world.boss.shots.length'),0,'Parried projectile removed');
-z.read('hero.x=world.boss.min-185;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
+z.read('hero.x=world.boss.min-40;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
  'hero.dashFrames=0;world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
 z.frames(60,2);
 assert.equal(z.read('hero.health'),1,'Normal energy projectile must damage player');

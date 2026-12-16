@@ -1,9 +1,10 @@
-"""Smoke-test the real local browser entrypoint using installed headless Chrome.
+"""Real-browser smoke across all three biome themes with reproducible screenshots.
 
-Unlike the Node DOM mocks, this executes index.html and generator.js in an
-actual browser engine. The captured PNG is evidence, not a visual-quality pass.
+This validates JS startup and nonempty PNG captures in Chromium, NOT a completed
+playthrough or aesthetic QA. No Python packages or screenshots from a mock.
 """
 from pathlib import Path
+import json
 import re
 import shutil
 import subprocess
@@ -26,9 +27,9 @@ COMMON = [
     "--disable-dev-shm-usage", "--no-first-run",
 ]
 
-def run(args):
+def run(args, url):
     result = subprocess.run(
-        [*COMMON, *args, URL], text=True, capture_output=True,
+        [*COMMON, *args, url], text=True, capture_output=True,
         encoding="utf-8", errors="replace", timeout=50, check=False,
     )
     if result.returncode:
@@ -36,23 +37,32 @@ def run(args):
         sys.exit(f"FAIL: Chrome exited with {result.returncode}")
     return result
 
-dom = run(["--dump-dom"]).stdout
-if not re.search(r"Seed \d+.*Sentinel", dom, flags=re.DOTALL):
-    (OUT / "browser-smoke-dom.html").write_text(dom, encoding="utf-8")
-    sys.exit("FAIL: browser JS did not replace initial status with a seeded gameplay status")
-if "<canvas" not in dom or "prototype 0.6" not in dom:
-    sys.exit("FAIL: canvas or version header missing from browser DOM")
-
-screenshot = OUT / "platform-v06.png"
-run([f"--screenshot={screenshot}"])
-if not screenshot.is_file() or screenshot.stat().st_size < 12000:
-    sys.exit("FAIL: browser screenshot missing or unusually small")
-if screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
-    sys.exit("FAIL: screenshot is not a PNG image")
-(OUT / "browser-smoke.txt").write_text(
-    f"PASS: Chrome browser started with {URL}; gameplay DOM initialized; "
-    f"PNG screenshot {screenshot.stat().st_size} bytes\n"
-    "This is browser smoke evidence, not a full playthrough or an expert visual review.\n",
-    encoding="utf-8"
-)
-print("PASS: actual Chrome DOM smoke and generated browser screenshot", screenshot)
+manifest = []
+for theme, label in [
+    ("forest", "VERDANT RUINS"),
+    ("ember", "EMBER CANYONS"),
+    ("twilight", "TWILIGHT PEAKS"),
+]:
+    url = f"{URL}?theme={theme}&seed=18484"
+    dom = run(["--dump-dom"], url).stdout
+    if not re.search(r'<p id="status"[^>]*>WORLD 1/3[^<]*' + label, dom):
+        (OUT / f"smoke-failure-{theme}.html").write_text(dom, encoding="utf-8")
+        sys.exit(f"FAIL: {theme} browser gameplay did not initialize")
+    if "<canvas" not in dom or "prototype 0.7" not in dom:
+        sys.exit("FAIL: canvas or version header missing from browser DOM")
+    screenshot = OUT / f"platform-v07-{theme}.png"
+    run([f"--screenshot={screenshot}"], url)
+    if not screenshot.is_file() or screenshot.stat().st_size < 12000:
+        sys.exit(f"FAIL: {theme} screenshot missing or unusually small")
+    if screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+        sys.exit("FAIL: screenshot is not a PNG image")
+    manifest.append({
+        "theme": theme, "seed": 18484,
+        "file": screenshot.name, "bytes": screenshot.stat().st_size,
+        "browser_startup": "pass",
+    })
+(OUT / "browser-smoke.json").write_text(
+    json.dumps({"version": "0.7", "browser": browser,
+                "full_playthrough_verified": False, "screenshots": manifest}, indent=2),
+    encoding="utf-8")
+print("PASS: actual headless Chrome gameplay startup and 3 biome PNG screenshots")

@@ -29,12 +29,13 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 </style>
 
 <main>
-<h2>RETRO PLATFORM FACTORY <small>— prototype 0.6</small></h2>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.7</small></h2>
 <div class="toolbar">
 <label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
 <label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
+<label>Mode <select id="mode"><option value="campaign">3-World Campaign</option><option value="single">Single Stage</option></select></label>
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
-<button id="play-seed">Play seed</button><button id="generate">New stage</button><button id="pause">Pause</button>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
 <div class="touch-controls" aria-label="Touch controls">
@@ -43,7 +44,7 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <button data-key="Space" aria-label="Jump">JUMP</button>
 <button data-key="ShiftLeft" aria-label="Dash">DASH</button>
 </div>
-<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new seed · Gamepad supported</p>
+<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · Gamepad supported</p>
 <p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
 </main>
 
@@ -54,23 +55,84 @@ const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),status=
 const W=960,H=540,keys=new Set(),ground=470;
 const profileSelect=document.querySelector('#profile'),themeSelect=document.querySelector('#theme');
 const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
+const modeSelect=document.querySelector('#mode'),nextButton=document.querySelector('#next'),resumeButton=document.querySelector('#resume');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null;
-function bestKey(){return 'retro-platform-v06:'+world.profile+':'+world.theme+':'+seed}
+let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0};
+function bestKey(){return 'retro-platform-v07:'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
  if(bestTime===null||seconds<bestTime){
   bestTime=seconds;try{localStorage.setItem(bestKey(),String(seconds))}catch{}
  }
 }
+const CAMPAIGN_SAVE='platform-v07-campaign-checkpoint';
+function campaignTotals(){
+ return {score:campaignStats.score+score,
+  relics:campaignStats.relics+world.relics.filter(r=>r.got).length,
+  retries:campaignStats.retries+deaths,frames:campaignStats.frames+elapsedFrames};
+}
+function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
+function loadLevel(index,carryHealth=3){
+ campaignLevel=index;
+ seed=PlatformFactory.campaignStageSeed(rootSeed,index);
+ const theme=PlatformFactory.campaignStageTheme(rootTheme,index);
+ world=PlatformFactory.generate(seed,profileSelect.value,theme);
+ themeSelect.value=theme;
+ hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,
+  jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,health:Math.max(1,Math.min(3,carryHealth)),
+  invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
+ won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;
+ deaths=0;elapsedFrames=0;particles=[];accumulator=0;medal=null;keys.clear();
+ bestTime=loadBest();seedInput.value=String(rootSeed);pauseButton.textContent='Pause';
+ nextButton.disabled=true;nextButton.textContent='Next world (N)';
+ const biomeTip={forest:'Healing mushrooms',ember:'Timed heat vents',twilight:'Lifting updrafts'}[theme];
+ status.textContent='WORLD '+(index+1)+'/'+campaignCount+' · '+stageTitle()+
+  ' · '+biomeTip+' · beat the Sentinel to open the exit!';
+}
 function reset(customSeed){
- seed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
- world=PlatformFactory.generate(seed,profileSelect.value,themeSelect.value);
- hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,health:3,invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
- won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;deaths=0;elapsedFrames=0;particles=[];accumulator=0;medal=null;
- bestTime=loadBest();seedInput.value=String(seed);pauseButton.textContent='Pause';
- const biomeTip={forest:'Healing mushrooms boost your jump.',ember:'Wait for heat vents to cool.',twilight:'Ride updraft columns into the sky.'}[world.theme];
- status.textContent='Seed '+seed+' — '+biomeTip+' Stomp the Sentinel three times to open the portal!';
+ rootSeed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
+ rootTheme=themeSelect.value;
+ campaignCount=modeSelect.value==='single'?1:3;
+ campaignStats={score:0,relics:0,retries:0,frames:0};
+ loadLevel(0);
+}
+function retryStage(){loadLevel(campaignLevel,hero.health);}
+function readCampaignSave(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(CAMPAIGN_SAVE)||'null');
+  if(!saved||!Number.isInteger(saved.rootSeed)||saved.rootSeed<0||
+    saved.rootSeed>4294967295||!Object.hasOwn(PlatformFactory.PROFILES,saved.profile)||
+    !Object.hasOwn(PlatformFactory.THEMES,saved.rootTheme)||
+    !Number.isInteger(saved.level)||saved.level<1||saved.level>2||
+    !saved.stats||!['score','relics','retries','frames'].every(k=>
+     Number.isFinite(saved.stats[k])&&saved.stats[k]>=0&&saved.stats[k]<1e9)||
+    !Number.isInteger(saved.health)||saved.health<1||saved.health>3)return null;
+  return saved;
+ }catch{return null;}
+}
+function saveCampaignCheckpoint(){
+ if(campaignCount!==3||campaignLevel>=2)return;
+ const t=campaignTotals();
+ const saved={rootSeed,rootTheme,profile:profileSelect.value,
+  level:campaignLevel+1,stats:t,health:Math.max(2,hero.health)};
+ try{localStorage.setItem(CAMPAIGN_SAVE,JSON.stringify(saved))}catch{}
+}
+function resumeCampaign(){
+ const saved=readCampaignSave();
+ if(!saved){status.textContent='No saved campaign checkpoint yet. Complete a world first!';return false;}
+ modeSelect.value='campaign';profileSelect.value=saved.profile;
+ rootSeed=saved.rootSeed;rootTheme=saved.rootTheme;campaignCount=3;
+ campaignStats=saved.stats;
+ loadLevel(saved.level,saved.health);
+ status.textContent='Campaign resumed! WORLD '+(campaignLevel+1)+'/3 · '+stageTitle();
+ return true;
+}
+function nextStage(){
+ if(!won||campaignCount!==3||campaignLevel>=2)return false;
+ campaignStats=campaignTotals();
+ loadLevel(campaignLevel+1,Math.max(2,hero.health));
+ return true;
 }
 function playSeed(){
  const raw=seedInput.value.trim(),parsed=Number(raw);
@@ -218,7 +280,16 @@ function update(){
  if(!died&&hero.x>world.finish-45&&world.boss.defeated){
   won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
   medal=PlatformFactory.completionMedal(deaths,world.relics.filter(r=>r.got).length,world.relics.length,elapsedFrames);
-  status.textContent=medal+' medal! Stage complete: '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
+  const totals=campaignTotals();
+  if(campaignCount===3&&campaignLevel<2){
+   saveCampaignCheckpoint();nextButton.disabled=false;
+   status.textContent=medal+' medal! World '+(campaignLevel+1)+'/3 complete · '+score+
+    ' points. Press N or Next world to continue.';
+  }else if(campaignCount===3){
+   try{localStorage.setItem(CAMPAIGN_SAVE,'')}catch{}
+   status.textContent='CAMPAIGN CLEARED! '+totals.score+' total points, '+totals.relics+
+    '/9 relics, '+totals.retries+' retries. Press R for a new campaign.';
+  }else status.textContent=medal+' medal! Stage complete: '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
   burst(hero.x,hero.y,'#f5d6ff',30);
  }
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life--;}
@@ -337,24 +408,39 @@ function draw(){
  }
  const guardian=world.boss;
  for(const shot of guardian.shots){
-  const pulse=.5+.5*Math.sin(frame*.34);
-  rect(shot.x-5,shot.y-4,shot.w+10,shot.h+8,'#765cbe');
-  rect(shot.x,shot.y,shot.w,shot.h,pulse>.5?'#b8f5ff':'#e5b3ff');
-  rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,'#fff5cf');
+  const colors=shot.type==='cinder'?['#b44347','#ff9c40','#fff3b1']:
+   shot.type==='arc'?['#5060b4','#8ff3ff','#ffffff']:
+   ['#4e8a65','#8be7a1','#fffcc9'];
+  rect(shot.x-5,shot.y-4,shot.w+10,shot.h+8,colors[0]);
+  rect(shot.x,shot.y,shot.w,shot.h,colors[1]);
+  rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,colors[2]);
  }
  if(!guardian.defeated){
   ctx.globalAlpha=guardian.hitCooldown>0&&frame%6<3?.55:1;
-  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,'#54345d');
-  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,'#e4b7f5');
-  rect(guardian.x+7,guardian.y-7,12,22,'#ac6acc');
-  rect(guardian.x+37,guardian.y-7,12,22,'#ac6acc');
+  const armor=guardian.variant==='ember'?['#833747','#f3a156','#ffe3aa']:
+   guardian.variant==='twilight'?['#315779','#8ee9ec','#cceaff']:
+   ['#376e59','#b6dd86','#edfcbb'];
+  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,armor[0]);
+  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,armor[1]);
+  rect(guardian.x+7,guardian.y-7,12,22,armor[0]);
+  rect(guardian.x+37,guardian.y-7,12,22,armor[0]);
+  if(guardian.variant==='ember'){
+   rect(guardian.x+18,guardian.y-19,10,14,'#ffb04c');
+   rect(guardian.x+30,guardian.y-28,8,24,'#f96b52');
+  }else if(guardian.variant==='twilight'){
+   rect(guardian.x-3,guardian.y+11,8,30,'#74e3ff');
+   rect(guardian.x+52,guardian.y+11,8,30,'#74e3ff');
+  }else{
+   rect(guardian.x+17,guardian.y-19,7,15,'#99de86');
+   rect(guardian.x+31,guardian.y-19,7,15,'#99de86');
+  }
   rect(guardian.x+14,guardian.y+24,10,9,'#fff0ae');
   rect(guardian.x+33,guardian.y+24,10,9,'#fff0ae');
   rect(guardian.x+12,guardian.y+45,guardian.w-24,5,'#d18dda');
   const period=160+(guardian.health-3)*30;
   if(guardian.attackTimer>period-30){
-   rect(guardian.x-14,guardian.y+18,18,18,'#ffb9f4');
-   rect(guardian.x-11,guardian.y+22,12,10,'#fff4bf');
+   rect(guardian.x-14,guardian.y+18,18,18,armor[1]);
+   rect(guardian.x-11,guardian.y+22,12,10,armor[2]);
   }
   ctx.globalAlpha=1;
   rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
@@ -387,27 +473,38 @@ function draw(){
  const relicCount=world.relics.filter(r=>r.got).length;
  const elapsed=(elapsedFrames/60).toFixed(1);
  ctx.fillStyle='#fff';ctx.font='bold 17px monospace';
- ctx.fillText('SHARDS '+score+'   RELICS '+relicCount+'/'+world.relics.length+
-  '   CHECKPOINT '+(checkpointIndex+1)+'/'+world.checkpoints.length+
-  '   RETRIES '+deaths+'   TIME '+elapsed+'s',22,35);
+ ctx.fillText('WORLD '+(campaignLevel+1)+'/'+campaignCount+'  SHARDS '+score+
+  '  RELICS '+relicCount+'/'+world.relics.length+
+  '  CP '+(checkpointIndex+1)+'/'+world.checkpoints.length+
+  '  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35);
  ctx.font='14px monospace';
  ctx.fillStyle='#e4d4ff';
- ctx.fillText('SEED '+seed+'   '+world.profile.toUpperCase()+' / '+world.theme.toUpperCase()+
-  '   HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(3-hero.health)+
-  '   DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
-  '   SENTINEL '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3'),22,59);
+ ctx.fillText('RUN '+rootSeed+'  '+stageTitle()+
+  '  HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(3-hero.health)+
+  '  DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
+  '  BOSS '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3')+
+  '  TOTAL '+campaignTotals().score,22,59);
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
  ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
  if(won||paused){
-  ctx.fillStyle='#17132be8';ctx.fillRect(228,179,504,157);
+  ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
   ctx.fillStyle='#fff';ctx.font='bold 31px monospace';
-  ctx.fillText(won?'STAGE COMPLETE!':'PAUSED',won?315:416,230);
+  const campaignDone=won&&campaignCount===3&&campaignLevel===2;
+  const heading=!won?'PAUSED':campaignDone?'CAMPAIGN CLEARED!':'WORLD COMPLETE!';
+  ctx.fillText(heading,campaignDone?307:won?317:416,209);
   ctx.font='18px monospace';
-  ctx.fillText(won?'Press T to retry, or R for a new stage':'Press P or Resume to continue',won?274:318,266);
+  const instruction=!won?'Press P or Resume to continue':
+   campaignCount===3&&campaignLevel<2?'Press N or Next World to continue':
+   'Press T to retry, or R for a new run';
+  ctx.fillText(instruction,260,250);
   if(won){
    ctx.fillStyle=medal==='GOLD'?'#ffde82':medal==='SILVER'?'#dce4ef':'#e9ad83';
-   ctx.fillText(medal+' MEDAL  ·  Time '+elapsed+'s  ·  Relics '+relicCount+'/'+world.relics.length,280,302);
+   ctx.fillText(medal+' MEDAL  ·  Time '+elapsed+'s  ·  Relics '+relicCount+'/'+world.relics.length,275,287);
+   const totals=campaignTotals();
+   ctx.fillStyle='#c3f5e5';
+   ctx.fillText('CAMPAIGN  '+totals.score+' PTS   '+totals.relics+'/'+(campaignCount*3)+
+    ' RELICS   '+totals.retries+' RETRIES',260,320);
   }
  }
 }
@@ -425,9 +522,10 @@ function tick(timestamp){
 window.addEventListener('keydown',e=>{
  if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code))e.preventDefault();
- if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'))return;
+ if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'))return;
  if(e.code==='KeyR')reset();
- else if(e.code==='KeyT')reset(seed);
+ else if(e.code==='KeyT')retryStage();
+ else if(e.code==='KeyN')nextStage();
  else if(e.code==='KeyP')togglePause();
  else keys.add(e.code);
 });
@@ -436,15 +534,27 @@ window.addEventListener('blur',()=>{keys.clear();if(!paused&&!won)togglePause(tr
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&!won)togglePause(true);});
 document.querySelector('#generate').addEventListener('click',()=>reset());
 document.querySelector('#play-seed').addEventListener('click',playSeed);
+nextButton.addEventListener('click',nextStage);
+resumeButton.addEventListener('click',resumeCampaign);
+modeSelect.addEventListener('change',()=>reset(rootSeed));
 pauseButton.addEventListener('click',()=>togglePause());
-profileSelect.addEventListener('change',()=>reset(seed));
-themeSelect.addEventListener('change',()=>reset(seed));
+profileSelect.addEventListener('change',()=>reset(rootSeed));
+themeSelect.addEventListener('change',()=>reset(rootSeed));
 for(const button of document.querySelectorAll('[data-key]')){
  const key=button.dataset.key;
  button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);keys.add(key);});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])
   button.addEventListener(type,e=>{e.preventDefault();keys.delete(key);});
 }
-reset();requestAnimationFrame(tick);
+// Optional URL parameters make actual Chrome screenshots reproducible for QA.
+// Normal users still get a fresh random campaign when no parameters are set.
+const query=(window.location&&window.location.search)||'';
+const themeMatch=/(?:[?&])theme=(forest|ember|twilight)(?:&|$)/.exec(query);
+const seedMatch=/(?:[?&])seed=(\d{1,10})(?:&|$)/.exec(query);
+if(themeMatch)themeSelect.value=themeMatch[1];
+const qaSeed=seedMatch?Number(seedMatch[1]):NaN;
+if(Number.isInteger(qaSeed)&&qaSeed>=0&&qaSeed<=4294967295)reset(qaSeed);
+else reset();
+requestAnimationFrame(tick);
 
 </script></html>
