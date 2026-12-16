@@ -75,7 +75,7 @@ function landOnPlatforms(hero,previousY,platforms){
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
- const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[];
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
    // Conservative jumps remain reachable even with the slowest movement profile.
@@ -86,6 +86,10 @@ function generate(seed,profile='precision',theme='forest'){
    if(i%3!==0)enemies.push({x:x+Math.min(135,width-40),y:y-26,min:x+50,max:x+width-40,dir:1});
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
    if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
+   // Spike islands have no patrolling enemies; a running jump clears the hazard.
+   if(i%3===0)hazards.push({x:x+width-104,y:y-13,w:44,h:13,platformIndex:i+1});
+   // Rare sky relics are optional; the main path and its portal remain reachable.
+   if(i%5===2)relics.push({x:x+Math.floor(width*.7),y:y-110,platformIndex:i+1,got:false});
  }
  for(const m of movingPlatforms)m.x=m.originX+Math.sin(m.phase)*m.range;
  // Each flag belongs to a safe ground platform; respawn before patrol bounds.
@@ -94,7 +98,8 @@ function generate(seed,profile='precision',theme='forest'){
   const p=platforms[i];
   checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
  }
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,checkpoints,finish:end-85,length:end};
+ const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(rand()*Math.max(1,p.w-95)),y:p.y,type:i%3,height:32+Math.floor(rand()*40)}));
+ return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,checkpoints,hazards,relics,decorations,finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -119,6 +124,22 @@ function respawnAtCheckpoint(stage,hero,index,jumpHeld=false){
  hero.onGround=true;hero.support=p;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
  hero.jumpHeld=Boolean(jumpHeld);
  return true;
+}
+// Pure contact classifier shared by the browser and the regression suite.
+function touchesHazard(hero,hazard){
+ if(!hero||!hazard||![hero.x,hero.y,hero.w,hero.h,hazard.x,hazard.y,hazard.w,hazard.h].every(Number.isFinite))return false;
+ if(hero.w<=0||hero.h<=0||hazard.w<=0||hazard.h<=0)return false;
+ return hero.x<hazard.x+hazard.w&&hero.x+hero.w>hazard.x&&hero.y<hazard.y+hazard.h&&hero.y+hero.h>hazard.y;
+}
+// Collect optional relics once. This operates on generated state only (no DOM).
+function collectRelics(stage,hero){
+ if(!stage||!Array.isArray(stage.relics)||!hero||![hero.x,hero.y,hero.w,hero.h].every(Number.isFinite))return 0;
+ let count=0;
+ for(const relic of stage.relics){
+  if(relic.got)continue;
+  if(touchesHazard(hero,{x:relic.x-13,y:relic.y-17,w:26,h:34})){relic.got=true;count++;}
+ }
+ return count;
 }
 function validateStage(stage){
  const issues=[];
@@ -147,6 +168,22 @@ function validateStage(stage){
    previous=cp.platformIndex;
   }
  }
+ if(!Array.isArray(stage.hazards)||stage.hazards.length!==5)issues.push('Missing stage hazards');
+ else for(const h of stage.hazards){
+  const owner=p[h.platformIndex];
+  if(!owner||![h.x,h.y,h.w,h.h].every(Number.isFinite)||h.w<20||h.w>60||h.h<=0||
+     h.x<owner.x+80||h.x+h.w>owner.x+owner.w-25||h.y+h.h!==owner.y)
+   issues.push('Invalid stage hazard');
+  for(const cp of stage.checkpoints||[])
+   if(cp.platformIndex===h.platformIndex&&h.x<cp.flagX+70)issues.push('Hazard too close to checkpoint');
+ }
+ if(!Array.isArray(stage.relics)||stage.relics.length!==3)issues.push('Missing optional relics');
+ else for(const r of stage.relics){
+  const owner=p[r.platformIndex];
+  if(!owner||![r.x,r.y].every(Number.isFinite)||r.x<owner.x+30||
+     r.x>owner.x+owner.w-25||r.y!==owner.y-110)
+   issues.push('Invalid stage relic');
+ }
  for(const m of stage.movingPlatforms||[]){
   if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
      m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
@@ -155,7 +192,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
