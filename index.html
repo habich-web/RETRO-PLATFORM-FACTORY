@@ -17,7 +17,23 @@ const oldY=hero.y;const oldX=hero.x;hero.x=Math.max(0,Math.min(world.length-hero
 for(const p of world.platforms){if(hero.x+hero.w>p.x&&hero.x<p.x+p.w&&oldY+hero.h<=p.y+5&&hero.y+hero.h>=p.y&&hero.vy>=0){hero.y=p.y-hero.h;hero.vy=0;hero.onGround=true}}
 for(const m of world.movingPlatforms){const nextX=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;const dx=nextX-m.x;m.x=nextX;if(hero.vy>=0&&oldY+hero.h<=m.y+5&&hero.y+hero.h>=m.y&&hero.x+hero.w>m.x&&hero.x<m.x+m.w){hero.y=m.y-hero.h;hero.vy=0;hero.onGround=true;hero.x=Math.max(0,Math.min(world.length-hero.w,hero.x+dx));}}
 for(const spring of world.springs){if(overlap(hero,spring)&&hero.vy>=0){hero.vy=-physics.jump*1.35;hero.onGround=false}}for(const gem of world.shards){if(!gem.got&&Math.abs(hero.x+14-gem.x)<26&&Math.abs(hero.y+18-gem.y)<32){gem.got=true;score++;}}
-for(const e of world.enemies){e.x+=e.dir*(world.profile==='momentum'?1.9:1.3);if(e.x<e.min||e.x>e.max)e.dir*=-1;if(overlap(hero,{x:e.x,y:e.y,w:34,h:26})){hero.x=80;hero.y=ground-45;hero.vx=0;hero.vy=0;hero.onGround=false;hero.coyoteFrames=0;hero.jumpBufferFrames=0;hero.jumpHeld=jump;score=Math.max(0,score-3);status.textContent='Watch out! You returned to the start.'}}
+for(const e of world.enemies){
+ if(e.defeated)continue;
+ e.x+=e.dir*(world.profile==='momentum'?1.9:1.3);
+ if(e.x<e.min||e.x>e.max)e.dir*=-1;
+ const contact=PlatformFactory.resolveEnemyContact(hero,e,oldY);
+ if(contact==='stomp'){
+  e.defeated=true;score+=2;hero.vy=-physics.jump*.65;hero.onGround=false;
+  hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+  status.textContent='Stomp! +2 shards.';
+ }else if(contact==='hit'){
+  hero.x=80;hero.y=ground-45;hero.vx=0;hero.vy=0;
+  hero.onGround=false;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+  hero.jumpHeld=jump;score=Math.max(0,score-3);
+  status.textContent='Watch out! You returned to the start.';
+  break;
+ }
+}
 if(hero.y>H+200){hero.x=80;hero.y=ground-45;hero.vx=0;hero.vy=0;hero.onGround=false;hero.coyoteFrames=0;hero.jumpBufferFrames=0;hero.jumpHeld=jump;status.textContent='Mind the gaps!'}
 if(hero.x>world.finish-45){won=true;status.textContent='Level complete! '+score+' shards collected. Press R for a new level.'}
 camera=Math.max(0,Math.min(world.length-W,hero.x-W*.34))}
@@ -26,7 +42,7 @@ function draw(){const palette=PlatformFactory.THEMES[world.theme];const sky=ctx.
 for(let i=0;i<18;i++){const x=i*260-camera*.23;ctx.fillStyle=palette.mountain;ctx.beginPath();ctx.moveTo(x-150,ground);ctx.lineTo(x+60,170+(i%3)*24);ctx.lineTo(x+260,ground);ctx.fill()}
 for(const p of world.platforms){rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);for(let i=16;i<p.w;i+=35)rect(p.x+i,p.y+32,12,20,palette.stone)}
 for(const g of world.shards)if(!g.got){const x=g.x-camera,y=g.y+Math.sin(frame*.07+g.x)*3;ctx.fillStyle=palette.gem;ctx.beginPath();ctx.moveTo(x,y-14);ctx.lineTo(x+11,y);ctx.lineTo(x,y+14);ctx.lineTo(x-11,y);ctx.fill();ctx.strokeStyle='#a95756';ctx.stroke()}
-for(const e of world.enemies){rect(e.x,e.y,34,26,palette.enemy);rect(e.x+5,e.y+5,6,7,'#f8f2d4');rect(e.x+23,e.y+5,6,7,'#f8f2d4')}
+for(const e of world.enemies){if(e.defeated)continue;rect(e.x,e.y,34,26,palette.enemy);rect(e.x+5,e.y+5,6,7,'#f8f2d4');rect(e.x+23,e.y+5,6,7,'#f8f2d4')}
 for(const m of world.movingPlatforms){rect(m.x,m.y,m.w,m.h,'#8cf1de');rect(m.x+7,m.y+4,m.w-14,4,'#3a7895')}
 for(const spring of world.springs){rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');rect(spring.x+5,spring.y-6,18,6,'#c975d9')}rect(world.finish,ground-90,12,90,'#b25cf4');rect(world.finish-10,ground-92,32,9,'#f1b5ff');
 rect(hero.x,hero.y,hero.w,hero.h,'#efaa5d');rect(hero.x+5,hero.y+5,18,14,'#633f7e');rect(hero.x+19,hero.y+10,5,5,'#fff');rect(hero.x-8,hero.y+23,15,7,'#ef5c9d');
