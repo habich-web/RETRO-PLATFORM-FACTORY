@@ -50,6 +50,28 @@ function advanceEnemyPatrol(enemy,speed){
  else if(enemy.x>=enemy.max)enemy.dir=-1;
  return true;
 }
+// Move platforms before player integration; only an existing rider is carried.
+function advanceMovingPlatforms(stage,hero,frame){
+ const rider=hero.onGround?hero.support:null;
+ for(const m of stage.movingPlatforms){
+  const next=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;
+  const dx=next-m.x;
+  if(rider===m&&Math.abs(hero.y+hero.h-m.y)<.01&&hero.x+hero.w>m.x&&hero.x<m.x+m.w)
+   hero.x=Math.max(0,Math.min(stage.length-hero.w,hero.x+dx));
+  m.x=next;
+ }
+}
+// One-way surfaces: choose the first crossed top, not array order.
+function landOnPlatforms(hero,previousY,platforms){
+ hero.onGround=false;hero.support=null;
+ if(hero.vy<0)return null;
+ let best=null;
+ for(const p of platforms){
+  if(hero.x+hero.w>p.x&&hero.x<p.x+p.w&&previousY+hero.h<=p.y+0.01&&hero.y+hero.h>=p.y&&(!best||p.y<best.y))best=p;
+ }
+ if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
+ return best;
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
@@ -65,6 +87,7 @@ function generate(seed,profile='precision',theme='forest'){
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
    if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
  }
+ for(const m of movingPlatforms)m.x=m.originX+Math.sin(m.phase)*m.range;
  return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,finish:end-85,length:end};
 }
 function validateStage(stage){
@@ -87,7 +110,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -9,3 +9,10 @@ Scope: extend version 0.2 without breaking seeded determinism.
 5. Require all tests passing before merge. Preserve original art and IP policy.
 
 Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/testing.
+
+## 20:31 development round
+- Baseline 61b1ff5: GitHub Actions run 49882934416 success; no open issues.
+- Shared moving-platform rider integration and one-way landing selection; initial phase and reset frame deterministic; portal follows final platform elevation.
+- Added regression coverage for 1000 rider frames, airborne behavior and overlapping landing surfaces.
+- New CI not yet verified at commit time. Next: check CI, then add profile-aware simulated reachability and browser gameplay coverage.
+- Code, test and review performed sequentially; no independent agents claimed.

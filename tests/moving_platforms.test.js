@@ -39,3 +39,25 @@ for(const mutation of [
  assert.equal(validateStage(broken).ok,false,'Unsafe moving-platform geometry or motion must be rejected');
 }
 console.log('PASS: 900 deterministic stages, moving platforms and geometry validation');
+
+const {advanceMovingPlatforms,landOnPlatforms}=require('../generator.js');
+const stage=generate(42),m=stage.movingPlatforms[0];
+assert.equal(m.x,m.originX+Math.sin(m.phase)*m.range);
+const hero={x:m.x+12,y:m.y-42,w:28,h:42,vy:0,onGround:true,support:m};
+const offset=hero.x-m.x;
+for(let frame=1;frame<=1000;frame++){
+ advanceMovingPlatforms(stage,hero,frame);
+ assert.ok(Math.abs(hero.x-m.x-offset)<1e-8,'Rider must keep relative position');
+}
+hero.onGround=false;const airborneX=hero.x;
+advanceMovingPlatforms(stage,hero,1001);
+assert.equal(hero.x,airborneX,'Airborne player must not be carried');
+const high={x:0,y:100,w:100},low={x:0,y:110,w:100};
+const falling={x:10,y:80,w:28,h:42,vy:16};
+assert.equal(landOnPlatforms(falling,50,[low,high]),high,'Highest crossed top wins');
+assert.equal(falling.y,58);
+assert.equal(falling.support,high);
+falling.vy=-4;
+assert.equal(landOnPlatforms(falling,60,[high]),null,'Upward movement passes through');
+assert.equal(falling.support,null);
+console.log('Moving platform rider, deterministic phase and landing order: PASS');
