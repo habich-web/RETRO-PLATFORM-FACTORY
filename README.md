@@ -53,7 +53,7 @@ node tests/browser_runtime.test.cjs
 node tests/v05_biomes_boss.test.cjs
 ```
 
-The DOM/canvas runtime test is a **mock**, not a verified graphical browser playthrough. Actual game rendering and full-stage playability require a real-browser check. Development progress should never be reported as visual verification solely from passing unit tests.
+The Node DOM/canvas gameplay test is a **mock**. CI also runs `python tests/chrome_smoke.py`, which opens the real offline entrypoint in installed headless Chrome, verifies that JavaScript initialized the gameplay status, and captures `browser-evidence/platform-v05.png`. Download the separate **platform-factory-browser-visual-evidence** artifact from a successful GitHub Actions run to inspect that screenshot. Chrome launch and a PNG capture are verified, but a full human visual review and complete real-browser playthrough are **not** yet verified.
 
 ## Project scope and originality
 
