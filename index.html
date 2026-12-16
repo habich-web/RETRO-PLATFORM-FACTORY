@@ -546,6 +546,15 @@ for(const button of document.querySelectorAll('[data-key]')){
  for(const type of ['pointerup','pointercancel','lostpointercapture'])
   button.addEventListener(type,e=>{e.preventDefault();keys.delete(key);});
 }
-reset();requestAnimationFrame(tick);
+// Optional URL parameters make actual Chrome screenshots reproducible for QA.
+// Normal users still get a fresh random campaign when no parameters are set.
+const query=(window.location&&window.location.search)||'';
+const themeMatch=/(?:[?&])theme=(forest|ember|twilight)(?:&|$)/.exec(query);
+const seedMatch=/(?:[?&])seed=(\d{1,10})(?:&|$)/.exec(query);
+if(themeMatch)themeSelect.value=themeMatch[1];
+const qaSeed=seedMatch?Number(seedMatch[1]):NaN;
+if(Number.isInteger(qaSeed)&&qaSeed>=0&&qaSeed<=4294967295)reset(qaSeed);
+else reset();
+requestAnimationFrame(tick);
 
 </script></html>
