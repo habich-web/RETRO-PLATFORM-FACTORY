@@ -1,50 +1,58 @@
 # Retro Platform Factory
 
-An original, offline playable 2D platform game generator with procedural stages, three movement physics modes, three world biomes, original Canvas pixel-art, enemies, powerups, checkpoints and theme-specific boss battles. It is still a prototype, not yet a full generalized game factory.
+An original, playable offline platform-game generator with procedurally generated worlds, hero archetypes, enemy encounters, biome mechanics and a three-world campaign. No web server or external runtime dependencies are necessary to play once the browser files have been downloaded.
 
-## Play version 0.7
+## Play 0.8
 
-Download the latest successful `platform-factory-browser-prototype` artifact or the provided direct-release ZIP, extract both `index.html` and `generator.js`, and double-click `index.html`. The game runs offline in a modern desktop browser with no installation or server.
+Download the current **platform-factory-browser-prototype** GitHub Actions artifact or its direct-release ZIP, extract both `index.html` and `generator.js` into the same folder and open `index.html` in a recent browser. The direct-release single-file HTML available from the release chat combines both scripts and needs no unzipping.
 
-**New: 3-World Campaign** is the default mode. Select a starting world, physics profile and optional numerical seed. Each completed world leads to the next biome, with a different stage seed, enemies, layout, hazards and a distinctive Sentinel variant. You visit all three worlds once in a rotation; complete all three bosses to clear the campaign. **Single Stage** mode remains available for quick play and speedruns.
+Choose **Movement** (Precision, Momentum or Explorer), **Hero** (Strider, Skybound or Bulwark), **World**, **Mode** (three-world campaign or single stage), and optional **Seed**. Different stage seeds recreate the same geometry for reproducible challenges.
 
-### Controls
+### Three playable heroes — new in 0.8
 
-| Key / controller | Action |
+| Hero | Class capability | Health | Dash |
+| --- | --- | --- | --- |
+| **Strider** | Agile ground explorer, long dash | 3 hearts | 13 simulation frames; 70-frame recovery |
+| **Skybound** | **Double jump**: press jump a second time in the air | 3 hearts | 11 frames; 100-frame recovery |
+| **Bulwark** | Tough armor, higher health maximum | **5 hearts** | 9 frames; 120-frame recovery |
+
+Each class has original, visually distinct Canvas pixel-art, and its own traversal statistics. Movement profiles are a separate setting from hero classes. The selected hero follows you through all three campaign worlds and is preserved in campaign save data. Older v0.7 saves without a hero choice default to Strider when available in the same browser origin.
+
+### Three optional hidden caches per generated world — new in 0.8
+
+There are three deterministic **secret caches** on safe platforms, outside the main spike islands. **Dash through** a cache to break it and claim seven extra points; standing next to it does not open it. Opened caches are visibly changed and cannot be farmed repeatedly. They count toward the updated local score/secret tracker.
+
+### Route map — new in 0.8
+
+Press **M** or click **Map (M)** to display a map of the currently generated stage. It shows platform paths, your progress, checkpoints, spike hazards, unopened secret caches and the end boss. The map can be hidden again without pausing gameplay.
+
+### Other controls
+
+| Input | Action |
 | --- | --- |
-| A / D or left/right arrow | Move |
-| Space / W / up arrow | Jump (includes input buffering and coyote time) |
-| Shift / K | Dash and parry enemy energy projectiles |
-| P | Pause or resume |
-| T | Retry **current world** without losing earlier campaign clears |
-| N or **Next world** button | After defeating the guardian, continue to the next campaign world |
-| R or **New run** button | Start a new procedurally generated campaign |
-| **Resume saved campaign** | Resume from your most recent completed-world checkpoint, if any |
-| Touch buttons | Move / jump / dash on touchscreen devices |
-| Gamepad left stick or D-pad | Move |
-| Gamepad A / B | Jump / dash |
+| A / D or ← / → | Run |
+| Space / W / ↑ | Jump; press again in the air as Skybound |
+| Shift / K | Dash and parry incoming guardian projectiles |
+| M / Map button | Toggle stage navigation map |
+| P / Pause button | Pause / resume |
+| T | Restart current stage |
+| N / Next world | Continue after defeating the stage boss |
+| R / New run | Start a new procedural campaign or single stage |
+| Resume saved campaign | Continue at the latest completed-world checkpoint |
+| Touch buttons | Move / jump / dash |
+| Standard gamepad A / B and stick/D-pad | Jump / dash and movement |
 
-### New in 0.7
+### Existing gameplay retained
 
-- **Full three-stage campaign loop**: the chosen starting world determines the rotation through Verdant Ruins, Ember Canyons and Twilight Peaks, all with deterministic stage seeds. Completion unlocks **Next world** (N); finishing the third ends the campaign.
-- **Cumulative campaign statistics**: shards, sky relics, retries and time across all three levels appear in the HUD and end-of-world summary.
-- **Safe local campaign checkpoints**: after completing world 1 or 2, the seed, mode, movement profile, aggregated performance and health carry-over are stored in browser localStorage. Resume later with one click. The data remains on your computer, not uploaded.
-- **Three visually and mechanically distinct Sentinel variants**:
-  - Verdant Ruins: **Forest Sentinel**, fires gravity-affected arcing seed pods.
-  - Ember Canyons: **Cinder Sentinel**, fires faster, lower horizontal flame shots.
-  - Twilight Peaks: **Storm Sentinel**, fires vertically oscillating electric bolts.
-- **Boss-specific styling**: new palettes and distinct horns/head details for each Guardian, plus matching projectile effects.
-- **Choice of play mode**: Single Stage retains original version 0.6 style; the new Campaign mode is a longer goal with persistent chapter checkpoints.
-- **Regression coverage**: at least **5,400 generated campaign worlds** (200 base seeds × 9 start-theme/profile combinations × 3 stages) for unique seeds, biome rotation, consistency, boss projectile trajectories, and checkpoint logic. Node simulated DOM tests exercise UI stage transitions, retry, single-stage mode and browser-local save restoration.
-- **Actual-browser evidence**: GitHub Actions starts the game in headless Chrome and captures a screenshot, alongside the full Node gameplay checks.
+- Three biomes, three distinct biome-specific Sentinel bosses with gravitational seed-pods, skimming cinder bolts and oscillating electric bolts.
+- Three enemies (runner, hopper, glider), different dash and jump profiles, springs and moving platforms.
+- Forest healing mushrooms, Ember timed vents and Twilight updraft columns, plus spike traps, shards, three optional relics and restorative hearts.
+- Three-world campaign with procedural seeds, persistent world-to-world score and local campaign resume. Single-stage mode for quick practice.
+- 60 Hz simulation, checkpoints, hit invulnerability, boss health, projectile parry and gold/silver/bronze medals.
 
-### Existing features retained
+## Automated quality gates
 
-Sixteen procedurally generated grounded platform segments per world, moving platforms, spring pads, three enemy archetypes, spikes, three optional relics, collectible hearts, themed interactive hazards, dash/parry, three-health system, checkpoints, three-hit Sentinel boss, medals, and touch/gamepad controls.
-
-## Automated checks
-
-The GitHub workflow runs on pushes and pull requests:
+GitHub Actions runs every suite whenever code is pushed and packages an offline-playable prototype ZIP:
 
 ```sh
 python -m unittest discover -s tests -v
@@ -56,11 +64,14 @@ node tests/browser_runtime.test.cjs
 node tests/v05_biomes_boss.test.cjs
 node tests/v06_dash_boss.test.cjs
 node tests/v07_campaign.test.cjs
+node tests/v08_heroes_secrets.test.cjs
 python tests/chrome_smoke.py
 ```
 
-The Chrome smoke test proves browser initialization and screenshot generation; it does **not** prove an entire campaign was completed in a real browser or that visual assets passed expert QA. Simulated Node gameplay tests are more thorough functionally but also do not replace human visual review.
+The version 0.8 test suite covers **2,025 seeded profile/theme stages**, three hero abilities and their health caps, seed-consistent hidden caches and the entire previous campaign suite. The simulated browser runtime verifies hero selection, double jump, dash and caches, map controls, stage transitions and stored campaign hero choice. The actual headless Chrome smoke launches all three biome/hero combinations and captures three PNG screenshots for repeatable visual evidence.
 
-## Originality and future milestones
+**Verification limits:** screenshot capture validates browser launch, not full campaign completion or a human inspection of every animation. Do not equate scripted checks with an expert visual review or an actual completed playthrough.
 
-Only use original or appropriately licensed characters, sprites, levels, sounds and game mechanics. No direct copying of named games or recognizable franchise assets. Future milestones: original character/enemy animation sheets, more distinct bosses, multiple playable character classes, improved accessibility, automatic real-browser full-stage interaction tests and convenient local Windows distribution.
+## Project scope
+
+This is a growing original 2D game-generation prototype; it is **not yet** the finished generalized game factory. Subsequent major releases should prioritize larger procedural mechanics libraries, animation systems, character evolution and proper automated browser-playthrough evidence. Reuse only independently authored or appropriately licensed characters, assets, maps, music and sound. No telemetry or online account is required for playing offline.
