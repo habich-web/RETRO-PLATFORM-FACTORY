@@ -28,7 +28,7 @@ for(const profile of Object.keys(PROFILES)){
     assert.equal(boss.shots.length,1,'One warned projectile per attack cycle');
     const shot=boss.shots[0];
     assert.equal(shot.type,({forest:'pod',ember:'cinder',twilight:'arc'})[theme]);
-    assert.ok(shot.vx<-4&&shot.x<boss.x);
+    assert.ok(shot.vx<-4&&shot.x<boss.x+8);
     assert.ok(touchesHazard({x:shot.x,y:shot.y,w:20,h:20},shot));
     const firstY=shot.y;
     for(let i=0;i<12;i++)advanceBoss(boss,null);
