@@ -88,7 +88,37 @@ function generate(seed,profile='precision',theme='forest'){
    if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
  }
  for(const m of movingPlatforms)m.x=m.originX+Math.sin(m.phase)*m.range;
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,finish:end-85,length:end};
+ // Each flag belongs to a safe ground platform; respawn before patrol bounds.
+ const checkpoints=[];
+ for(let i=0;i<platforms.length;i+=4){
+  const p=platforms[i];
+  checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
+ }
+ return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,checkpoints,finish:end-85,length:end};
+}
+// A checkpoint is earned only when the player lands on its platform and
+// crosses the flag. Airborne shortcuts do not unlock progress.
+function activateCheckpoint(stage,hero,active=0){
+ if(!stage||!Array.isArray(stage.checkpoints)||!Array.isArray(stage.platforms)||
+    !hero||!hero.onGround||!Number.isInteger(active)||active<0)return active;
+ let next=active;
+ for(let i=active+1;i<stage.checkpoints.length;i++){
+  const cp=stage.checkpoints[i],p=stage.platforms[cp.platformIndex];
+  if(p&&hero.support===p&&hero.x+hero.w>=cp.flagX)next=i;
+ }
+ return next;
+}
+// Reset movement and input grace; held jump must not auto-fire after respawn.
+function respawnAtCheckpoint(stage,hero,index,jumpHeld=false){
+ if(!stage||!Array.isArray(stage.checkpoints)||!Array.isArray(stage.platforms)||
+    !hero||!Number.isInteger(index)||index<0||index>=stage.checkpoints.length||
+    !Number.isFinite(hero.h)||hero.h<=0)return false;
+ const cp=stage.checkpoints[index],p=stage.platforms[cp.platformIndex];
+ if(!p||![cp.x,cp.y].every(Number.isFinite))return false;
+ hero.x=cp.x;hero.y=cp.y-hero.h;hero.vx=0;hero.vy=0;
+ hero.onGround=true;hero.support=p;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+ hero.jumpHeld=Boolean(jumpHeld);
+ return true;
 }
 function validateStage(stage){
  const issues=[];
@@ -102,6 +132,21 @@ function validateStage(stage){
    if(p[i].w<245)issues.push('Platform too narrow at '+i);
  }
  if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
+ if(!Array.isArray(stage.checkpoints)||stage.checkpoints.length<2||
+    stage.checkpoints[0].platformIndex!==0)issues.push('Missing starting checkpoint');
+ else {
+  let previous=-1;
+  for(const cp of stage.checkpoints){
+   const landing=p[cp.platformIndex];
+   if(!Number.isInteger(cp.platformIndex)||cp.platformIndex<=previous||
+      cp.platformIndex%4!==0||!landing||
+      ![cp.x,cp.flagX,cp.y].every(Number.isFinite)||
+      cp.y!==landing.y||cp.x<landing.x||cp.x+28>=landing.x+landing.w||
+      cp.flagX<landing.x||cp.flagX>landing.x+landing.w)
+     issues.push('Unsafe checkpoint');
+   previous=cp.platformIndex;
+  }
+ }
  for(const m of stage.movingPlatforms||[]){
   if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
      m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
@@ -110,7 +155,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -2,16 +2,17 @@
 
 An original 2D retro-platform-game generator, inspired by the *craft* of 8/16-bit platform games without copying their characters, levels, art, audio or brands.
 
-## Play prototype 0.2
+## Play prototype 0.3
 
-Download the repository and open [index.html](index.html) in a modern desktop browser (keep generator.js in the same folder). Select one of three movement profiles and three world themes, or click Generate new stage. Use **A/D or arrow keys** to move, **Space/W/Up** to jump, and **R** to generate a fresh level. Collect amber shards, avoid roaming creatures, and reach the violet portal.
+Download the repository and open [index.html](index.html) in a modern desktop browser (keep generator.js in the same folder). Select one of three movement profiles and three world themes, or click Generate new stage. Use **A/D or arrow keys** to move, **Space/W/Up** to jump, and **R** to generate a fresh level. Collect amber shards, activate checkpoint flags, avoid roaming creatures, and reach the violet portal. After a collision or fall you return to your latest checkpoint, not the beginning.
 
-## Implemented in 0.2
+## Implemented in 0.3
 
 - Seeded, deterministic platform generator in generator.js with conservative gap/height bounds.
 - Three distinct movement profiles: precision, momentum, explorer.
 - Three original palettes: Verdant Ruins, Ember Canyons, Twilight Peaks.
 - Spring platforms, wandering enemies, crystals, finish portal and retry loop.
+- Deterministic checkpoints every four ground platforms, with safe respawn, retries HUD and checkpoint progression tests.
 - Node.js regression tests covering the 3×3 profile/theme matrix and generator invariants.
 
 ## Roadmap
