@@ -27,7 +27,7 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 </style>
 
 <main>
-<h2>RETRO PLATFORM FACTORY <small>— prototype 0.4</small></h2>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.5</small></h2>
 <div class="toolbar">
 <label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
 <label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
@@ -53,7 +53,7 @@ const profileSelect=document.querySelector('#profile'),themeSelect=document.quer
 const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0;
-function bestKey(){return 'retro-platform-v04:'+world.profile+':'+world.theme+':'+seed}
+function bestKey(){return 'retro-platform-v05:'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
  if(bestTime===null||seconds<bestTime){
@@ -63,10 +63,11 @@ function saveBest(seconds){
 function reset(customSeed){
  seed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
  world=PlatformFactory.generate(seed,profileSelect.value,themeSelect.value);
- hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0};
+ hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,health:3,invuln:0};
  won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;deaths=0;elapsedFrames=0;particles=[];accumulator=0;
  bestTime=loadBest();seedInput.value=String(seed);pauseButton.textContent='Pause';
- status.textContent='Seed '+seed+' — jump over spikes, collect the 3 sky relics, and reach the portal!';
+ const biomeTip={forest:'Healing mushrooms boost your jump.',ember:'Wait for heat vents to cool.',twilight:'Ride updraft columns into the sky.'}[world.theme];
+ status.textContent='Seed '+seed+' — '+biomeTip+' Stomp the Sentinel three times to open the portal!';
 }
 function playSeed(){
  const raw=seedInput.value.trim(),parsed=Number(raw);
@@ -90,15 +91,28 @@ function burst(x,y,color,count=9){
 }
 function die(reason,jump){
  PlatformFactory.respawnAtCheckpoint(world,hero,checkpointIndex,jump);
- deaths++;score=Math.max(0,score-3);
+ deaths++;score=Math.max(0,score-3);hero.health=3;hero.invuln=75;
  status.textContent=reason+' Respawned at checkpoint '+(checkpointIndex+1)+'.';
- burst(hero.x+14,hero.y+25,'#f8c79e');
+ burst(hero.x+14,hero.y+25,'#f8c79e',16);
+}
+// Hit cooldown prevents repeated damage while the player is still inside a hazard.
+// Losing all three hearts recovers at the last unlocked checkpoint.
+function hurt(reason,jump){
+ if(hero.invuln>0)return false;
+ hero.health--;
+ if(hero.health<=0){die(reason,jump);return true;}
+ hero.invuln=85;hero.vy=-6;hero.vx=-3;hero.onGround=false;hero.support=null;
+ status.textContent=reason+' '+hero.health+' hearts left!';
+ burst(hero.x+14,hero.y+20,'#ffb3af',16);
+ return true;
 }
 
 function overlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
 function update(){
  if(won||paused)return;
  frame++;elapsedFrames++;
+ hero.invuln=Math.max(0,hero.invuln-1);
+ PlatformFactory.advanceBoss(world.boss);
  const left=keys.has('ArrowLeft')||keys.has('KeyA'),right=keys.has('ArrowRight')||keys.has('KeyD');
  const jump=keys.has('Space')||keys.has('ArrowUp')||keys.has('KeyW');
  const physics=PlatformFactory.PROFILES[world.profile],axis=(right?1:0)-(left?1:0);
@@ -115,6 +129,16 @@ function update(){
   checkpointIndex=unlocked;status.textContent='Checkpoint '+(checkpointIndex+1)+'/'+world.checkpoints.length+' activated!';
   burst(hero.x+14,hero.y,'#ffe394',13);
  }
+ for(const d of world.biomeDevices){
+  if(d.kind==='mushroom'&&PlatformFactory.touchesHazard(hero,d)&&hero.vy>=0){
+   hero.vy=-physics.jump*1.6;hero.onGround=false;hero.support=null;
+   if(!d.used){d.used=true;hero.health=Math.min(3,hero.health+1);status.textContent='Bloom bounce! Recovered one heart.';burst(d.x,d.y,'#a4f6b2',13);}
+  }
+  if(d.kind==='updraft'&&PlatformFactory.touchesHazard(hero,d)){
+   hero.vy=Math.max(-7,hero.vy-.85);
+   if(hero.onGround){hero.onGround=false;hero.support=null;}
+  }
+ }
  for(const spring of world.springs)if(overlap(hero,spring)&&hero.vy>=0){
   hero.vy=-physics.jump*1.35;hero.onGround=false;hero.support=null;
  }
@@ -126,21 +150,39 @@ function update(){
  let died=false;
  for(const e of world.enemies){
   if(e.defeated)continue;
-  PlatformFactory.advanceEnemyPatrol(e,world.profile==='momentum'?1.9:1.3);
+  PlatformFactory.advanceEnemy(e,frame,world.profile);
   const contact=PlatformFactory.resolveEnemyContact(hero,e,oldY);
   if(contact==='stomp'){
    e.defeated=true;score+=2;hero.vy=-physics.jump*.65;hero.onGround=false;hero.support=null;
    hero.coyoteFrames=0;hero.jumpBufferFrames=0;
    status.textContent='Stomp! +2 shards.';burst(e.x+17,e.y+8,'#c38fff',15);
-  }else if(contact==='hit'){
-   die('Enemy collision!',jump);died=true;break;
+  }else if(contact==='hit'&&hurt('Enemy collision!',jump)){
+   died=true;break;
   }
  }
- if(!died&&world.hazards.some(h=>PlatformFactory.touchesHazard(hero,h))){
-  die('Ouch, spikes!',jump);died=true;
- }
+ // World-specific hazards: Ember Canyons periodically breathes fire.
+ if(!died&&world.biomeDevices.some(d=>PlatformFactory.isVentActive(d,frame)&&PlatformFactory.touchesHazard(hero,d)))
+  died=hurt('Scorched by a heat vent!',jump);
+ if(!died&&world.hazards.some(h=>PlatformFactory.touchesHazard(hero,h)))
+  died=hurt('Ouch, spikes!',jump);
  if(!died&&hero.y>H+200){die('Mind the gaps!',jump);died=true;}
- if(!died&&hero.x>world.finish-45){
+ if(!died&&!world.boss.defeated){
+  const contact=PlatformFactory.resolveEnemyContact(hero,world.boss,oldY);
+  if(contact==='stomp'){
+   const result=PlatformFactory.strikeBoss(world.boss,contact);
+   if(result){
+    hero.vy=-physics.jump*1.12;hero.onGround=false;hero.support=null;hero.invuln=Math.max(hero.invuln,15);
+    hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+    burst(world.boss.x+28,world.boss.y+15,'#edc0ff',24);
+    if(result==='defeated'){score+=20;status.textContent='Sentinel defeated! The portal is open! +20 shards.';}
+    else status.textContent='Sentinel hit! '+world.boss.health+' stomps remaining.';
+   }
+  }else if(contact==='hit'&&world.boss.hitCooldown===0)
+   died=hurt('Sentinel strike!',jump);
+ }
+ if(!died&&hero.x>world.finish-45&&!world.boss.defeated)
+  status.textContent='The portal is sealed. Stomp the Sentinel three times!';
+ if(!died&&hero.x>world.finish-45&&world.boss.defeated){
   won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
   status.textContent='Stage complete! '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
   burst(hero.x,hero.y,'#f5d6ff',30);
@@ -209,9 +251,40 @@ function draw(){
  }
  for(const e of world.enemies){
   if(e.defeated)continue;
-  rect(e.x,e.y,34,26,palette.enemy);
-  rect(e.x+5,e.y+5,6,7,'#f8f2d4');rect(e.x+23,e.y+5,6,7,'#f8f2d4');
+  const tone=e.kind==='glider'?'#d9b8ff':e.kind==='hopper'?'#ffcd84':palette.enemy;
+  if(e.kind==='glider'){
+   rect(e.x-9,e.y+4,10,10,palette.gem);rect(e.x+33,e.y+4,10,10,palette.gem);
+  }
+  if(e.kind==='hopper'){
+   rect(e.x+2,e.y+21,8,7,'#a75678');rect(e.x+24,e.y+21,8,7,'#a75678');
+  }
+  rect(e.x,e.y,34,26,tone);
+  rect(e.x+5,e.y+5,6,7,'#272139');rect(e.x+23,e.y+5,6,7,'#272139');
   rect(e.x+9,e.y+20,17,3,'#f29aae');
+ }
+ // Each themed world changes the actual gameplay as well as the scenery.
+ for(const d of world.biomeDevices){
+  if(d.kind==='mushroom'){
+   rect(d.x+13,d.y+3,10,12,'#e1e9aa');
+   rect(d.x-3,d.y-9,42,13,d.used?'#9c7bc8':'#ef84b7');
+   rect(d.x+8,d.y-5,6,5,'#fff0ce');rect(d.x+25,d.y-5,6,5,'#fff0ce');
+  }else if(d.kind==='vent'){
+   const lit=PlatformFactory.isVentActive(d,frame);
+   rect(d.x,d.y+d.h-10,d.w,10,'#4e283f');
+   rect(d.x+3,d.y+d.h-16,26,6,lit?'#ff8b40':'#95505b');
+   if(lit)for(let i=0;i<3;i++){
+    const height=25+Math.sin(frame*.18+i*2)*12;
+    rect(d.x+5+i*9,d.y+d.h-14-height,7,height,'#ffae52');
+    rect(d.x+7+i*9,d.y+d.h-12-height,4,height*.5,'#fff4a8');
+   }
+  }else if(d.kind==='updraft'){
+   ctx.globalAlpha=.22;rect(d.x,d.y,d.w,d.h,'#a4f7ff');ctx.globalAlpha=1;
+   for(let i=0;i<5;i++){
+    const yy=d.y+d.h-8-((frame*2+i*31)%(d.h+20));
+    rect(d.x+10+(i%3)*15,yy,5,21,'#c9ffff');
+    rect(d.x+7+(i%3)*15,yy-5,11,5,'#c9ffff');
+   }
+  }
  }
  for(const m of world.movingPlatforms){
   rect(m.x,m.y,m.w,m.h,'#8cf1de');rect(m.x+7,m.y+4,m.w-14,4,'#3a7895');
@@ -220,18 +293,35 @@ function draw(){
   rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');
   rect(spring.x+5,spring.y-6,18,6,'#c975d9');
  }
+ const guardian=world.boss;
+ if(!guardian.defeated){
+  ctx.globalAlpha=guardian.hitCooldown>0&&frame%6<3?.55:1;
+  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,'#54345d');
+  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,'#e4b7f5');
+  rect(guardian.x+7,guardian.y-7,12,22,'#ac6acc');
+  rect(guardian.x+37,guardian.y-7,12,22,'#ac6acc');
+  rect(guardian.x+14,guardian.y+24,10,9,'#fff0ae');
+  rect(guardian.x+33,guardian.y+24,10,9,'#fff0ae');
+  rect(guardian.x+12,guardian.y+45,guardian.w-24,5,'#d18dda');
+  ctx.globalAlpha=1;
+  rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
+  rect(guardian.x,guardian.y-18,guardian.w*guardian.health/guardian.maxHealth,6,'#ff8cac');
+ }
  const finishY=world.platforms[world.platforms.length-1].y;
- rect(world.finish-10,finishY-95,30,95,'#4e285c');
- rect(world.finish-6,finishY-89,23,85,'#b25cf4');
- rect(world.finish-1,finishY-82,12,74,'#e6b7ff');
- rect(world.finish-14,finishY-100,40,9,'#f1b5ff');
+ const opened=guardian.defeated;
+ rect(world.finish-10,finishY-95,30,95,opened?'#4e285c':'#2e364d');
+ rect(world.finish-6,finishY-89,23,85,opened?'#b25cf4':'#4d637a');
+ rect(world.finish-1,finishY-82,12,74,opened?'#e6b7ff':'#8a9cac');
+ rect(world.finish-14,finishY-100,40,9,opened?'#f1b5ff':'#99b2bf');
  // Original animated pixel silhouette and scarf.
+ ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
  rect(hero.x,hero.y,hero.w,hero.h,'#efaa5d');
  rect(hero.x+4,hero.y+4,20,16,'#633f7e');
  rect(hero.x+18,hero.y+9,6,5,'#fff');
  rect(hero.x-8-Math.min(6,Math.abs(hero.vx)),hero.y+23,15,7,'#ef5c9d');
  rect(hero.x+4,hero.y+36,7,7,'#7c3d67');
  rect(hero.x+17,hero.y+36+(frame%12<6?1:0),7,7,'#7c3d67');
+ ctx.globalAlpha=1;
  for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
  ctx.globalAlpha=1;
  ctx.fillStyle='#1c1740dc';ctx.fillRect(10,9,940,74);
@@ -244,6 +334,8 @@ function draw(){
  ctx.font='14px monospace';
  ctx.fillStyle='#e4d4ff';
  ctx.fillText('SEED '+seed+'   '+world.profile.toUpperCase()+' / '+world.theme.toUpperCase()+
+  '   HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(3-hero.health)+
+  '   SENTINEL '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3')+
   (bestTime!==null?'   BEST '+bestTime.toFixed(1)+'s':''),22,59);
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);

@@ -81,6 +81,38 @@ b.frames(60,61);c.frames(120,121);
 assert.ok(Math.abs(b.read('hero.x')-c.read('hero.x'))<10,'Gameplay speed must not double at 120Hz');
 b.read('hero.x=world.finish-30;hero.y=world.platforms[world.platforms.length-1].y-42;hero.vy=0;hero.vx=0;hero.onGround=true');
 b.frames(60,2);
-assert.equal(b.read('won'),true,'Reaching portal should complete stage');
+assert.equal(b.read('won'),false,'Sentinel must seal the portal until defeated');
+// The boss needs three distinct stomp events (each with a recovery window).
+assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),'hit');
+assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),null,'Boss cooldown must reject duplicate hit');
+b.read('world.boss.hitCooldown=0');
+assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),'hit');
+b.read('world.boss.hitCooldown=0');
+assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),'defeated');
+b.frames(60,2);
+assert.equal(b.read('won'),true,'Defeated sentinel must open the portal');
 assert.ok(b.storage.size>0,'Best time saved when stage is completed');
-console.log('PASS: Node DOM/canvas smoke, seed replay, keyboard/touch controls, pause, 60/120Hz integration, portal and best time');
+const d=boot();
+assert.equal(d.read('hero.health'),3);
+d.read("hurt('test strike',false)");
+assert.equal(d.read('hero.health'),2,'A hit costs one heart');
+d.read("hurt('test strike',false)");
+assert.equal(d.read('hero.health'),2,'Invulnerability prevents multi-hit');
+d.read('hero.invuln=0');
+d.read("hurt('test strike',false)");
+d.read('hero.invuln=0');
+d.read("hurt('test strike',false)");
+assert.equal(d.read('hero.health'),3,'Third hit restores hearts after checkpoint respawn');
+assert.equal(d.read('deaths'),1,'Third hit must count as retry');
+// Exercise all themed device paths through an actual simulated game frame.
+for(const [theme,kind] of [['forest','mushroom'],['ember','vent'],['twilight','updraft']]){
+ const t=boot();
+ t.nodes.get('#theme').value=theme;t.nodes.get('#theme').fire('change');
+ assert.equal(t.read('world.biomeDevices[0].kind'),kind);
+ t.read('hero.invuln=0;hero.vy=1;hero.onGround=true;hero.support=world.platforms[1];'+
+  'hero.x=world.biomeDevices[0].x+3;hero.y=world.platforms[1].y-hero.h;');
+ if(kind==='ember')t.read('world.biomeDevices[0].phase=0;frame=0');
+ t.frames(60,3);
+ assert.ok(Number.isFinite(t.read('hero.x'))&&Number.isFinite(t.read('hero.y')));
+}
+console.log('PASS: Node DOM/canvas runtime: seeds, controls, pause, 60/120Hz, hearts, biome mechanics, boss lock and best time');

@@ -31,7 +31,8 @@ function resolveEnemyContact(hero,enemy,previousY){
  if(!hero||!enemy||enemy.defeated)return null;
  if(![hero.x,hero.y,hero.w,hero.h,hero.vy,enemy.x,enemy.y,previousY]
     .every(Number.isFinite)||hero.w<=0||hero.h<=0)return null;
- const ew=34,eh=26;
+ const ew=enemy.w===undefined?34:enemy.w,eh=enemy.h===undefined?26:enemy.h;
+ if(!Number.isFinite(ew)||!Number.isFinite(eh)||ew<=0||eh<=0)return null;
  if(!(hero.x<enemy.x+ew&&hero.x+hero.w>enemy.x&&
       hero.y<enemy.y+eh&&hero.y+hero.h>enemy.y))return null;
  // Contact must begin above the enemy; landing within six pixels of its top
@@ -49,6 +50,34 @@ function advanceEnemyPatrol(enemy,speed){
  if(enemy.x<=enemy.min)enemy.dir=1;
  else if(enemy.x>=enemy.max)enemy.dir=-1;
  return true;
+}
+// Distinct movement patterns remain deterministic even after retrying a seed.
+// Runner patrols the floor, hopper jumps periodically, glider patrols in midair.
+function advanceEnemy(enemy,frame,profile='precision'){
+ if(!enemy||!Number.isFinite(frame)||!PROFILES[profile])return false;
+ const kind=enemy.kind||'runner';
+ if(!['runner','hopper','glider'].includes(kind))return false;
+ const speed=kind==='glider'?1.8:kind==='hopper'?1.1:profile==='momentum'?1.9:1.3;
+ if(!advanceEnemyPatrol(enemy,speed))return false;
+ if(kind==='hopper')enemy.y=enemy.originY-Math.abs(Math.sin(frame*.052+enemy.phase))*34;
+ if(kind==='glider')enemy.y=enemy.originY+Math.sin(frame*.039+enemy.phase)*22;
+ return true;
+}
+function isVentActive(device,frame){
+ return Boolean(device&&device.kind==='vent'&&Number.isFinite(device.phase)&&Number.isFinite(frame)&&
+  ((Math.floor(frame)+device.phase)%150+150)%150<68);
+}
+// A three-hit guardian guards the last platform and must be stomped to open the exit.
+function advanceBoss(boss){
+ if(!boss||boss.defeated)return false;
+ boss.hitCooldown=Math.max(0,(boss.hitCooldown||0)-1);
+ return advanceEnemyPatrol(boss,.85);
+}
+function strikeBoss(boss,contact){
+ if(!boss||boss.defeated||boss.hitCooldown>0||contact!=='stomp'||!Number.isInteger(boss.health)||boss.health<=0)return null;
+ boss.health--;boss.hitCooldown=35;
+ if(boss.health===0){boss.defeated=true;return 'defeated';}
+ return 'hit';
 }
 // Move platforms before player integration; only an existing rider is carried.
 function advanceMovingPlatforms(stage,hero,frame){
@@ -83,7 +112,12 @@ function generate(seed,profile='precision',theme='forest'){
    const y=Math.max(365,Math.min(480,lastY+Math.floor(rand()*3-1)*25));
    const x=end+gap,p={x,y,w:width,h:100};platforms.push(p);end=x+width;lastY=y;
    for(let j=0;j<3;j++)shards.push({x:x+55+j*55,y:y-70-(j%2)*20,got:false});
-   if(i%3!==0)enemies.push({x:x+Math.min(135,width-40),y:y-26,min:x+50,max:x+width-40,dir:1});
+   if(i%3!==0&&i!==14){
+    const kind=i%4===2?'hopper':i%4===3?'glider':'runner';
+    const originY=y-(kind==='glider'?84:26);
+    enemies.push({x:x+Math.min(135,width-60),y:originY,originY,kind,
+      phase:rand()*Math.PI*2,min:x+50,max:x+width-65,dir:1});
+   }
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
    if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
    // Spike islands have no patrolling enemies; a running jump clears the hazard.
@@ -99,7 +133,20 @@ function generate(seed,profile='precision',theme='forest'){
   checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
  }
  const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(rand()*Math.max(1,p.w-95)),y:p.y,type:i%3,height:32+Math.floor(rand()*40)}));
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,checkpoints,hazards,relics,decorations,finish:end-85,length:end};
+ const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
+ const biomeDevices=[1,7,10].map(platformIndex=>{
+  const p=platforms[platformIndex];
+  const w=biomeKind==='updraft'?56:biomeKind==='mushroom'?36:32;
+  const h=biomeKind==='updraft'?130:biomeKind==='vent'?54:12;
+  return {kind:biomeKind,platformIndex,x:p.x+62,y:p.y-h,w,h,
+    phase:Math.floor(rand()*150),used:false};
+ });
+ const final=platforms[platforms.length-1];
+ const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
+  min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
+  hitCooldown:0,defeated:false,kind:'sentinel'};
+ return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
+  checkpoints,hazards,relics,decorations,biomeDevices,boss,finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -184,6 +231,26 @@ function validateStage(stage){
      r.x>owner.x+owner.w-25||r.y!==owner.y-110)
    issues.push('Invalid stage relic');
  }
+ const expectedKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[stage.theme];
+ if(!Array.isArray(stage.biomeDevices)||stage.biomeDevices.length!==3)issues.push('Missing biome mechanics');
+ else for(const [i,d] of stage.biomeDevices.entries()){
+  const owner=p[d.platformIndex],index=[1,7,10][i];
+  if(!owner||d.platformIndex!==index||d.kind!==expectedKind||![d.x,d.y,d.w,d.h,d.phase].every(Number.isFinite)||
+     d.x<owner.x+50||d.x+d.w>owner.x+owner.w-100||d.y+d.h!==owner.y||
+     d.phase<0||d.phase>=150||d.w<30||d.h<=0)
+   issues.push('Invalid biome mechanic');
+ }
+ const boss=stage.boss,last=p[p.length-1];
+ if(!boss||!Number.isInteger(boss.health)||boss.health!==3||boss.maxHealth!==3||
+    ![boss.x,boss.y,boss.w,boss.h,boss.min,boss.max,boss.originY].every(Number.isFinite)||
+    boss.w!==56||boss.h!==58||boss.y+boss.h!==last.y||boss.min<last.x+30||
+    boss.max+boss.w>stage.finish||boss.x<boss.min||boss.x>boss.max||
+    boss.kind!=='sentinel')issues.push('Invalid sentinel arena');
+ for(const e of stage.enemies||[]){
+  if(!['runner','hopper','glider'].includes(e.kind)||!Number.isFinite(e.phase)||
+     !Number.isFinite(e.originY)||e.max<e.min||e.x<e.min||e.x>e.max||
+     !Number.isFinite(e.y))issues.push('Invalid enemy archetype');
+ }
  for(const m of stage.movingPlatforms||[]){
   if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
      m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
@@ -192,7 +259,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
