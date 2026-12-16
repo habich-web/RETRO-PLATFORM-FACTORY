@@ -1,0 +1,34 @@
+/* Original, dependency-free procedural platform game generator. */
+(function(root){
+'use strict';
+const PROFILES={
+  precision:{label:'Precision',accel:1.7,drag:.72,maxSpeed:4.5,jump:13.5,gravity:.66},
+  momentum:{label:'Momentum',accel:.58,drag:.94,maxSpeed:8.2,jump:14.3,gravity:.64},
+  explorer:{label:'Explorer',accel:1.1,drag:.79,maxSpeed:5.4,jump:15,gravity:.56}
+};
+const THEMES={
+  forest:{sky:['#53419a','#80b8dd','#d6f1e6'],mountain:'#7466a6',earth:'#8d5c60',grass:'#59b57c',stone:'#b37b73',gem:'#ffd477',enemy:'#563e8e'},
+  ember:{sky:['#391d4b','#a74c64','#f9ae7e'],mountain:'#6d365d',earth:'#654052',grass:'#ee9263',stone:'#a35d65',gem:'#a8fff3',enemy:'#382a65'},
+  twilight:{sky:['#152e52','#476e91','#b0b6d8'],mountain:'#394e76',earth:'#445575',grass:'#7bc4c4',stone:'#697d9e',gem:'#ffd3f5',enemy:'#5b356d'}
+};
+function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+function generate(seed,profile='precision',theme='forest'){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
+ if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[];
+ let end=540,lastY=ground;
+ for(let i=0;i<15;i++){
+   // Conservative jumps remain reachable even with the slowest movement profile.
+   const gap=32+Math.floor(rand()*33),width=245+Math.floor(rand()*145);
+   const y=Math.max(365,Math.min(480,lastY+Math.floor(rand()*3-1)*25));
+   const x=end+gap,p={x,y,w:width,h:100};platforms.push(p);end=x+width;lastY=y;
+   for(let j=0;j<3;j++)shards.push({x:x+55+j*55,y:y-70-(j%2)*20,got:false});
+   if(i%3!==0)enemies.push({x:x+Math.min(135,width-40),y:y-26,min:x+50,max:x+width-40,dir:1});
+   if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
+ }
+ return {seed,profile,theme,platforms,shards,enemies,springs,finish:end-85,length:end};
+}
+const api={PROFILES,THEMES,generate};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+root.PlatformFactory=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
