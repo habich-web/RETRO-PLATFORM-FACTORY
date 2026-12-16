@@ -40,7 +40,7 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <option value="bulwark">Bulwark — Five Hearts</option>
 </select></label>
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
-<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
 <div class="touch-controls" aria-label="Touch controls">
@@ -49,7 +49,7 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <button data-key="Space" aria-label="Jump">JUMP</button>
 <button data-key="ShiftLeft" aria-label="Dash">DASH</button>
 </div>
-<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · Gamepad supported</p>
+<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · <kbd>M</kbd>: route map · Gamepad supported</p>
 <p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
 </main>
 
@@ -61,9 +61,9 @@ const W=960,H=540,keys=new Set(),ground=470;
 const profileSelect=document.querySelector('#profile'),themeSelect=document.querySelector('#theme');
 const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
 const modeSelect=document.querySelector('#mode'),nextButton=document.querySelector('#next'),resumeButton=document.querySelector('#resume');
-const classSelect=document.querySelector('#hero-class');
+const classSelect=document.querySelector('#hero-class'),mapButton=document.querySelector('#map-toggle');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
-let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null;
+let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null,showMap=false;
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0};
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
@@ -151,6 +151,10 @@ function playSeed(){
   status.textContent='Enter a whole-number seed between 0 and 4294967295.';return;
  }
  reset(parsed);
+}
+function toggleMap(){
+ showMap=!showMap;mapButton.textContent=showMap?'Hide map (M)':'Map (M)';
+ return showMap;
 }
 function togglePause(force){
  if(won)return;
@@ -316,6 +320,34 @@ function update(){
 }
 
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.floor(y),w,h)}
+// Optional compact stage navigation: the map uses only generated stage state,
+// so it stays consistent with every seed, profile, biome and campaign level.
+function drawMinimap(){
+ ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
+ ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
+ ctx.fillText('STAGE ROUTE  -  GOLD: SECRET   RED: SPIKES   CYAN: CHECKPOINT',90,413);
+ const sx=95,scale=768/world.length,baseY=476;
+ for(const p of world.platforms){
+  ctx.fillStyle='#82789f';
+  ctx.fillRect(sx+p.x*scale,baseY+(p.y-470)*.23,Math.max(3,p.w*scale),7);
+ }
+ for(const cp of world.checkpoints){
+  ctx.fillStyle='#9ff2ff';ctx.fillRect(sx+cp.flagX*scale,429,3,44);
+ }
+ for(const h of world.hazards){
+  ctx.fillStyle='#ff8288';ctx.fillRect(sx+h.x*scale,baseY+(h.y-470)*.23-5,Math.max(3,h.w*scale),5);
+ }
+ for(const c of world.caches){
+  if(c.opened)continue;
+  ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
+ }
+ ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
+ ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
+ ctx.fillStyle='#f9fff0';
+ ctx.fillRect(sx+hero.x*scale-3,423,7,60);
+ ctx.fillStyle='#ddd0ed';ctx.font='13px monospace';
+ ctx.fillText('POSITION '+Math.round(hero.x/world.finish*100)+'%  -  '+stageTitle(),94,517);
+}
 function draw(){
  const palette=PlatformFactory.THEMES[world.theme];
  const sky=ctx.createLinearGradient(0,0,0,H);
@@ -529,6 +561,7 @@ function draw(){
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
  ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
+ if(showMap)drawMinimap();
  if(won||paused){
   ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
   ctx.fillStyle='#fff';ctx.font='bold 31px monospace';
@@ -564,10 +597,11 @@ function tick(timestamp){
 window.addEventListener('keydown',e=>{
  if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code))e.preventDefault();
- if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'))return;
+ if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'||e.code==='KeyM'))return;
  if(e.code==='KeyR')reset();
  else if(e.code==='KeyT')retryStage();
  else if(e.code==='KeyN')nextStage();
+ else if(e.code==='KeyM')toggleMap();
  else if(e.code==='KeyP')togglePause();
  else keys.add(e.code);
 });
@@ -577,6 +611,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&!
 document.querySelector('#generate').addEventListener('click',()=>reset());
 document.querySelector('#play-seed').addEventListener('click',playSeed);
 nextButton.addEventListener('click',nextStage);
+mapButton.addEventListener('click',toggleMap);
 resumeButton.addEventListener('click',resumeCampaign);
 modeSelect.addEventListener('change',()=>reset(rootSeed));
 classSelect.addEventListener('change',()=>reset(rootSeed));
