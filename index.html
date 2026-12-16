@@ -19,8 +19,7 @@ for(const m of world.movingPlatforms){const nextX=m.originX+Math.sin(frame*m.spe
 for(const spring of world.springs){if(overlap(hero,spring)&&hero.vy>=0){hero.vy=-physics.jump*1.35;hero.onGround=false}}for(const gem of world.shards){if(!gem.got&&Math.abs(hero.x+14-gem.x)<26&&Math.abs(hero.y+18-gem.y)<32){gem.got=true;score++;}}
 for(const e of world.enemies){
  if(e.defeated)continue;
- e.x+=e.dir*(world.profile==='momentum'?1.9:1.3);
- if(e.x<e.min||e.x>e.max)e.dir*=-1;
+ PlatformFactory.advanceEnemyPatrol(e,world.profile==='momentum'?1.9:1.3);
  const contact=PlatformFactory.resolveEnemyContact(hero,e,oldY);
  if(contact==='stomp'){
   e.defeated=true;score+=2;hero.vy=-physics.jump*.65;hero.onGround=false;
