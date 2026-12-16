@@ -40,6 +40,16 @@ function resolveEnemyContact(hero,enemy,previousY){
   return 'stomp';
  return 'hit';
 }
+// Patrol enemies stay inside their declared travel corridor even at the
+// turning frame, so an edge patrol cannot step into an adjoining gap.
+function advanceEnemyPatrol(enemy,speed){
+ if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
+    enemy.max<enemy.min||speed<0)return false;
+ enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
+ if(enemy.x<=enemy.min)enemy.dir=1;
+ else if(enemy.x>=enemy.max)enemy.dir=-1;
+ return true;
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
@@ -77,7 +87,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
