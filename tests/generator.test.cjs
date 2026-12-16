@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {generate,PROFILES,THEMES}=require('../generator.js');
+const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
 for(const profile of Object.keys(PROFILES)){
  for(const theme of Object.keys(THEMES)){
   const a=generate(12345,profile,theme),b=generate(12345,profile,theme);
@@ -19,4 +19,75 @@ for(const profile of Object.keys(PROFILES)){
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
+// Coyote time allows a late jump after walking off a platform.
+const walker={onGround:true,jumpHeld:false,vy:0,coyoteFrames:0,jumpBufferFrames:0};
+assert.equal(advanceJumpAssist(walker,false,13),false);
+walker.onGround=false;
+assert.equal(advanceJumpAssist(walker,true,13),true);
+assert.equal(walker.vy,-13);
+assert.equal(walker.coyoteFrames,0);
+assert.equal(advanceJumpAssist(walker,true,13),false,'Holding jump must not auto-repeat');
+
+// Jump buffering keeps an early press until the next safe landing.
+const landing={onGround:false,jumpHeld:false,vy:7,coyoteFrames:0,jumpBufferFrames:0};
+assert.equal(advanceJumpAssist(landing,true,15),false);
+assert.ok(landing.jumpBufferFrames>0);
+landing.onGround=true;
+assert.equal(advanceJumpAssist(landing,true,15),true);
+assert.equal(landing.vy,-15);
+
+// A jump pressed too early must expire before the next landing.
+const expired={onGround:false,jumpHeld:false,vy:7,coyoteFrames:0,jumpBufferFrames:0};
+advanceJumpAssist(expired,true,10);
+for(let i=0;i<8;i++)advanceJumpAssist(expired,false,10);
+expired.onGround=true;
+assert.equal(advanceJumpAssist(expired,false,10),false);
+assert.equal(expired.vy,7);
+
+// Enemy collision semantics: a falling top-down impact bounces, all other
+// overlaps damage, and a defeated enemy is inert. Keep this deterministic.
+const enemy={x:120,y:400,dir:1};
+assert.equal(resolveEnemyContact(
+ {x:122,y:359,w:28,h:42,vy:9},enemy,349),'stomp',
+ 'Landing from above must defeat the enemy');
+assert.equal(resolveEnemyContact(
+ {x:105,y:390,w:28,h:42,vy:0},enemy,390),'hit',
+ 'A horizontal side impact must not count as a stomp');
+assert.equal(resolveEnemyContact(
+ {x:122,y:410,w:28,h:42,vy:-6},enemy,416),'hit',
+ 'An upward collision must not defeat the enemy');
+assert.equal(resolveEnemyContact(
+ {x:122,y:350,w:28,h:42,vy:4},enemy,345),null,
+ 'No contact before entering enemy bounds');
+assert.equal(resolveEnemyContact(
+ {x:122,y:359,w:28,h:42,vy:9},{...enemy,defeated:true},349),null,
+ 'Defeated enemies must never collide');
+assert.equal(resolveEnemyContact(
+ {x:122,y:359,w:28,h:42,vy:9},{...enemy,x:200},349),null,
+ 'Separated enemy must never collide');
+assert.equal(resolveEnemyContact(
+ {x:122,y:359,w:28,h:42,vy:9},{...enemy,x:NaN},349),null,
+ 'Nonfinite enemy geometry must be ignored');
+assert.equal(resolveEnemyContact(
+ {x:122,y:359,w:28,h:42,vy:9},enemy,NaN),null,
+ 'Nonfinite previous position must be ignored');
+
+// Patrols clamp to the platform corridor at turns; no overshoot into gaps.
+const patrol={x:149,min:100,max:150,dir:1};
+assert.equal(advanceEnemyPatrol(patrol,1.9),true);
+assert.equal(patrol.x,150);
+assert.equal(patrol.dir,-1);
+assert.equal(advanceEnemyPatrol(patrol,1.9),true);
+assert.ok(patrol.x>=100 && patrol.x<150);
+patrol.x=100.5;patrol.dir=-1;
+assert.equal(advanceEnemyPatrol(patrol,1.9),true);
+assert.equal(patrol.x,100);
+assert.equal(patrol.dir,1);
+const frozen={...patrol};
+assert.equal(advanceEnemyPatrol(patrol,-1),false,'Negative patrol speed rejected');
+assert.deepEqual(patrol,frozen,'Invalid speed never mutates the enemy');
+assert.equal(advanceEnemyPatrol({x:0,min:9,max:1,dir:1},2),false,
+ 'Inverted patrol corridor rejected');
+console.log('Bounded enemy patrol turning behavior: PASS');
+console.log('Enemy stomp and side-contact classification: PASS');
 console.log('Generator determinism, bounds, profile/theme matrix: PASS');

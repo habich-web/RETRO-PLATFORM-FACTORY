@@ -11,7 +11,12 @@ jobs:
       - name: Validate project and browser entrypoint
         run: python -m unittest discover -s tests -v
       - name: Test seeded generator with Node.js
-        run: node tests/generator.test.cjs
+        run: |
+          node tests/generator.test.cjs
+          node tests/moving_platforms.test.js
+          node tests/checkpoints.test.cjs
+          node tests/v04_gameplay.test.cjs
+          node tests/browser_runtime.test.cjs
       - name: Upload browser prototype
         uses: actions/upload-artifact@v4
         with:

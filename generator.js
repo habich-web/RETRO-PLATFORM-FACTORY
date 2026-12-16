@@ -12,10 +12,70 @@ const THEMES={
   twilight:{sky:['#152e52','#476e91','#b0b6d8'],mountain:'#394e76',earth:'#445575',grass:'#7bc4c4',stone:'#697d9e',gem:'#ffd3f5',enemy:'#5b356d'}
 };
 function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+// Input grace windows keep late and early jump presses responsive at 60 FPS.
+function advanceJumpAssist(hero,jump,impulse){
+ if(hero.onGround)hero.coyoteFrames=6;
+ else hero.coyoteFrames=Math.max(0,(hero.coyoteFrames||0)-1);
+ if(jump&&!hero.jumpHeld)hero.jumpBufferFrames=7;
+ else hero.jumpBufferFrames=Math.max(0,(hero.jumpBufferFrames||0)-1);
+ hero.jumpHeld=jump;
+ if(hero.jumpBufferFrames>0&&hero.coyoteFrames>0){
+  hero.vy=-impulse;hero.onGround=false;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+  return true;
+ }
+ return false;
+}
+// Distinguish a deliberate falling stomp from a side or underside collision.
+// No mutation here: the browser can apply bounce, reward, or a safe respawn.
+function resolveEnemyContact(hero,enemy,previousY){
+ if(!hero||!enemy||enemy.defeated)return null;
+ if(![hero.x,hero.y,hero.w,hero.h,hero.vy,enemy.x,enemy.y,previousY]
+    .every(Number.isFinite)||hero.w<=0||hero.h<=0)return null;
+ const ew=34,eh=26;
+ if(!(hero.x<enemy.x+ew&&hero.x+hero.w>enemy.x&&
+      hero.y<enemy.y+eh&&hero.y+hero.h>enemy.y))return null;
+ // Contact must begin above the enemy; landing within six pixels of its top
+ // absorbs float rounding without allowing side impacts to count as stomps.
+ if(hero.vy>0&&previousY+hero.h<=enemy.y+6&&hero.y+hero.h>=enemy.y)
+  return 'stomp';
+ return 'hit';
+}
+// Patrol enemies stay inside their declared travel corridor even at the
+// turning frame, so an edge patrol cannot step into an adjoining gap.
+function advanceEnemyPatrol(enemy,speed){
+ if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
+    enemy.max<enemy.min||speed<0)return false;
+ enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
+ if(enemy.x<=enemy.min)enemy.dir=1;
+ else if(enemy.x>=enemy.max)enemy.dir=-1;
+ return true;
+}
+// Move platforms before player integration; only an existing rider is carried.
+function advanceMovingPlatforms(stage,hero,frame){
+ const rider=hero.onGround?hero.support:null;
+ for(const m of stage.movingPlatforms){
+  const next=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;
+  const dx=next-m.x;
+  if(rider===m&&Math.abs(hero.y+hero.h-m.y)<.01&&hero.x+hero.w>m.x&&hero.x<m.x+m.w)
+   hero.x=Math.max(0,Math.min(stage.length-hero.w,hero.x+dx));
+  m.x=next;
+ }
+}
+// One-way surfaces: choose the first crossed top, not array order.
+function landOnPlatforms(hero,previousY,platforms){
+ hero.onGround=false;hero.support=null;
+ if(hero.vy<0)return null;
+ let best=null;
+ for(const p of platforms){
+  if(hero.x+hero.w>p.x&&hero.x<p.x+p.w&&previousY+hero.h<=p.y+0.01&&hero.y+hero.h>=p.y&&(!best||p.y<best.y))best=p;
+ }
+ if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
+ return best;
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
- const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[];
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
    // Conservative jumps remain reachable even with the slowest movement profile.
@@ -25,10 +85,114 @@ function generate(seed,profile='precision',theme='forest'){
    for(let j=0;j<3;j++)shards.push({x:x+55+j*55,y:y-70-(j%2)*20,got:false});
    if(i%3!==0)enemies.push({x:x+Math.min(135,width-40),y:y-26,min:x+50,max:x+width-40,dir:1});
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
+   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
+   // Spike islands have no patrolling enemies; a running jump clears the hazard.
+   if(i%3===0)hazards.push({x:x+width-104,y:y-13,w:44,h:13,platformIndex:i+1});
+   // Rare sky relics are optional; the main path and its portal remain reachable.
+   if(i%5===2)relics.push({x:x+Math.floor(width*.7),y:y-110,platformIndex:i+1,got:false});
  }
- return {seed,profile,theme,platforms,shards,enemies,springs,finish:end-85,length:end};
+ for(const m of movingPlatforms)m.x=m.originX+Math.sin(m.phase)*m.range;
+ // Each flag belongs to a safe ground platform; respawn before patrol bounds.
+ const checkpoints=[];
+ for(let i=0;i<platforms.length;i+=4){
+  const p=platforms[i];
+  checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
+ }
+ const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(rand()*Math.max(1,p.w-95)),y:p.y,type:i%3,height:32+Math.floor(rand()*40)}));
+ return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,checkpoints,hazards,relics,decorations,finish:end-85,length:end};
 }
-const api={PROFILES,THEMES,generate};
+// A checkpoint is earned only when the player lands on its platform and
+// crosses the flag. Airborne shortcuts do not unlock progress.
+function activateCheckpoint(stage,hero,active=0){
+ if(!stage||!Array.isArray(stage.checkpoints)||!Array.isArray(stage.platforms)||
+    !hero||!hero.onGround||!Number.isInteger(active)||active<0)return active;
+ let next=active;
+ for(let i=active+1;i<stage.checkpoints.length;i++){
+  const cp=stage.checkpoints[i],p=stage.platforms[cp.platformIndex];
+  if(p&&hero.support===p&&hero.x+hero.w>=cp.flagX)next=i;
+ }
+ return next;
+}
+// Reset movement and input grace; held jump must not auto-fire after respawn.
+function respawnAtCheckpoint(stage,hero,index,jumpHeld=false){
+ if(!stage||!Array.isArray(stage.checkpoints)||!Array.isArray(stage.platforms)||
+    !hero||!Number.isInteger(index)||index<0||index>=stage.checkpoints.length||
+    !Number.isFinite(hero.h)||hero.h<=0)return false;
+ const cp=stage.checkpoints[index],p=stage.platforms[cp.platformIndex];
+ if(!p||![cp.x,cp.y].every(Number.isFinite))return false;
+ hero.x=cp.x;hero.y=cp.y-hero.h;hero.vx=0;hero.vy=0;
+ hero.onGround=true;hero.support=p;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+ hero.jumpHeld=Boolean(jumpHeld);
+ return true;
+}
+// Pure contact classifier shared by the browser and the regression suite.
+function touchesHazard(hero,hazard){
+ if(!hero||!hazard||![hero.x,hero.y,hero.w,hero.h,hazard.x,hazard.y,hazard.w,hazard.h].every(Number.isFinite))return false;
+ if(hero.w<=0||hero.h<=0||hazard.w<=0||hazard.h<=0)return false;
+ return hero.x<hazard.x+hazard.w&&hero.x+hero.w>hazard.x&&hero.y<hazard.y+hazard.h&&hero.y+hero.h>hazard.y;
+}
+// Collect optional relics once. This operates on generated state only (no DOM).
+function collectRelics(stage,hero){
+ if(!stage||!Array.isArray(stage.relics)||!hero||![hero.x,hero.y,hero.w,hero.h].every(Number.isFinite))return 0;
+ let count=0;
+ for(const relic of stage.relics){
+  if(relic.got)continue;
+  if(touchesHazard(hero,{x:relic.x-13,y:relic.y-17,w:26,h:34})){relic.got=true;count++;}
+ }
+ return count;
+}
+function validateStage(stage){
+ const issues=[];
+ if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ const p=stage.platforms;
+ if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
+ for(let i=1;i<p.length;i++){
+   const gap=p[i].x-(p[i-1].x+p[i-1].w);
+   if(gap<0||gap>64)issues.push('Unsafe gap at '+i);
+   if(Math.abs(p[i].y-p[i-1].y)>25)issues.push('Unsafe elevation at '+i);
+   if(p[i].w<245)issues.push('Platform too narrow at '+i);
+ }
+ if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
+ if(!Array.isArray(stage.checkpoints)||stage.checkpoints.length<2||
+    stage.checkpoints[0].platformIndex!==0)issues.push('Missing starting checkpoint');
+ else {
+  let previous=-1;
+  for(const cp of stage.checkpoints){
+   const landing=p[cp.platformIndex];
+   if(!Number.isInteger(cp.platformIndex)||cp.platformIndex<=previous||
+      cp.platformIndex%4!==0||!landing||
+      ![cp.x,cp.flagX,cp.y].every(Number.isFinite)||
+      cp.y!==landing.y||cp.x<landing.x||cp.x+28>=landing.x+landing.w||
+      cp.flagX<landing.x||cp.flagX>landing.x+landing.w)
+     issues.push('Unsafe checkpoint');
+   previous=cp.platformIndex;
+  }
+ }
+ if(!Array.isArray(stage.hazards)||stage.hazards.length!==5)issues.push('Missing stage hazards');
+ else for(const h of stage.hazards){
+  const owner=p[h.platformIndex];
+  if(!owner||![h.x,h.y,h.w,h.h].every(Number.isFinite)||h.w<20||h.w>60||h.h<=0||
+     h.x<owner.x+80||h.x+h.w>owner.x+owner.w-25||h.y+h.h!==owner.y)
+   issues.push('Invalid stage hazard');
+  for(const cp of stage.checkpoints||[])
+   if(cp.platformIndex===h.platformIndex&&h.x<cp.flagX+70)issues.push('Hazard too close to checkpoint');
+ }
+ if(!Array.isArray(stage.relics)||stage.relics.length!==3)issues.push('Missing optional relics');
+ else for(const r of stage.relics){
+  const owner=p[r.platformIndex];
+  if(!owner||![r.x,r.y].every(Number.isFinite)||r.x<owner.x+30||
+     r.x>owner.x+owner.w-25||r.y!==owner.y-110)
+   issues.push('Invalid stage relic');
+ }
+ for(const m of stage.movingPlatforms||[]){
+  if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
+     m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
+     m.originX-m.range<0||m.originX+m.range+m.w>stage.length)
+   issues.push('Invalid moving platform');
+ }
+ return {ok:issues.length===0,issues};
+}
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
