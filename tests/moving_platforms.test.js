@@ -17,4 +17,15 @@ for(const profile of Object.keys(PROFILES)){
 }
 const bad=generate(1);bad.platforms[1].x+=200;
 assert.equal(validateStage(bad).ok,false,'Invalid gaps must be detected');
+for(const mutation of [
+ m=>{m.originX=-10;},
+ m=>{m.originX=Number.NaN;},
+ m=>{m.speed=0;},
+ m=>{m.range=1000;},
+ m=>{m.w=Number.POSITIVE_INFINITY;}
+]){
+ const broken=generate(12);
+ mutation(broken.movingPlatforms[0]);
+ assert.equal(validateStage(broken).ok,false,'Unsafe moving-platform geometry or motion must be rejected');
+}
 console.log('PASS: 900 deterministic stages, moving platforms and geometry validation');
