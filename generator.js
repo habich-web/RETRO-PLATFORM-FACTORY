@@ -41,7 +41,12 @@ function validateStage(stage){
    if(p[i].w<245)issues.push('Platform too narrow at '+i);
  }
  if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
- for(const m of stage.movingPlatforms||[]){if(m.range<0||m.range>60||m.w<28||!Number.isFinite(m.phase))issues.push('Invalid moving platform');}
+ for(const m of stage.movingPlatforms||[]){
+  if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
+     m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
+     m.originX-m.range<0||m.originX+m.range+m.w>stage.length)
+   issues.push('Invalid moving platform');
+ }
  return {ok:issues.length===0,issues};
 }
 const api={PROFILES,THEMES,generate,validateStage};
