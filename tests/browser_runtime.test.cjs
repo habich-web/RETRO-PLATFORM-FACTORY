@@ -28,7 +28,7 @@ function boot(){
  for(const id of ['#profile','#theme','#seed','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';
- const touch=['ArrowLeft','ArrowRight','Space'].map(key=>{
+ const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
  });
  let nextFrame=null;
@@ -92,6 +92,7 @@ assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),'defeated'
 b.frames(60,2);
 assert.equal(b.read('won'),true,'Defeated sentinel must open the portal');
 assert.ok(b.storage.size>0,'Best time saved when stage is completed');
+assert.equal(b.read('medal'),'BRONZE','Ordinary completion should award a bronze medal');
 const d=boot();
 assert.equal(d.read('hero.health'),3);
 d.read("hurt('test strike',false)");
@@ -115,4 +116,31 @@ for(const [theme,kind] of [['forest','mushroom'],['ember','vent'],['twilight','u
  t.frames(60,3);
  assert.ok(Number.isFinite(t.read('hero.x'))&&Number.isFinite(t.read('hero.y')));
 }
-console.log('PASS: Node DOM/canvas runtime: seeds, controls, pause, 60/120Hz, hearts, biome mechanics, boss lock and best time');
+// Dash via keyboard and onscreen pointer has real movement and cooldown.
+const z=boot();
+const startX=z.read('hero.x');
+z.key('ShiftLeft');z.frames(60,4);
+assert.ok(z.read('hero.x')>startX+20,'Keyboard dash should move player quickly');
+assert.ok(z.read('hero.dashCooldown')>80,'Dash should enforce cooldown');
+z.events.get('keyup')({code:'ShiftLeft'});
+z.touch[3].fire('pointerdown');z.frames(60,4);z.touch[3].fire('pointerup');
+assert.ok(z.read('hero.dashCooldown')>70,'Touch dash must use same cooldown');
+// Health pickup should heal and disappear; at full health it remains available.
+z.read('hero.health=1;hero.invuln=0;hero.dashFrames=0;hero.dashCooldown=0;hero.vx=0;'+
+ 'hero.x=world.hearts[0].x-10;hero.y=world.hearts[0].y-10;hero.vy=0;');
+z.frames(60,3);
+assert.equal(z.read('hero.health'),2,'World heart pickups should heal player');
+assert.equal(z.read('world.hearts[0].got'),true,'Used heart should disappear');
+// Dash through a Sentinel pulse parries it; ordinary pulse contact costs a heart.
+z.read('hero.x=world.boss.min-185;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
+ 'hero.dashFrames=6;hero.dashDir=1;hero.dashCooldown=90;'+
+ 'world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
+const parryScore=z.read('score');
+z.frames(60,2);
+assert.equal(z.read('score'),parryScore+1,'Dash must parry energy projectile');
+assert.equal(z.read('world.boss.shots.length'),0,'Parried projectile removed');
+z.read('hero.x=world.boss.min-185;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
+ 'hero.dashFrames=0;world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
+z.frames(60,2);
+assert.equal(z.read('hero.health'),1,'Normal energy projectile must damage player');
+console.log('PASS: Node DOM/canvas runtime: seeds, controls, pause, refresh-rate physics, hearts, touch dash, energy parry, medals, biomes and Sentinel');
