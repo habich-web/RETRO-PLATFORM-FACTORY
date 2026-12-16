@@ -17,6 +17,7 @@ jobs:
           node tests/checkpoints.test.cjs
           node tests/v04_gameplay.test.cjs
           node tests/browser_runtime.test.cjs
+          node tests/v05_biomes_boss.test.cjs
       - name: Upload browser prototype
         uses: actions/upload-artifact@v4
         with:
