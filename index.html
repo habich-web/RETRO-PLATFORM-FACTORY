@@ -97,7 +97,7 @@ function loadLevel(index,carryHealth=null){
  nextButton.disabled=true;nextButton.textContent='Next world (N)';
  const biomeTip={forest:'Healing mushrooms',ember:'Timed heat vents',twilight:'Lifting updrafts'}[theme];
  status.textContent='WORLD '+(index+1)+'/'+campaignCount+' · '+stageTitle()+
-  ' · '+biomeTip+' · beat the Sentinel to open the exit!';
+  ' · '+PlatformFactory.HEROES[loadout.heroClass].label+' · '+biomeTip+' · beat the Sentinel to open the exit!';
 }
 function reset(customSeed){
  rootSeed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
