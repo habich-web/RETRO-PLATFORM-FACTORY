@@ -25,6 +25,21 @@ function advanceJumpAssist(hero,jump,impulse){
  }
  return false;
 }
+// Distinguish a deliberate falling stomp from a side or underside collision.
+// No mutation here: the browser can apply bounce, reward, or a safe respawn.
+function resolveEnemyContact(hero,enemy,previousY){
+ if(!hero||!enemy||enemy.defeated)return null;
+ if(![hero.x,hero.y,hero.w,hero.h,hero.vy,enemy.x,enemy.y,previousY]
+    .every(Number.isFinite)||hero.w<=0||hero.h<=0)return null;
+ const ew=34,eh=26;
+ if(!(hero.x<enemy.x+ew&&hero.x+hero.w>enemy.x&&
+      hero.y<enemy.y+eh&&hero.y+hero.h>enemy.y))return null;
+ // Contact must begin above the enemy; landing within six pixels of its top
+ // absorbs float rounding without allowing side impacts to count as stomps.
+ if(hero.vy>0&&previousY+hero.h<=enemy.y+6&&hero.y+hero.h>=enemy.y)
+  return 'stomp';
+ return 'hit';
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
@@ -62,7 +77,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
