@@ -40,10 +40,10 @@ dom = run(["--dump-dom"]).stdout
 if not re.search(r"Seed \d+.*Sentinel", dom, flags=re.DOTALL):
     (OUT / "browser-smoke-dom.html").write_text(dom, encoding="utf-8")
     sys.exit("FAIL: browser JS did not replace initial status with a seeded gameplay status")
-if "<canvas" not in dom or "prototype 0.5" not in dom:
+if "<canvas" not in dom or "prototype 0.6" not in dom:
     sys.exit("FAIL: canvas or version header missing from browser DOM")
 
-screenshot = OUT / "platform-v05.png"
+screenshot = OUT / "platform-v06.png"
 run([f"--screenshot={screenshot}"])
 if not screenshot.is_file() or screenshot.stat().st_size < 12000:
     sys.exit("FAIL: browser screenshot missing or unusually small")
