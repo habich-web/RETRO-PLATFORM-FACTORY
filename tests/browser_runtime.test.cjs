@@ -239,4 +239,32 @@ restored.nodes.get('#resume').fire('click');
 assert.equal(restored.read('hero.heroClass'),'bulwark','Resume restores selected hero');
 assert.equal(restored.read('hero.maxHealth'),5);
 assert.equal(restored.read('campaignLevel'),1);
-console.log('PASS: browser script gameplay for 3 classes, Skybound double jump, Bulwark health, Strider dash, caches, campaign and restore');
+// Real browser-game script: contract awards the bonus after the required
+// actions and never repeats; combo multipliers change scoring only on chains.
+const mission=boot();
+const kind=mission.read('world.contract.kind');
+mission.read("world.shards.slice(0,12).forEach(s=>s.got=true);"+
+ "world.relics.slice(0,2).forEach(r=>r.got=true);"+
+ "world.caches.slice(0,2).forEach(c=>c.opened=true);runStats.stomps=3;");
+assert.ok(['shards','relics','caches','stomps'].includes(kind));
+const missionScore=mission.read('score');
+mission.frames(60,3);
+assert.equal(mission.read('world.contract.completed'),true,
+ 'Browser runtime must award the seeded challenge');
+assert.equal(mission.read('score'),missionScore+12);
+mission.frames(60,3);
+assert.equal(mission.read('score'),missionScore+12,'Bonus never duplicates');
+const comboGame=boot();
+for(let i=1;i<=2;i++){
+ comboGame.read("hero.x=world.boss.min-110;hero.y=world.boss.y+15;"+
+  "hero.vx=0;hero.vy=0;hero.invuln=0;hero.dashFrames=6;hero.dashDir=1;"+
+  "hero.dashCooldown=90;world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];");
+ comboGame.frames(60,2);
+ assert.equal(comboGame.read('combo.count'),i,'Consecutive projectile parries multiply');
+}
+assert.equal(comboGame.read('runStats.parries'),2);
+assert.equal(comboGame.read('score'),3,'First parry scores 1, second scores 2');
+comboGame.read('hero.invuln=0;hero.health=3;');
+comboGame.read("hurt('test damage',false)");
+assert.equal(comboGame.read('combo.count'),0,'Taking damage breaks combo');
+console.log('PASS: simulated browser campaign, three heroes, challenge completion, combo scoring and controls');
