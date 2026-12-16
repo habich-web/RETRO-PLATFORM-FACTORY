@@ -20,6 +20,7 @@ jobs:
           node tests/v05_biomes_boss.test.cjs
           node tests/v06_dash_boss.test.cjs
           node tests/v07_campaign.test.cjs
+          node tests/v08_heroes_secrets.test.cjs
       - name: Actual headless Chrome gameplay smoke
         run: python tests/chrome_smoke.py
       - name: Upload real browser screenshot evidence

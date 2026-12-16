@@ -6,6 +6,30 @@ const PROFILES={
   momentum:{label:'Momentum',accel:.58,drag:.94,maxSpeed:8.2,jump:14.3,gravity:.64},
   explorer:{label:'Explorer',accel:1.1,drag:.79,maxSpeed:5.4,jump:15,gravity:.56}
 };
+// Playable archetypes are orthogonal to the movement profiles. Keep their
+// capabilities data-driven so generated games can reuse them later.
+const HEROES={
+ strider:{label:'Strider',health:3,airJumps:0,dashFrames:13,dashCooldown:70,color:'#efaa5d',trim:'#f0609b'},
+ skybound:{label:'Skybound',health:3,airJumps:1,dashFrames:11,dashCooldown:100,color:'#95dbff',trim:'#7f83ff'},
+ bulwark:{label:'Bulwark',health:5,airJumps:0,dashFrames:9,dashCooldown:120,color:'#d4cead',trim:'#ffb56a'}
+};
+function heroLoadout(heroId){
+ const cfg=HEROES[heroId];
+ if(!cfg)throw Error('Unknown hero class');
+ return {heroClass:heroId,health:cfg.health,maxHealth:cfg.health,
+  maxAirJumps:cfg.airJumps,airJumps:0,dashDuration:cfg.dashFrames,
+  dashRecovery:cfg.dashCooldown};
+}
+// Called on a rising jump press AFTER the coyote/buffer jump helper.
+// Allows one optional midair jump only to Skybound and never auto-repeats.
+function airborneJump(hero,jumpPressed,impulse,groundJumped=false){
+ if(!hero||!jumpPressed||groundJumped||hero.onGround||
+    !Number.isFinite(impulse)||impulse<=0||!Number.isInteger(hero.maxAirJumps)||
+    !Number.isInteger(hero.airJumps)||hero.airJumps>=hero.maxAirJumps||hero.coyoteFrames>0)return false;
+ hero.airJumps++;
+ hero.vy=-impulse*.84;hero.jumpBufferFrames=0;
+ return true;
+}
 const THEMES={
   forest:{sky:['#53419a','#80b8dd','#d6f1e6'],mountain:'#7466a6',earth:'#8d5c60',grass:'#59b57c',stone:'#b37b73',gem:'#ffd477',enemy:'#563e8e'},
   ember:{sky:['#391d4b','#a74c64','#f9ae7e'],mountain:'#6d365d',earth:'#654052',grass:'#ee9263',stone:'#a35d65',gem:'#a8fff3',enemy:'#382a65'},
@@ -86,7 +110,9 @@ function isVentActive(device,frame){
 function activateDash(hero,direction){
  if(!hero||!Number.isFinite(direction)||direction===0||
     (hero.dashCooldown||0)>0||(hero.dashFrames||0)>0)return false;
- hero.dashDir=Math.sign(direction);hero.dashFrames=11;hero.dashCooldown=100;
+ hero.dashDir=Math.sign(direction);
+ hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
+ hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
  return true;
 }
 function stepDash(hero){
@@ -101,15 +127,26 @@ function stepDash(hero){
 // Bonus healing items are consumed only if the player needs health.
 function collectHearts(stage,hero){
  if(!stage||!Array.isArray(stage.hearts)||!hero||!Number.isFinite(hero.health)||
-    hero.health>=3)return 0;
+    hero.health>=(hero.maxHealth||3))return 0;
  let healed=0;
  for(const heart of stage.hearts){
   if(heart.got)continue;
-  if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<3){
+  if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<(hero.maxHealth||3)){
    heart.got=true;hero.health++;healed++;
   }
  }
  return healed;
+}
+// Optional, seeded secret caches give each route a side objective. They open
+// only after a genuine dash intersects them, not from approaching or hovering.
+function breakCaches(stage,hero){
+ if(!stage||!Array.isArray(stage.caches)||!hero||!(hero.dashFrames>0))return 0;
+ let n=0;
+ for(const cache of stage.caches){
+  if(cache.opened)continue;
+  if(touchesHazard(hero,cache)){cache.opened=true;n++;}
+ }
+ return n;
 }
 // Medal calculation is pure; the same completed challenge always receives
 // the same rank for the same counts, regardless of browser refresh rate.
@@ -182,7 +219,7 @@ function landOnPlatforms(hero,previousY,platforms){
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
- const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[];
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
    // Conservative jumps remain reachable even with the slowest movement profile.
@@ -210,6 +247,12 @@ function generate(seed,profile='precision',theme='forest'){
   const p=platforms[i];
   checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
  }
+ // These caches occupy quiet entry tiles away from spike islands/checkpoint
+ // flags. All hero classes can dash through them for a small score bonus.
+ for(const platformIndex of [2,6,11]){
+  const p=platforms[platformIndex];
+  caches.push({platformIndex,x:p.x+18,y:p.y-28,w:26,h:28,opened:false});
+ }
  for(const platformIndex of [5,10]){
   const p=platforms[platformIndex];
   hearts.push({platformIndex,x:p.x+38,y:p.y-78,got:false});
@@ -228,7 +271,7 @@ function generate(seed,profile='precision',theme='forest'){
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
  return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
-  checkpoints,hazards,relics,hearts,decorations,biomeDevices,boss,finish:end-85,length:end};
+  checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -313,6 +356,13 @@ function validateStage(stage){
      r.x>owner.x+owner.w-25||r.y!==owner.y-110)
    issues.push('Invalid stage relic');
  }
+ if(!Array.isArray(stage.caches)||stage.caches.length!==3)issues.push('Missing hidden caches');
+ else for(const [i,c] of stage.caches.entries()){
+  const idx=[2,6,11][i],owner=p[c.platformIndex];
+  if(!owner||c.platformIndex!==idx||![c.x,c.y,c.w,c.h].every(Number.isFinite)||
+     c.w!==26||c.h!==28||c.x!==owner.x+18||c.y+c.h!==owner.y)
+   issues.push('Invalid hidden cache');
+ }
  if(!Array.isArray(stage.hearts)||stage.hearts.length!==2)issues.push('Missing recovery hearts');
  else for(const [i,h] of stage.hearts.entries()){
   const idx=[5,10][i],owner=p[h.platformIndex];
@@ -349,7 +399,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={PROFILES,THEMES,HEROES,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -38,31 +38,31 @@ def run(args, url):
     return result
 
 manifest = []
-for theme, label in [
-    ("forest", "VERDANT RUINS"),
-    ("ember", "EMBER CANYONS"),
-    ("twilight", "TWILIGHT PEAKS"),
+for theme, label, hero in [
+    ("forest", "VERDANT RUINS", "strider"),
+    ("ember", "EMBER CANYONS", "skybound"),
+    ("twilight", "TWILIGHT PEAKS", "bulwark"),
 ]:
-    url = f"{URL}?theme={theme}&seed=18484"
+    url = f"{URL}?theme={theme}&seed=18484&hero={hero}"
     dom = run(["--dump-dom"], url).stdout
-    if not re.search(r'<p id="status"[^>]*>WORLD 1/3[^<]*' + label, dom):
+    if not re.search(r'<p id="status"[^>]*>WORLD 1/3[^<]*' + label + r'[^<]*' + hero.capitalize(), dom):
         (OUT / f"smoke-failure-{theme}.html").write_text(dom, encoding="utf-8")
         sys.exit(f"FAIL: {theme} browser gameplay did not initialize")
-    if "<canvas" not in dom or "prototype 0.7" not in dom:
+    if "<canvas" not in dom or "prototype 0.8" not in dom:
         sys.exit("FAIL: canvas or version header missing from browser DOM")
-    screenshot = OUT / f"platform-v07-{theme}.png"
+    screenshot = OUT / f"platform-v08-{theme}-{hero}.png"
     run([f"--screenshot={screenshot}"], url)
     if not screenshot.is_file() or screenshot.stat().st_size < 12000:
         sys.exit(f"FAIL: {theme} screenshot missing or unusually small")
     if screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
         sys.exit("FAIL: screenshot is not a PNG image")
     manifest.append({
-        "theme": theme, "seed": 18484,
+        "theme": theme, "hero": hero, "seed": 18484,
         "file": screenshot.name, "bytes": screenshot.stat().st_size,
         "browser_startup": "pass",
     })
 (OUT / "browser-smoke.json").write_text(
-    json.dumps({"version": "0.7", "browser": browser,
+    json.dumps({"version": "0.8", "browser": browser,
                 "full_playthrough_verified": False, "screenshots": manifest}, indent=2),
     encoding="utf-8")
 print("PASS: actual headless Chrome gameplay startup and 3 biome PNG screenshots")

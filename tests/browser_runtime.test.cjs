@@ -25,9 +25,9 @@ function boot(){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  nodes.set('#game',canvas);
- nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';
+ nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
  });
@@ -52,6 +52,11 @@ function boot(){
 }
 const a=boot();
 assert.equal(a.read('world.hazards.length'),5);
+assert.equal(a.read('showMap'),false);
+a.key('KeyM');assert.equal(a.read('showMap'),true,'M toggles the navigation map');
+a.frames(60,2);
+a.nodes.get('#map-toggle').fire('click');
+assert.equal(a.read('showMap'),false,'Map button hides the same stage map');
 assert.equal(a.read('world.relics.length'),3);
 a.nodes.get('#seed').value='123456';
 a.nodes.get('#play-seed').fire('click');
@@ -162,10 +167,10 @@ const z=boot();
 const startX=z.read('hero.x');
 z.key('ShiftLeft');z.frames(60,4);
 assert.ok(z.read('hero.x')>startX+20,'Keyboard dash should move player quickly');
-assert.ok(z.read('hero.dashCooldown')>80,'Dash should enforce cooldown');
+assert.ok(z.read('hero.dashCooldown')>60,'Strider dash should enforce shorter class-specific cooldown');
 z.events.get('keyup')({code:'ShiftLeft'});
 z.touch[3].fire('pointerdown');z.frames(60,4);z.touch[3].fire('pointerup');
-assert.ok(z.read('hero.dashCooldown')>70,'Touch dash must use same cooldown');
+assert.ok(z.read('hero.dashCooldown')>50,'Touch dash must use same class cooldown');
 // Health pickup should heal and disappear; at full health it remains available.
 z.read('hero.health=1;hero.invuln=0;hero.dashFrames=0;hero.dashCooldown=0;hero.vx=0;'+
  'hero.x=world.hearts[0].x-10;hero.y=world.hearts[0].y-10;hero.vy=0;');
@@ -184,4 +189,54 @@ z.read('hero.x=world.boss.min-40;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero
  'hero.dashFrames=0;world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
 z.frames(60,2);
 assert.equal(z.read('hero.health'),1,'Normal energy projectile must damage player');
-console.log('PASS: Node DOM/canvas runtime: seeds, controls, pause, refresh-rate physics, hearts, touch dash, energy parry, medals, biomes and Sentinel');
+// Real browser-gameplay script integration: hero selection, movement and
+// guarded checkpoints. The mock canvas renders but doesn't test aesthetics.
+const sky=boot();
+sky.nodes.get('#hero-class').value='skybound';sky.nodes.get('#hero-class').fire('change');
+assert.equal(sky.read('hero.heroClass'),'skybound');
+assert.equal(sky.read('hero.maxAirJumps'),1);
+sky.frames(60,4); // settle on the starting platform
+sky.key('Space');sky.frames(60,5);
+sky.events.get('keyup')({code:'Space'});sky.frames(60,3);
+sky.key('Space');sky.frames(60,2);
+assert.equal(sky.read('hero.airJumps'),1,'Skybound can make a genuine second midair jump');
+assert.ok(sky.read('hero.vy')<0,'Double jump produces an upward impulse');
+sky.events.get('keyup')({code:'Space'});
+const bul=boot();
+bul.nodes.get('#hero-class').value='bulwark';bul.nodes.get('#hero-class').fire('change');
+assert.equal(bul.read('hero.health'),5);
+bul.read("hurt('test hit',false)");
+assert.equal(bul.read('hero.health'),4);
+bul.read('hero.health=0');
+bul.read("die('test respawn',false)");
+assert.equal(bul.read('hero.health'),5,'Bulwark returns with five health after a retry');
+const str=boot();
+assert.equal(str.read('hero.dashRecovery'),70);
+assert.equal(str.read('hero.dashDuration'),13);
+str.read('hero.x=world.caches[0].x-7;hero.y=world.caches[0].y-14;'+
+ 'hero.vy=0;hero.vx=0;hero.dashFrames=6;hero.dashDir=1;');
+const beforeCache=str.read('score');
+str.frames(60,2);
+assert.equal(str.read('world.caches[0].opened'),true,'Dash opens a hidden cache');
+assert.equal(str.read('score'),beforeCache+7,'Secret cache grants exactly seven points');
+str.frames(60,4);
+assert.equal(str.read('score'),beforeCache+7,'Opened cache never scores again');
+// Player class must survive inter-level transitions and local-storage restore.
+const saved=boot();
+saved.nodes.get('#hero-class').value='bulwark';saved.nodes.get('#hero-class').fire('change');
+saved.read('world.boss.defeated=true;hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;');
+saved.frames(60,4);
+assert.equal(saved.read('won'),true);
+const checkpointV08=saved.storage.get('platform-v07-campaign-checkpoint');
+assert.ok(checkpointV08);
+assert.equal(JSON.parse(checkpointV08).heroClass,'bulwark');
+saved.key('KeyN');
+assert.equal(saved.read('hero.heroClass'),'bulwark','Next level retains chosen class');
+assert.equal(saved.read('hero.maxHealth'),5);
+const restored=boot();
+restored.storage.set('platform-v07-campaign-checkpoint',checkpointV08);
+restored.nodes.get('#resume').fire('click');
+assert.equal(restored.read('hero.heroClass'),'bulwark','Resume restores selected hero');
+assert.equal(restored.read('hero.maxHealth'),5);
+assert.equal(restored.read('campaignLevel'),1);
+console.log('PASS: browser script gameplay for 3 classes, Skybound double jump, Bulwark health, Strider dash, caches, campaign and restore');
