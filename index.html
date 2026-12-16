@@ -22,12 +22,14 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 #status{min-height:20px;color:#ffdd97}
 .touch-controls{display:none;gap:10px;justify-content:space-between;margin:9px 0;touch-action:none;user-select:none}
 .touch-controls button{min-width:80px;min-height:64px;font-weight:bold;font-size:22px;touch-action:none}
-.touch-controls [data-key="Space"]{min-width:120px;background:#a45a54}
+.touch-controls [data-key="Space"]{min-width:115px;background:#a45a54}
+.touch-controls [data-key="ShiftLeft"]{min-width:96px;background:#307b8e}
+@media (max-width:660px){.touch-controls button{min-width:64px;min-height:58px}.touch-controls [data-key="Space"]{min-width:90px}}
 @media (pointer:coarse){.touch-controls{display:flex}body{align-items:flex-start}}
 </style>
 
 <main>
-<h2>RETRO PLATFORM FACTORY <small>— prototype 0.5</small></h2>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.6</small></h2>
 <div class="toolbar">
 <label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
 <label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
@@ -39,8 +41,9 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <button data-key="ArrowLeft" aria-label="Move left">◀</button>
 <button data-key="ArrowRight" aria-label="Move right">▶</button>
 <button data-key="Space" aria-label="Jump">JUMP</button>
+<button data-key="ShiftLeft" aria-label="Dash">DASH</button>
 </div>
-<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry same stage · <kbd>R</kbd>: new seed</p>
+<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new seed · Gamepad supported</p>
 <p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
 </main>
 
@@ -52,8 +55,8 @@ const W=960,H=540,keys=new Set(),ground=470;
 const profileSelect=document.querySelector('#profile'),themeSelect=document.querySelector('#theme');
 const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
-let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0;
-function bestKey(){return 'retro-platform-v05:'+world.profile+':'+world.theme+':'+seed}
+let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null;
+function bestKey(){return 'retro-platform-v06:'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
  if(bestTime===null||seconds<bestTime){
@@ -63,8 +66,8 @@ function saveBest(seconds){
 function reset(customSeed){
  seed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
  world=PlatformFactory.generate(seed,profileSelect.value,themeSelect.value);
- hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,health:3,invuln:0};
- won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;deaths=0;elapsedFrames=0;particles=[];accumulator=0;
+ hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,health:3,invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
+ won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;deaths=0;elapsedFrames=0;particles=[];accumulator=0;medal=null;
  bestTime=loadBest();seedInput.value=String(seed);pauseButton.textContent='Pause';
  const biomeTip={forest:'Healing mushrooms boost your jump.',ember:'Wait for heat vents to cool.',twilight:'Ride updraft columns into the sky.'}[world.theme];
  status.textContent='Seed '+seed+' — '+biomeTip+' Stomp the Sentinel three times to open the portal!';
@@ -108,15 +111,36 @@ function hurt(reason,jump){
 }
 
 function overlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+// Keyboard, onscreen pointers and standard browser gamepads all feed the same
+// fixed-rate simulation. Do not query controller state during rendering.
+function padState(){
+ try{
+  if(typeof navigator==='undefined'||typeof navigator.getGamepads!=='function')return {axis:0,jump:false,dash:false};
+  const p=Array.from(navigator.getGamepads()).find(p=>p&&p.connected!==false);
+  if(!p)return {axis:0,jump:false,dash:false};
+  const axis=Number.isFinite(p.axes?.[0])&&Math.abs(p.axes[0])>.24?Math.sign(p.axes[0]):
+   (p.buttons?.[15]?.pressed?1:0)-(p.buttons?.[14]?.pressed?1:0);
+  return {axis,jump:Boolean(p.buttons?.[0]?.pressed||p.buttons?.[12]?.pressed),
+   dash:Boolean(p.buttons?.[1]?.pressed||p.buttons?.[5]?.pressed)};
+ }catch{return {axis:0,jump:false,dash:false}}
+}
 function update(){
  if(won||paused)return;
  frame++;elapsedFrames++;
  hero.invuln=Math.max(0,hero.invuln-1);
- PlatformFactory.advanceBoss(world.boss);
- const left=keys.has('ArrowLeft')||keys.has('KeyA'),right=keys.has('ArrowRight')||keys.has('KeyD');
- const jump=keys.has('Space')||keys.has('ArrowUp')||keys.has('KeyW');
+ PlatformFactory.advanceBoss(world.boss,hero);
+ const pad=padState();
+ const left=keys.has('ArrowLeft')||keys.has('KeyA')||pad.axis<0;
+ const right=keys.has('ArrowRight')||keys.has('KeyD')||pad.axis>0;
+ const jump=keys.has('Space')||keys.has('ArrowUp')||keys.has('KeyW')||pad.jump;
+ const dash=keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('KeyK')||pad.dash;
  const physics=PlatformFactory.PROFILES[world.profile],axis=(right?1:0)-(left?1:0);
- hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+ if(axis!==0)hero.facing=axis;
+ if(dash&&!hero.dashHeld&&PlatformFactory.activateDash(hero,axis||hero.facing))
+  burst(hero.x+14,hero.y+25,'#b3f6ff',13);
+ hero.dashHeld=dash;
+ const dashing=PlatformFactory.stepDash(hero);
+ if(!dashing)hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
  if(Math.abs(hero.vx)<.08)hero.vx=0;
  PlatformFactory.advanceMovingPlatforms(world,hero,frame);
  PlatformFactory.advanceJumpAssist(hero,jump,physics.jump);
@@ -147,6 +171,8 @@ function update(){
  }
  const bonus=PlatformFactory.collectRelics(world,hero);
  if(bonus){score+=bonus*5;status.textContent='Sky relic found! +5 shards.';burst(hero.x,hero.y,'#d7a2ff',20);}
+ const heals=PlatformFactory.collectHearts(world,hero);
+ if(heals){score+=heals*2;status.textContent='Heart recovered! +2 score.';burst(hero.x+14,hero.y,'#ffb6c8',16);}
  let died=false;
  for(const e of world.enemies){
   if(e.defeated)continue;
@@ -180,11 +206,19 @@ function update(){
   }else if(contact==='hit'&&world.boss.hitCooldown===0)
    died=hurt('Sentinel strike!',jump);
  }
+ if(!died&&!world.boss.defeated)for(const shot of world.boss.shots){
+  if(shot.gone||!PlatformFactory.touchesHazard(hero,shot))continue;
+  shot.gone=true;
+  if(hero.dashFrames>0){score+=1;burst(shot.x,shot.y,'#b6f9ff',12);status.textContent='Energy bolt parried! +1';}
+  else if(hurt('Sentinel energy bolt!',jump)){died=true;break;}
+ }
+ world.boss.shots=world.boss.shots.filter(shot=>!shot.gone);
  if(!died&&hero.x>world.finish-45&&!world.boss.defeated)
   status.textContent='The portal is sealed. Stomp the Sentinel three times!';
  if(!died&&hero.x>world.finish-45&&world.boss.defeated){
   won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
-  status.textContent='Stage complete! '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
+  medal=PlatformFactory.completionMedal(deaths,world.relics.filter(r=>r.got).length,world.relics.length,elapsedFrames);
+  status.textContent=medal+' medal! Stage complete: '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
   burst(hero.x,hero.y,'#f5d6ff',30);
  }
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life--;}
@@ -243,6 +277,14 @@ function draw(){
   ctx.moveTo(x,y-14);ctx.lineTo(x+11,y);ctx.lineTo(x,y+14);ctx.lineTo(x-11,y);ctx.fill();
   ctx.strokeStyle='#a95756';ctx.stroke();
  }
+ for(const heart of world.hearts)if(!heart.got){
+  const x=heart.x-camera,y=heart.y+Math.sin(frame*.08+heart.x)*4;
+  ctx.fillStyle='#ff668f';ctx.beginPath();
+  ctx.moveTo(x,y+12);ctx.lineTo(x-13,y-1);
+  ctx.lineTo(x-11,y-11);ctx.lineTo(x-3,y-13);ctx.lineTo(x,y-8);
+  ctx.lineTo(x+3,y-13);ctx.lineTo(x+11,y-11);ctx.lineTo(x+13,y-1);ctx.fill();
+  ctx.fillStyle='#ffe2ed';ctx.fillRect(x-7,y-8,5,4);
+ }
  for(const relic of world.relics)if(!relic.got){
   const x=relic.x-camera,y=relic.y+Math.sin(frame*.045+relic.x)*5;
   ctx.fillStyle='#c37dff';ctx.beginPath();
@@ -294,6 +336,12 @@ function draw(){
   rect(spring.x+5,spring.y-6,18,6,'#c975d9');
  }
  const guardian=world.boss;
+ for(const shot of guardian.shots){
+  const pulse=.5+.5*Math.sin(frame*.34);
+  rect(shot.x-5,shot.y-4,shot.w+10,shot.h+8,'#765cbe');
+  rect(shot.x,shot.y,shot.w,shot.h,pulse>.5?'#b8f5ff':'#e5b3ff');
+  rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,'#fff5cf');
+ }
  if(!guardian.defeated){
   ctx.globalAlpha=guardian.hitCooldown>0&&frame%6<3?.55:1;
   rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,'#54345d');
@@ -303,6 +351,11 @@ function draw(){
   rect(guardian.x+14,guardian.y+24,10,9,'#fff0ae');
   rect(guardian.x+33,guardian.y+24,10,9,'#fff0ae');
   rect(guardian.x+12,guardian.y+45,guardian.w-24,5,'#d18dda');
+  const period=160+(guardian.health-3)*30;
+  if(guardian.attackTimer>period-30){
+   rect(guardian.x-14,guardian.y+18,18,18,'#ffb9f4');
+   rect(guardian.x-11,guardian.y+22,12,10,'#fff4bf');
+  }
   ctx.globalAlpha=1;
   rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
   rect(guardian.x,guardian.y-18,guardian.w*guardian.health/guardian.maxHealth,6,'#ff8cac');
@@ -319,6 +372,12 @@ function draw(){
  rect(hero.x+4,hero.y+4,20,16,'#633f7e');
  rect(hero.x+18,hero.y+9,6,5,'#fff');
  rect(hero.x-8-Math.min(6,Math.abs(hero.vx)),hero.y+23,15,7,'#ef5c9d');
+ if(hero.dashFrames>0){
+  ctx.globalAlpha=.35;
+  rect(hero.x-hero.dashDir*15,hero.y+3,hero.w,hero.h,'#94f3ff');
+  rect(hero.x-hero.dashDir*29,hero.y+13,hero.w-9,hero.h-18,'#94f3ff');
+  ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
+ }
  rect(hero.x+4,hero.y+36,7,7,'#7c3d67');
  rect(hero.x+17,hero.y+36+(frame%12<6?1:0),7,7,'#7c3d67');
  ctx.globalAlpha=1;
@@ -335,8 +394,8 @@ function draw(){
  ctx.fillStyle='#e4d4ff';
  ctx.fillText('SEED '+seed+'   '+world.profile.toUpperCase()+' / '+world.theme.toUpperCase()+
   '   HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(3-hero.health)+
-  '   SENTINEL '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3')+
-  (bestTime!==null?'   BEST '+bestTime.toFixed(1)+'s':''),22,59);
+  '   DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
+  '   SENTINEL '+(world.boss.defeated?'DEFEATED':world.boss.health+'/3'),22,59);
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
  ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
@@ -346,7 +405,10 @@ function draw(){
   ctx.fillText(won?'STAGE COMPLETE!':'PAUSED',won?315:416,230);
   ctx.font='18px monospace';
   ctx.fillText(won?'Press T to retry, or R for a new stage':'Press P or Resume to continue',won?274:318,266);
-  if(won){ctx.fillStyle='#ffe394';ctx.fillText('Time '+elapsed+'s · Relics '+relicCount+'/'+world.relics.length,315,302);}
+  if(won){
+   ctx.fillStyle=medal==='GOLD'?'#ffde82':medal==='SILVER'?'#dce4ef':'#e9ad83';
+   ctx.fillText(medal+' MEDAL  ·  Time '+elapsed+'s  ·  Relics '+relicCount+'/'+world.relics.length,280,302);
+  }
  }
 }
 
