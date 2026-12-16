@@ -148,6 +148,60 @@ function breakCaches(stage,hero){
  }
  return n;
 }
+// Optional seeded contracts reward different play styles without sealing exits.
+const CONTRACTS=[
+ {kind:'shards',label:'Collect 12 shards',target:12,reward:12},
+ {kind:'relics',label:'Find 2 sky relics',target:2,reward:12},
+ {kind:'caches',label:'Break 2 secret caches',target:2,reward:12},
+ {kind:'stomps',label:'Stomp 3 roaming enemies',target:3,reward:12}
+];
+function makeContract(seed,theme){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295||!THEMES[theme])
+  throw Error('Invalid contract seed or theme');
+ const index=((seed ^ (Object.keys(THEMES).indexOf(theme)*0x9e3779b9))>>>0)%CONTRACTS.length;
+ return {...CONTRACTS[index],completed:false};
+}
+function contractProgress(stage,stats={}){
+ const c=stage&&stage.contract;
+ if(!c||!CONTRACTS.some(d=>d.kind===c.kind))return null;
+ const n=({shards:stage.shards?.filter(s=>s.got).length||0,
+  relics:stage.relics?.filter(s=>s.got).length||0,
+  caches:stage.caches?.filter(s=>s.opened).length||0,
+  stomps:stats.stomps||0})[c.kind];
+ return {value:Math.max(0,Math.min(c.target,n)),target:c.target,
+  completed:!!c.completed};
+}
+function completeContract(stage,stats={}){
+ const p=contractProgress(stage,stats);
+ if(!p||p.completed||p.value<p.target)return 0;
+ stage.contract.completed=true;
+ return stage.contract.reward;
+}
+// Combo is capped at x5; the clock counts simulation frames.
+function advanceCombo(chain,frame){
+ if(!chain||!Number.isInteger(frame)||frame<0)return 0;
+ chain.count=Number.isInteger(chain.lastFrame)&&frame>=chain.lastFrame&&
+  frame-chain.lastFrame<=120?Math.min(5,(chain.count||0)+1):1;
+ chain.lastFrame=frame;
+ chain.best=Math.max(chain.best||0,chain.count);
+ return chain.count;
+}
+// Pure seeded ambient particles: visual only, never modify physics.
+function weatherParticle(seed,theme,frame,index,width=960,height=540){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295||!THEMES[theme]||
+    !Number.isFinite(frame)||!Number.isInteger(index)||index<0||
+    !Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)return null;
+ const type={forest:'rain',ember:'embers',twilight:'snow'}[theme];
+ const x0=(((seed>>>0)+(index*137)+59)>>>0)%Math.floor(width);
+ const y0=(((seed>>>0)+(index*79)+181)>>>0)%Math.floor(height);
+ const vx=type==='embers'?.4:type==='snow'?.6:-.9;
+ const vy=type==='embers'?-1.35:type==='snow'?.65:3.7;
+ const mod=(a,n)=>((a%n)+n)%n;
+ return {x:mod(x0+frame*vx,width),y:mod(y0+frame*vy,height),
+  w:type==='rain'?2:3,h:type==='rain'?12:3,
+  color:type==='rain'?'#9ae6fc':type==='embers'?'#ffd18d':'#dbe9ff',
+  alpha:type==='embers'?.62:type==='snow'?.58:.36,type};
+}
 // Medal calculation is pure; the same completed challenge always receives
 // the same rank for the same counts, regardless of browser refresh rate.
 function completionMedal(deaths,relics,totalRelics,elapsedFrames){
@@ -271,7 +325,7 @@ function generate(seed,profile='precision',theme='forest'){
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
  return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
-  checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,finish:end-85,length:end};
+  checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -370,6 +424,13 @@ function validateStage(stage){
      h.x<owner.x+25||h.x>owner.x+owner.w-25||h.y!==owner.y-78)
     issues.push('Invalid healing item');
  }
+ const desiredContract=makeContract(stage.seed,stage.theme);
+ if(!stage.contract||!CONTRACTS.some(c=>c.kind===stage.contract.kind)||
+    stage.contract.kind!==desiredContract.kind||
+    stage.contract.target!==desiredContract.target||
+    stage.contract.reward!==desiredContract.reward||
+    stage.contract.label!==desiredContract.label||
+    typeof stage.contract.completed!=='boolean')issues.push('Invalid seeded challenge contract');
  const expectedKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[stage.theme];
  if(!Array.isArray(stage.biomeDevices)||stage.biomeDevices.length!==3)issues.push('Missing biome mechanics');
  else for(const [i,d] of stage.biomeDevices.entries()){
@@ -399,7 +460,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,HEROES,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -29,7 +29,7 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 </style>
 
 <main>
-<h2>RETRO PLATFORM FACTORY <small>— prototype 0.8</small></h2>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.9</small></h2>
 <div class="toolbar">
 <label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
 <label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
@@ -63,8 +63,8 @@ const seedInput=document.querySelector('#seed'),pauseButton=document.querySelect
 const modeSelect=document.querySelector('#mode'),nextButton=document.querySelector('#next'),resumeButton=document.querySelector('#resume');
 const classSelect=document.querySelector('#hero-class'),mapButton=document.querySelector('#map-toggle');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
-let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null,showMap=false;
-let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0};
+let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
+let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
@@ -77,7 +77,8 @@ function campaignTotals(){
  return {score:campaignStats.score+score,
   relics:campaignStats.relics+world.relics.filter(r=>r.got).length,
   retries:campaignStats.retries+deaths,frames:campaignStats.frames+elapsedFrames,
-  caches:(campaignStats.caches||0)+world.caches.filter(c=>c.opened).length};
+  caches:(campaignStats.caches||0)+world.caches.filter(c=>c.opened).length,
+  contracts:(campaignStats.contracts||0)+(world.contract.completed?1:0)};
 }
 function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
 function loadLevel(index,carryHealth=null){
@@ -93,6 +94,7 @@ function loadLevel(index,carryHealth=null){
   invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
  won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;
  deaths=0;elapsedFrames=0;particles=[];accumulator=0;medal=null;keys.clear();
+ combo={count:0,lastFrame:-10000,best:0};runStats={stomps:0,parries:0};
  bestTime=loadBest();seedInput.value=String(rootSeed);pauseButton.textContent='Pause';
  nextButton.disabled=true;nextButton.textContent='Next world (N)';
  const biomeTip={forest:'Healing mushrooms',ember:'Timed heat vents',twilight:'Lifting updrafts'}[theme];
@@ -103,7 +105,7 @@ function reset(customSeed){
  rootSeed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
  rootTheme=themeSelect.value;
  campaignCount=modeSelect.value==='single'?1:3;
- campaignStats={score:0,relics:0,retries:0,frames:0,caches:0};
+ campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
  loadLevel(0);
 }
 function retryStage(){loadLevel(campaignLevel,hero.health);}
@@ -134,7 +136,7 @@ function resumeCampaign(){
  modeSelect.value='campaign';profileSelect.value=saved.profile;
  classSelect.value=saved.heroClass||'strider';
  rootSeed=saved.rootSeed;rootTheme=saved.rootTheme;campaignCount=3;
- campaignStats={...saved.stats,caches:saved.stats.caches||0};
+ campaignStats={...saved.stats,caches:saved.stats.caches||0,contracts:saved.stats.contracts||0};
  loadLevel(saved.level,saved.health);
  status.textContent='Campaign resumed! WORLD '+(campaignLevel+1)+'/3 · '+stageTitle();
  return true;
@@ -172,6 +174,7 @@ function burst(x,y,color,count=9){
 function die(reason,jump){
  PlatformFactory.respawnAtCheckpoint(world,hero,checkpointIndex,jump);
  deaths++;score=Math.max(0,score-3);hero.health=hero.maxHealth;hero.invuln=75;hero.airJumps=0;
+ combo.count=0;combo.lastFrame=-10000;
  status.textContent=reason+' Respawned at checkpoint '+(checkpointIndex+1)+'.';
  burst(hero.x+14,hero.y+25,'#f8c79e',16);
 }
@@ -179,6 +182,7 @@ function die(reason,jump){
 // Losing all three hearts recovers at the last unlocked checkpoint.
 function hurt(reason,jump){
  if(hero.invuln>0)return false;
+ combo.count=0;combo.lastFrame=-10000;
  hero.health--;
  if(hero.health<=0){die(reason,jump);return true;}
  hero.invuln=85;hero.vy=-6;hero.vx=-3;hero.onGround=false;hero.support=null;
@@ -262,9 +266,10 @@ function update(){
   PlatformFactory.advanceEnemy(e,frame,world.profile);
   const contact=PlatformFactory.resolveEnemyContact(hero,e,oldY);
   if(contact==='stomp'){
-   e.defeated=true;score+=2;hero.vy=-physics.jump*.65;hero.onGround=false;hero.support=null;
+   e.defeated=true;runStats.stomps++;const multiplier=PlatformFactory.advanceCombo(combo,frame);
+   score+=2*multiplier;hero.vy=-physics.jump*.65;hero.onGround=false;hero.support=null;
    hero.coyoteFrames=0;hero.jumpBufferFrames=0;
-   status.textContent='Stomp! +2 shards.';burst(e.x+17,e.y+8,'#c38fff',15);
+   status.textContent='Stomp combo x'+multiplier+'! +'+(2*multiplier)+' points.';burst(e.x+17,e.y+8,'#c38fff',15);
   }else if(contact==='hit'&&hurt('Enemy collision!',jump)){
    died=true;break;
   }
@@ -292,10 +297,15 @@ function update(){
  if(!died&&!world.boss.defeated)for(const shot of world.boss.shots){
   if(shot.gone||!PlatformFactory.touchesHazard(hero,shot))continue;
   shot.gone=true;
-  if(hero.dashFrames>0){score+=1;burst(shot.x,shot.y,'#b6f9ff',12);status.textContent='Energy bolt parried! +1';}
+  if(hero.dashFrames>0){runStats.parries++;const mult=PlatformFactory.advanceCombo(combo,frame);
+   score+=mult;burst(shot.x,shot.y,'#b6f9ff',12);status.textContent='Bolt parried! Combo x'+mult;}
   else if(hurt('Sentinel energy bolt!',jump)){died=true;break;}
  }
  world.boss.shots=world.boss.shots.filter(shot=>!shot.gone);
+ const reward=PlatformFactory.completeContract(world,runStats);
+ if(reward){score+=reward;status.textContent='CHALLENGE COMPLETED! +'+reward+' points.';
+  burst(hero.x+14,hero.y+10,'#ffe49e',26);}
+
  if(!died&&hero.x>world.finish-45&&!world.boss.defeated)
   status.textContent='The portal is sealed. Stomp the Sentinel three times!';
  if(!died&&hero.x>world.finish-45&&world.boss.defeated){
@@ -359,6 +369,14 @@ function draw(){
   ctx.fillStyle=world.theme==='twilight'?'#d0d6ed':'#e9d8bd';
   ctx.globalAlpha=world.theme==='twilight'?.65:.28;
   ctx.fillRect(x,y,2+(i%3),2+(i%3));
+ }
+ ctx.globalAlpha=1;
+ // Seeded, theme-specific ambient rain, ash or snowfall, bound to the
+ // fixed simulation frame rather than render-refresh rate.
+ for(let i=0;i<42;i++){
+  const p=PlatformFactory.weatherParticle(seed,world.theme,frame,i,W,H);
+  ctx.globalAlpha=p.alpha;ctx.fillStyle=p.color;
+  ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.w,p.h);
  }
  ctx.globalAlpha=1;
  for(let layer=0;layer<2;layer++)for(let i=0;i<28;i++){
@@ -561,6 +579,13 @@ function draw(){
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
  ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
+ // Secondary contract strip does not overlap the main health/score HUD.
+ const goal=PlatformFactory.contractProgress(world,runStats);
+ ctx.fillStyle='#1b1839d9';ctx.fillRect(13,100,934,27);
+ ctx.font='bold 14px monospace';ctx.fillStyle=goal.completed?'#aaf4b6':'#f6d69c';
+ ctx.fillText('CHALLENGE '+world.contract.label.toUpperCase()+'  '+goal.value+'/'+goal.target+
+  (goal.completed?'  COMPLETE +12':'  BONUS +12')+
+  '    COMBO x'+combo.count+'    BEST x'+combo.best,22,119);
  if(showMap)drawMinimap();
  if(won||paused){
   ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
@@ -579,7 +604,7 @@ function draw(){
    const totals=campaignTotals();
    ctx.fillStyle='#c3f5e5';
    ctx.fillText('CAMPAIGN  '+totals.score+' PTS   '+totals.relics+'/'+(campaignCount*3)+
-    ' RELICS   '+totals.retries+' RETRIES',260,320);
+    ' RELICS   '+totals.retries+' RETRIES  CHALLENGES '+totals.contracts,235,320);
   }
  }
 }

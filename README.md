@@ -2,7 +2,34 @@
 
 An original, playable offline platform-game generator with procedurally generated worlds, hero archetypes, enemy encounters, biome mechanics and a three-world campaign. No web server or external runtime dependencies are necessary to play once the browser files have been downloaded.
 
-## Play 0.8
+## What's new in 0.9
+
+**Four deterministic challenge contracts:** each procedural stage offers one
+optional mission (collect 12 shards, find two sky relics, break two secret
+caches, or stomp three roaming enemies). The active objective and its progress
+are shown on the HUD. Completing the objective gives **12 bonus points once**;
+it never locks the portal. Completed challenge counts carry through the
+three-world campaign and survive checkpoint resume.
+
+**Chain combat:** successive enemy stomps and Sentinel projectile parries
+within 120 simulation frames build a combo from x1 to **x5**. Damage or a
+long break resets the chain, while the best combo remains displayed.
+
+**Distinct ambient weather:** rain in Verdant Ruins, upward-floating embers
+in Ember Canyons and slow snowfall in Twilight Peaks. Every particle frame
+is seeded and deterministic. Weather is graphical only and does not change
+enemy difficulty, jumping physics or level reachability.
+
+**Quieter GitHub workflow:** CI now runs for pull requests into \`main\`, pushes
+to \`main\` and manual dispatch, not every intermediate development-branch
+commit. This reduces unnecessary failure notifications without disabling
+release-quality checks.
+
+**Expanded automated tests:** a new 2,160-world challenge matrix, combo
+limits, four completion rules, one-time scoring and themed particle bounds.
+The existing simulated browser and actual Chrome render checks remain.
+
+## Play 0.9
 
 Download the current **platform-factory-browser-prototype** GitHub Actions artifact or its direct-release ZIP, extract both `index.html` and `generator.js` into the same folder and open `index.html` in a recent browser. The direct-release single-file HTML available from the release chat combines both scripts and needs no unzipping.
 
@@ -65,6 +92,7 @@ node tests/v05_biomes_boss.test.cjs
 node tests/v06_dash_boss.test.cjs
 node tests/v07_campaign.test.cjs
 node tests/v08_heroes_secrets.test.cjs
+node tests/v09_contracts_combo.test.cjs
 python tests/chrome_smoke.py
 ```
 
