@@ -15,7 +15,7 @@ function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
- const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[];
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
    // Conservative jumps remain reachable even with the slowest movement profile.
@@ -25,10 +25,26 @@ function generate(seed,profile='precision',theme='forest'){
    for(let j=0;j<3;j++)shards.push({x:x+55+j*55,y:y-70-(j%2)*20,got:false});
    if(i%3!==0)enemies.push({x:x+Math.min(135,width-40),y:y-26,min:x+50,max:x+width-40,dir:1});
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
+   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
  }
- return {seed,profile,theme,platforms,shards,enemies,springs,finish:end-85,length:end};
+ return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,finish:end-85,length:end};
 }
-const api={PROFILES,THEMES,generate};
+function validateStage(stage){
+ const issues=[];
+ if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ const p=stage.platforms;
+ if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
+ for(let i=1;i<p.length;i++){
+   const gap=p[i].x-(p[i-1].x+p[i-1].w);
+   if(gap<0||gap>64)issues.push('Unsafe gap at '+i);
+   if(Math.abs(p[i].y-p[i-1].y)>25)issues.push('Unsafe elevation at '+i);
+   if(p[i].w<245)issues.push('Platform too narrow at '+i);
+ }
+ if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
+ for(const m of stage.movingPlatforms||[]){if(m.range<0||m.range>60||m.w<28||!Number.isFinite(m.phase))issues.push('Invalid moving platform');}
+ return {ok:issues.length===0,issues};
+}
+const api={PROFILES,THEMES,generate,validateStage};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
