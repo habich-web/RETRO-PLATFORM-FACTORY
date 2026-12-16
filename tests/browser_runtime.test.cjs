@@ -173,14 +173,14 @@ z.frames(60,3);
 assert.equal(z.read('hero.health'),2,'World heart pickups should heal player');
 assert.equal(z.read('world.hearts[0].got'),true,'Used heart should disappear');
 // Dash through a Sentinel pulse parries it; ordinary pulse contact costs a heart.
-z.read('hero.x=world.boss.min-185;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
+z.read('hero.x=world.boss.min-40;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
  'hero.dashFrames=6;hero.dashDir=1;hero.dashCooldown=90;'+
  'world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
 const parryScore=z.read('score');
 z.frames(60,2);
 assert.equal(z.read('score'),parryScore+1,'Dash must parry energy projectile');
 assert.equal(z.read('world.boss.shots.length'),0,'Parried projectile removed');
-z.read('hero.x=world.boss.min-185;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
+z.read('hero.x=world.boss.min-40;hero.y=world.boss.y+15;hero.vx=0;hero.vy=0;hero.invuln=0;'+
  'hero.dashFrames=0;world.boss.shots=[{x:hero.x+6,y:hero.y,w:17,h:13,vx:-4.8}];');
 z.frames(60,2);
 assert.equal(z.read('hero.health'),1,'Normal energy projectile must damage player');
