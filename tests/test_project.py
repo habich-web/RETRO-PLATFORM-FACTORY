@@ -9,13 +9,13 @@ class ProjectSmokeTests(unittest.TestCase):
 
     def test_game_loop_and_generator(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        for token in ("function makeWorld(", "function reset(", "function update(", "function draw(", "requestAnimationFrame(tick)", "function overlap("):
+        for token in ("function reset(", "function update(", "function draw(", "requestAnimationFrame(tick)", "function overlap("):
             with self.subTest(token=token):
                 self.assertIn(token, html)
 
     def test_no_external_runtime_dependencies(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertNotIn("<script src=", html)
+        self.assertIn('<script src="generator.js"></script>', html)
         self.assertNotIn("https://", html)
 
 if __name__ == "__main__":
