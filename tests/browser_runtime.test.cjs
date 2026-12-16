@@ -162,10 +162,10 @@ const z=boot();
 const startX=z.read('hero.x');
 z.key('ShiftLeft');z.frames(60,4);
 assert.ok(z.read('hero.x')>startX+20,'Keyboard dash should move player quickly');
-assert.ok(z.read('hero.dashCooldown')>80,'Dash should enforce cooldown');
+assert.ok(z.read('hero.dashCooldown')>60,'Strider dash should enforce shorter class-specific cooldown');
 z.events.get('keyup')({code:'ShiftLeft'});
 z.touch[3].fire('pointerdown');z.frames(60,4);z.touch[3].fire('pointerup');
-assert.ok(z.read('hero.dashCooldown')>70,'Touch dash must use same cooldown');
+assert.ok(z.read('hero.dashCooldown')>50,'Touch dash must use same class cooldown');
 // Health pickup should heal and disappear; at full health it remains available.
 z.read('hero.health=1;hero.invuln=0;hero.dashFrames=0;hero.dashCooldown=0;hero.vx=0;'+
  'hero.x=world.hearts[0].x-10;hero.y=world.hearts[0].y-10;hero.vy=0;');
