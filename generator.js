@@ -11,6 +11,20 @@ const THEMES={
   ember:{sky:['#391d4b','#a74c64','#f9ae7e'],mountain:'#6d365d',earth:'#654052',grass:'#ee9263',stone:'#a35d65',gem:'#a8fff3',enemy:'#382a65'},
   twilight:{sky:['#152e52','#476e91','#b0b6d8'],mountain:'#394e76',earth:'#445575',grass:'#7bc4c4',stone:'#697d9e',gem:'#ffd3f5',enemy:'#5b356d'}
 };
+// Campaign stages retain one reproducible base seed while visiting all three
+// world themes. Stage 1 intentionally preserves the original user's seed.
+function campaignStageSeed(baseSeed,index){
+ if(!Number.isInteger(baseSeed)||baseSeed<0||baseSeed>4294967295||
+    !Number.isInteger(index)||index<0||index>=3)throw Error('Invalid campaign stage');
+ if(index===0)return baseSeed;
+ return (Math.imul(baseSeed^(index===1?0x9e3779b9:0x7f4a7c15),1664525)+1013904223)>>>0;
+}
+function campaignStageTheme(firstTheme,index){
+ const keys=Object.keys(THEMES),start=keys.indexOf(firstTheme);
+ if(start<0||!Number.isInteger(index)||index<0||index>=3)
+  throw Error('Invalid campaign theme');
+ return keys[(start+index)%keys.length];
+}
 function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
 // Input grace windows keep late and early jump presses responsive at 60 FPS.
 function advanceJumpAssist(hero,jump,impulse){
@@ -119,9 +133,21 @@ function advanceBoss(boss,hero){
  boss.attackTimer=nearby?(boss.attackTimer||0)+1:0;
  if(boss.attackTimer>=period){
   boss.attackTimer=0;
-  boss.shots.push({x:boss.x+8,y:boss.y+20,w:17,h:13,vx:-4.8-(3-boss.health)*.7});
+  const variant=boss.variant||'forest';
+  const type={forest:'pod',ember:'cinder',twilight:'arc'}[variant]||'pod';
+  const y=boss.y+(type==='cinder'?40:type==='arc'?8:20);
+  boss.shots.push({x:boss.x+8,y,baseY:y,w:17,h:13,
+   vx:(type==='cinder'?-6.5:-4.8)-(3-boss.health)*.7,
+   vy:type==='pod'?-2.8:0,age:0,type});
  }
- for(const shot of boss.shots)shot.x+=shot.vx;
+ for(const shot of boss.shots){
+  shot.x+=shot.vx;
+  if(shot.type==='pod'){
+   shot.y+=shot.vy;shot.vy=Math.min(5,shot.vy+.2);
+  }else if(shot.type==='arc'){
+   shot.age++;shot.y=shot.baseY+Math.sin(shot.age*.23)*24;
+  }
+ }
  boss.shots=boss.shots.filter(shot=>shot.x>boss.min-480);
  return true;
 }
@@ -200,7 +226,7 @@ function generate(seed,profile='precision',theme='forest'){
  const final=platforms[platforms.length-1];
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
-  hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel'};
+  hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
  return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,decorations,biomeDevices,boss,finish:end-85,length:end};
 }
@@ -308,7 +334,7 @@ function validateStage(stage){
     ![boss.x,boss.y,boss.w,boss.h,boss.min,boss.max,boss.originY].every(Number.isFinite)||
     boss.w!==56||boss.h!==58||boss.y+boss.h!==last.y||boss.min<last.x+30||
     boss.max+boss.w>stage.finish||boss.x<boss.min||boss.x>boss.max||
-    boss.kind!=='sentinel'||!Number.isFinite(boss.attackTimer)||boss.attackTimer<0||
+    boss.kind!=='sentinel'||boss.variant!==stage.theme||!Number.isFinite(boss.attackTimer)||boss.attackTimer<0||
     !Array.isArray(boss.shots))issues.push('Invalid sentinel arena');
  for(const e of stage.enemies||[]){
   if(!['runner','hopper','glider'].includes(e.kind)||!Number.isFinite(e.phase)||
@@ -323,7 +349,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={PROFILES,THEMES,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
