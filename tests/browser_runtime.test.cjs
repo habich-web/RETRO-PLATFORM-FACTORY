@@ -25,7 +25,7 @@ function boot(){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
@@ -52,6 +52,11 @@ function boot(){
 }
 const a=boot();
 assert.equal(a.read('world.hazards.length'),5);
+assert.equal(a.read('showMap'),false);
+a.key('KeyM');assert.equal(a.read('showMap'),true,'M toggles the navigation map');
+a.frames(60,2);
+a.nodes.get('#map-toggle').fire('click');
+assert.equal(a.read('showMap'),false,'Map button hides the same stage map');
 assert.equal(a.read('world.relics.length'),3);
 a.nodes.get('#seed').value='123456';
 a.nodes.get('#play-seed').fire('click');
