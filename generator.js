@@ -12,6 +12,19 @@ const THEMES={
   twilight:{sky:['#152e52','#476e91','#b0b6d8'],mountain:'#394e76',earth:'#445575',grass:'#7bc4c4',stone:'#697d9e',gem:'#ffd3f5',enemy:'#5b356d'}
 };
 function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+// Input grace windows keep late and early jump presses responsive at 60 FPS.
+function advanceJumpAssist(hero,jump,impulse){
+ if(hero.onGround)hero.coyoteFrames=6;
+ else hero.coyoteFrames=Math.max(0,(hero.coyoteFrames||0)-1);
+ if(jump&&!hero.jumpHeld)hero.jumpBufferFrames=7;
+ else hero.jumpBufferFrames=Math.max(0,(hero.jumpBufferFrames||0)-1);
+ hero.jumpHeld=jump;
+ if(hero.jumpBufferFrames>0&&hero.coyoteFrames>0){
+  hero.vy=-impulse;hero.onGround=false;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+  return true;
+ }
+ return false;
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
@@ -49,7 +62,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage};
+const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
