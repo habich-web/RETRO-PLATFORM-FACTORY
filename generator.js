@@ -282,7 +282,9 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
     from.w<width||target.w<width||width<=0||height<=0||
     !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
   return {ok:false,frames:0,reason:'Invalid transfer input'};
- const hero={x:from.x+from.w/2-width/2,y:from.y-height,w:width,h:height,
+ const towardRight=target.x+target.w/2>=from.x+from.w/2;
+ const startX=towardRight?from.x+from.w-width-2:from.x+2;
+ const hero={x:startX,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
  const dashDirection=Math.sign(initialTargetX-hero.x)||1;
