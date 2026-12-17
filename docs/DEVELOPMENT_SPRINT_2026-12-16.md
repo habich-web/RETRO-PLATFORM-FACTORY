@@ -22,3 +22,11 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 - Shared 60 Hz clock with bounded catch-up, reset on visibility changes, and shared portal bounds for collision/rendering. Added Node tests for six refresh rates and 1,350 seeded portal cases.
 - New CI pending; actual browser play and full simulated reachability not yet verified. Next: simulate jumps using shared player integration, including moving platforms.
 - Sequential implementation/test design/review; no independent agents.
+
+## 2026-12-17 — physics-based jump reachability gate
+- Added `simulateJumpReachability` to the shared generator API. It advances the same profile acceleration, jump-assist, gravity and one-way landing helpers used by gameplay and requires each adjacent generated ground platform to be landed on within a bounded simulation window.
+- Added a deterministic regression matrix for 900 seeds across all 3 movement profiles and 3 themes (13,500 adjacent jumps), plus negative cases for invalid inputs and deliberately unreachable geometry.
+- Added the new test to GitHub Actions. Changes are isolated to the development branch; main was not modified.
+- CI status at handoff: pending verification. The local execution environment did not run the Node suite independently; do not treat source submission as a test pass.
+- Next: use the same fixed-step simulation to evaluate transfers onto and off moving platforms (including rider carry during reversals), then add actual browser movement input/landing smoke coverage. Browser playthrough remains unverified.
+- Code, test design and review were performed sequentially; no parallel agents claimed.
