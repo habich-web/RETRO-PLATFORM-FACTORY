@@ -342,7 +342,7 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
    const exitStage=JSON.parse(JSON.stringify(stage));
    const exitMoving=exitStage.movingPlatforms[index];
    exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
-   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??11});
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??13});
    checked++;
    if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
   }
