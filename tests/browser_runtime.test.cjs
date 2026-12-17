@@ -268,3 +268,24 @@ comboGame.read('hero.invuln=0;hero.health=3;');
 comboGame.read("hurt('test damage',false)");
 assert.equal(comboGame.read('combo.count'),0,'Taking damage breaks combo');
 console.log('PASS: simulated browser campaign, three heroes, challenge completion, combo scoring and controls');
+
+// Complete the first seed-42 bridge with ordinary movement and jump inputs.
+{
+ const {read,key,events}=boot();
+ const release=code=>events.get('keyup')({code});
+ read('reset(42)');
+ key('ArrowRight');
+ read('for(let i=0;i<25;i++)update()');
+ for(let i=0;i<5;i++){
+  key('Space');read('update()');release('Space');
+  if(i===4){read('for(let j=0;j<23;j++)update()');release('ArrowRight');}
+  read('for(let j=0;j<70&&!hero.onGround;j++)update();draw()');
+  assert.equal(read('world.ledges.indexOf(hero.support)'),i);
+  if(i===2)assert.ok(read('world.ledges[2].claimed&&score>=10'));
+ }
+ assert.ok(read('world.ledges[1].timer<0'));
+ release('ArrowRight');key('ArrowDown');
+ read('for(let i=0;i<19;i++)update()');
+ assert.ok(read('hero.y+hero.h>world.ledges[4].y'));
+ console.log('Bridge traversal, reward, collapse and drop passed');
+}

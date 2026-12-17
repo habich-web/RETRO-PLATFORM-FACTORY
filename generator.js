@@ -270,6 +270,64 @@ function landOnPlatforms(hero,previousY,platforms){
  if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
  return best;
 }
+// Separate random stream keeps existing campaign seeds and contracts stable.
+function skyRoutes(seed,ground){
+ const roll=random(seed^0xb715cf93),ledges=[];
+ for(const start of [0,5,10]){
+  const a=ground[start],b=ground[start+2];
+  const left=a.x+a.w-198,right=b.x+60;
+  const count=Math.ceil((right-left)/152)+1;
+  const peak=165+Math.floor(roll()*44),offset=roll()*.6-.3;
+  for(let i=0;i<count;i++){
+   const t=i/(count-1),arc=Math.sin(Math.PI*t);
+   const rise=87+(peak-87)*arc*(1+offset*(2*t-1));
+   const width=110-start*2+Math.floor(roll()*10);
+   ledges.push({x:Math.round(left+t*(right-left)-width/2),w:width,h:16,
+    y:Math.round(a.y+(b.y-a.y)*t-rise),start,
+    fragile:i>0&&i<count-1&&(i%2===1||start===10),
+    timer:0,prize:i===Math.floor(count/2),claimed:false});
+  }
+ }
+ return ledges;
+}
+function stepLedges(ledges,rider){
+ for(const p of ledges){
+  if(p.timer>0){if(--p.timer===0)p.timer=-150;}
+  else if(p.timer<0)p.timer++;
+  else if(p.fragile&&p===rider)p.timer=54-p.start*2;
+ }
+}
+// Simulate a standing jump with held direction followed by coasting.
+// Both feet must land inside the target. Combat and timed hazards are separate.
+function canJump(a,b,physics){
+ const dir=b.x+b.w/2>=a.x+a.w/2?1:-1;
+ const x=Math.max(a.x,Math.min(a.x+a.w-28,b.x+b.w/2-14));
+ let y=a.y,vy=-physics.jump;
+ for(let f=1;f<=100;f++){
+  const prev=y;
+  vy=Math.min(16,vy+physics.gravity);y+=vy;
+  if(vy<0||prev>b.y||y<b.y)continue;
+  for(let held=0;held<=f;held++){
+   const n=Math.min(held,Math.floor(physics.maxSpeed/physics.accel));
+   const v=Math.min(held*physics.accel,physics.maxSpeed);
+   const travel=physics.accel*n*(n+1)/2+(held-n)*v+
+    v*physics.drag*(1-physics.drag**(f-held))/(1-physics.drag);
+   const landing=x+dir*travel;
+   if(landing>=b.x+2&&landing+28<=b.x+b.w-2)return true;
+  }
+  return false;
+ }
+ return false;
+}
+function checkRoutes(stage){
+ const physics=PROFILES[stage.profile],base=stage.platforms;
+ if(!physics||!Array.isArray(stage.ledges))return false;
+ const valid=path=>path.every((p,i)=>p&&(!i||canJump(path[i-1],p,physics)));
+ return valid(base)&&[0,5,10].every(start=>{
+  const path=stage.ledges.filter(p=>p.start===start);
+  return path.length>=4&&path.some(p=>p.prize)&&valid([base[start],...path,base[start+2]]);
+ });
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
@@ -324,7 +382,7 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
+ return {ledges:skyRoutes(seed,platforms),seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
@@ -370,6 +428,7 @@ function collectRelics(stage,hero){
 function validateStage(stage){
  const issues=[];
  if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ if(!checkRoutes(stage))issues.push("Unreachable route");
  const p=stage.platforms;
  if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
  for(let i=1;i<p.length;i++){
@@ -460,7 +519,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={stepLedges,checkRoutes,canJump,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

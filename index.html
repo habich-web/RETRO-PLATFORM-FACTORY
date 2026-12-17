@@ -26,10 +26,11 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 .touch-controls [data-key="ShiftLeft"]{min-width:96px;background:#307b8e}
 @media (max-width:660px){.touch-controls button{min-width:64px;min-height:58px}.touch-controls [data-key="Space"]{min-width:90px}}
 @media (pointer:coarse){.touch-controls{display:flex}body{align-items:flex-start}}
+@media(max-width:600px){.touch-controls{gap:3px}.touch-controls button[data-key]{min-width:0;flex:1;padding:2px;font-size:15px}}
 </style>
 
 <main>
-<h2>RETRO PLATFORM FACTORY <small>— prototype 0.9</small></h2>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.10</small></h2>
 <div class="toolbar">
 <label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
 <label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
@@ -48,8 +49,9 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <button data-key="ArrowRight" aria-label="Move right">▶</button>
 <button data-key="Space" aria-label="Jump">JUMP</button>
 <button data-key="ShiftLeft" aria-label="Dash">DASH</button>
+<button data-key="ArrowDown" aria-label="Drop">▼</button>
 </div>
-<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · <kbd>M</kbd>: route map · Gamepad supported</p>
+<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · <kbd>M</kbd>: route map · Hold S / ↓ to drop through sky bridges · Orange blocks crumble · Land on gold crystal blocks for +10</p>
 <p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
 </main>
 
@@ -65,7 +67,7 @@ const classSelect=document.querySelector('#hero-class'),mapButton=document.query
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
-function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
+function bestKey(){return 'retro-platform-v010:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
  if(bestTime===null||seconds<bestTime){
@@ -86,6 +88,7 @@ function loadLevel(index,carryHealth=null){
  seed=PlatformFactory.campaignStageSeed(rootSeed,index);
  const theme=PlatformFactory.campaignStageTheme(rootTheme,index);
  world=PlatformFactory.generate(seed,profileSelect.value,theme);
+ if(!PlatformFactory.checkRoutes(world))throw Error('Invalid stage route');
  themeSelect.value=theme;
  const loadout=PlatformFactory.heroLoadout(classSelect.value);
  hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,
@@ -201,7 +204,7 @@ function padState(){
   if(!p)return {axis:0,jump:false,dash:false};
   const axis=Number.isFinite(p.axes?.[0])&&Math.abs(p.axes[0])>.24?Math.sign(p.axes[0]):
    (p.buttons?.[15]?.pressed?1:0)-(p.buttons?.[14]?.pressed?1:0);
-  return {axis,jump:Boolean(p.buttons?.[0]?.pressed||p.buttons?.[12]?.pressed),
+  return {axis,down:p.buttons?.[13]?.pressed||p.axes?.[1]>.55,jump:Boolean(p.buttons?.[0]?.pressed||p.buttons?.[12]?.pressed),
    dash:Boolean(p.buttons?.[1]?.pressed||p.buttons?.[5]?.pressed)};
  }catch{return {axis:0,jump:false,dash:false}}
 }
@@ -231,7 +234,15 @@ function update(){
  const oldY=hero.y;
  hero.x=Math.max(0,Math.min(world.length-hero.w,hero.x+hero.vx));
  hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
- PlatformFactory.landOnPlatforms(hero,oldY,[...world.platforms,...world.movingPlatforms]);
+ PlatformFactory.stepLedges(world.ledges,hero.support);
+ const drop=keys.has('ArrowDown')||keys.has('KeyS')||pad.down;
+ const upper=drop?[]:world.ledges.filter(p=>p.timer>=0);
+ PlatformFactory.landOnPlatforms(hero,oldY,[...world.platforms,...world.movingPlatforms,...upper]);
+ const ledge=hero.support;
+ if(ledge?.prize&&!ledge.claimed){
+  ledge.claimed=true;score+=10;burst(ledge.x+ledge.w/2,ledge.y-30,'#ffdf68',18);
+  status.textContent='Sky crystal! +10 points';
+ }
  if(hero.onGround)hero.airJumps=0;
  const unlocked=PlatformFactory.activateCheckpoint(world,hero,checkpointIndex);
  if(unlocked>checkpointIndex){
@@ -341,6 +352,10 @@ function drawMinimap(){
   ctx.fillStyle='#82789f';
   ctx.fillRect(sx+p.x*scale,baseY+(p.y-470)*.23,Math.max(3,p.w*scale),7);
  }
+ for(const p of world.ledges){
+  ctx.fillStyle=p.timer<0?'#564a69':p.prize&&!p.claimed?'#ffe477':p.fragile?'#fa995b':'#75ede5';
+  ctx.fillRect(sx+p.x*scale,baseY+(p.y-470)*.18,Math.max(3,p.w*scale),4);
+ }
  for(const cp of world.checkpoints){
   ctx.fillStyle='#9ff2ff';ctx.fillRect(sx+cp.flagX*scale,429,3,44);
  }
@@ -390,6 +405,30 @@ function draw(){
  for(const p of world.platforms){
   rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
   for(let i=16;i<p.w;i+=35)rect(p.x+i,p.y+32,12,20,palette.stone);
+ }
+ for(const p of world.ledges){
+  if(p.timer<0||p.x+p.w<camera||p.x>camera+960)continue;
+  const x=p.x+(p.timer>0?Math.round(Math.sin(frame*2)*2):0),y=p.y;
+  const trim=p.timer>0?(frame%8<4?'#fff3b4':'#fc5752'):p.fragile?'#fa995b':'#75ede5';
+  rect(x,y,p.w,17,'#211d37');
+  for(let i=3;i<p.w-12;i+=14){
+   rect(x+i,y+4,12,10,palette.stone);
+   rect(x+i,y+5,10,3,palette.earth);
+   if(world.theme==='forest')rect(x+i,y+15,3,6+i%13,palette.grass);
+   else if(world.theme==='ember')rect(x+i,y+15,5,3+i%7,'#e75a42');
+   else rect(x+i,y+15,2,4+i%9,'#b592ff');
+  }
+  rect(x,y,p.w,4,trim);
+  if(p.fragile)for(let i=19;i<p.w-8;i+=32)
+   for(let j=0;j<4;j++)rect(x+i+(j%2)*4,y+4*j,5,4,'#291d31');
+  if(p.prize&&!p.claimed){
+   const cx=x+p.w/2,cy=y-31+Math.sin(frame*.08)*4;
+   for(let i=-5;i<=5;i++){
+    const r=12-Math.abs(i)*2;
+    rect(cx-r,cy+i*3,r*2,3,i<0?'#fff7ad':'#ffaf33');
+   }
+   rect(cx-3,cy-7,6,12,'#fff');
+  }
  }
  for(const d of world.decorations){
   if(d.type===0){rect(d.x,d.y-d.height,9,d.height,palette.stone);rect(d.x+26,d.y-d.height,9,d.height,palette.stone);rect(d.x-3,d.y-d.height,41,9,palette.grass);}
@@ -621,7 +660,7 @@ function tick(timestamp){
 }
 window.addEventListener('keydown',e=>{
  if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
- if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code))e.preventDefault();
+ if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code))e.preventDefault();
  if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'||e.code==='KeyM'))return;
  if(e.code==='KeyR')reset();
  else if(e.code==='KeyT')retryStage();
