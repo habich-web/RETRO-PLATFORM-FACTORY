@@ -1,5 +1,10 @@
 name: Platform prototype checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -17,6 +22,21 @@ jobs:
           node tests/checkpoints.test.cjs
           node tests/gameplay_clock.test.cjs
           node tests/reachability_simulation.test.cjs
+          node tests/v04_gameplay.test.cjs
+          node tests/browser_runtime.test.cjs
+          node tests/v05_biomes_boss.test.cjs
+          node tests/v06_dash_boss.test.cjs
+          node tests/v07_campaign.test.cjs
+          node tests/v08_heroes_secrets.test.cjs
+          node tests/v09_contracts_combo.test.cjs
+      - name: Actual headless Chrome gameplay smoke
+        run: python tests/chrome_smoke.py
+      - name: Upload real browser screenshot evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-factory-browser-visual-evidence
+          path: browser-evidence/
+          if-no-files-found: error
       - name: Upload browser prototype
         uses: actions/upload-artifact@v4
         with:

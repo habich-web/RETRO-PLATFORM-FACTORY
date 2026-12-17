@@ -6,11 +6,49 @@ const PROFILES={
   momentum:{label:'Momentum',accel:.58,drag:.94,maxSpeed:8.2,jump:14.3,gravity:.64},
   explorer:{label:'Explorer',accel:1.1,drag:.79,maxSpeed:5.4,jump:15,gravity:.56}
 };
+// Playable archetypes are orthogonal to the movement profiles. Keep their
+// capabilities data-driven so generated games can reuse them later.
+const HEROES={
+ strider:{label:'Strider',health:3,airJumps:0,dashFrames:13,dashCooldown:70,color:'#efaa5d',trim:'#f0609b'},
+ skybound:{label:'Skybound',health:3,airJumps:1,dashFrames:11,dashCooldown:100,color:'#95dbff',trim:'#7f83ff'},
+ bulwark:{label:'Bulwark',health:5,airJumps:0,dashFrames:9,dashCooldown:120,color:'#d4cead',trim:'#ffb56a'}
+};
+function heroLoadout(heroId){
+ const cfg=HEROES[heroId];
+ if(!cfg)throw Error('Unknown hero class');
+ return {heroClass:heroId,health:cfg.health,maxHealth:cfg.health,
+  maxAirJumps:cfg.airJumps,airJumps:0,dashDuration:cfg.dashFrames,
+  dashRecovery:cfg.dashCooldown};
+}
+// Called on a rising jump press AFTER the coyote/buffer jump helper.
+// Allows one optional midair jump only to Skybound and never auto-repeats.
+function airborneJump(hero,jumpPressed,impulse,groundJumped=false){
+ if(!hero||!jumpPressed||groundJumped||hero.onGround||
+    !Number.isFinite(impulse)||impulse<=0||!Number.isInteger(hero.maxAirJumps)||
+    !Number.isInteger(hero.airJumps)||hero.airJumps>=hero.maxAirJumps||hero.coyoteFrames>0)return false;
+ hero.airJumps++;
+ hero.vy=-impulse*.84;hero.jumpBufferFrames=0;
+ return true;
+}
 const THEMES={
   forest:{sky:['#53419a','#80b8dd','#d6f1e6'],mountain:'#7466a6',earth:'#8d5c60',grass:'#59b57c',stone:'#b37b73',gem:'#ffd477',enemy:'#563e8e'},
   ember:{sky:['#391d4b','#a74c64','#f9ae7e'],mountain:'#6d365d',earth:'#654052',grass:'#ee9263',stone:'#a35d65',gem:'#a8fff3',enemy:'#382a65'},
   twilight:{sky:['#152e52','#476e91','#b0b6d8'],mountain:'#394e76',earth:'#445575',grass:'#7bc4c4',stone:'#697d9e',gem:'#ffd3f5',enemy:'#5b356d'}
 };
+// Campaign stages retain one reproducible base seed while visiting all three
+// world themes. Stage 1 intentionally preserves the original user's seed.
+function campaignStageSeed(baseSeed,index){
+ if(!Number.isInteger(baseSeed)||baseSeed<0||baseSeed>4294967295||
+    !Number.isInteger(index)||index<0||index>=3)throw Error('Invalid campaign stage');
+ if(index===0)return baseSeed;
+ return (Math.imul(baseSeed^(index===1?0x9e3779b9:0x7f4a7c15),1664525)+1013904223)>>>0;
+}
+function campaignStageTheme(firstTheme,index){
+ const keys=Object.keys(THEMES),start=keys.indexOf(firstTheme);
+ if(start<0||!Number.isInteger(index)||index<0||index>=3)
+  throw Error('Invalid campaign theme');
+ return keys[(start+index)%keys.length];
+}
 function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
 // Input grace windows keep late and early jump presses responsive at 60 FPS.
 function advanceJumpAssist(hero,jump,impulse){
@@ -31,7 +69,8 @@ function resolveEnemyContact(hero,enemy,previousY){
  if(!hero||!enemy||enemy.defeated)return null;
  if(![hero.x,hero.y,hero.w,hero.h,hero.vy,enemy.x,enemy.y,previousY]
     .every(Number.isFinite)||hero.w<=0||hero.h<=0)return null;
- const ew=34,eh=26;
+ const ew=enemy.w===undefined?34:enemy.w,eh=enemy.h===undefined?26:enemy.h;
+ if(!Number.isFinite(ew)||!Number.isFinite(eh)||ew<=0||eh<=0)return null;
  if(!(hero.x<enemy.x+ew&&hero.x+hero.w>enemy.x&&
       hero.y<enemy.y+eh&&hero.y+hero.h>enemy.y))return null;
  // Contact must begin above the enemy; landing within six pixels of its top
@@ -49,6 +88,165 @@ function advanceEnemyPatrol(enemy,speed){
  if(enemy.x<=enemy.min)enemy.dir=1;
  else if(enemy.x>=enemy.max)enemy.dir=-1;
  return true;
+}
+// Distinct movement patterns remain deterministic even after retrying a seed.
+// Runner patrols the floor, hopper jumps periodically, glider patrols in midair.
+function advanceEnemy(enemy,frame,profile='precision'){
+ if(!enemy||!Number.isFinite(frame)||!PROFILES[profile])return false;
+ const kind=enemy.kind||'runner';
+ if(!['runner','hopper','glider'].includes(kind))return false;
+ const speed=kind==='glider'?1.8:kind==='hopper'?1.1:profile==='momentum'?1.9:1.3;
+ if(!advanceEnemyPatrol(enemy,speed))return false;
+ if(kind==='hopper')enemy.y=enemy.originY-Math.abs(Math.sin(frame*.052+enemy.phase))*34;
+ if(kind==='glider')enemy.y=enemy.originY+Math.sin(frame*.039+enemy.phase)*22;
+ return true;
+}
+function isVentActive(device,frame){
+ return Boolean(device&&device.kind==='vent'&&Number.isFinite(device.phase)&&Number.isFinite(frame)&&
+  ((Math.floor(frame)+device.phase)%150+150)%150<68);
+}
+// An optional burst of horizontal speed with a cooldown, useful for dodging
+// guardians and reaching optional high ledges. Do not silently auto-repeat.
+function activateDash(hero,direction){
+ if(!hero||!Number.isFinite(direction)||direction===0||
+    (hero.dashCooldown||0)>0||(hero.dashFrames||0)>0)return false;
+ hero.dashDir=Math.sign(direction);
+ hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
+ hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
+ return true;
+}
+function stepDash(hero){
+ if(!hero)return false;
+ hero.dashCooldown=Math.max(0,(hero.dashCooldown||0)-1);
+ if((hero.dashFrames||0)<=0)return false;
+ hero.dashFrames--;
+ hero.vx=hero.dashDir*11.5;
+ hero.vy=Math.min(hero.vy,1.3);
+ return true;
+}
+// Bonus healing items are consumed only if the player needs health.
+function collectHearts(stage,hero){
+ if(!stage||!Array.isArray(stage.hearts)||!hero||!Number.isFinite(hero.health)||
+    hero.health>=(hero.maxHealth||3))return 0;
+ let healed=0;
+ for(const heart of stage.hearts){
+  if(heart.got)continue;
+  if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<(hero.maxHealth||3)){
+   heart.got=true;hero.health++;healed++;
+  }
+ }
+ return healed;
+}
+// Optional, seeded secret caches give each route a side objective. They open
+// only after a genuine dash intersects them, not from approaching or hovering.
+function breakCaches(stage,hero){
+ if(!stage||!Array.isArray(stage.caches)||!hero||!(hero.dashFrames>0))return 0;
+ let n=0;
+ for(const cache of stage.caches){
+  if(cache.opened)continue;
+  if(touchesHazard(hero,cache)){cache.opened=true;n++;}
+ }
+ return n;
+}
+// Optional seeded contracts reward different play styles without sealing exits.
+const CONTRACTS=[
+ {kind:'shards',label:'Collect 12 shards',target:12,reward:12},
+ {kind:'relics',label:'Find 2 sky relics',target:2,reward:12},
+ {kind:'caches',label:'Break 2 secret caches',target:2,reward:12},
+ {kind:'stomps',label:'Stomp 3 roaming enemies',target:3,reward:12}
+];
+function makeContract(seed,theme){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295||!THEMES[theme])
+  throw Error('Invalid contract seed or theme');
+ const index=((seed ^ (Object.keys(THEMES).indexOf(theme)*0x9e3779b9))>>>0)%CONTRACTS.length;
+ return {...CONTRACTS[index],completed:false};
+}
+function contractProgress(stage,stats={}){
+ const c=stage&&stage.contract;
+ if(!c||!CONTRACTS.some(d=>d.kind===c.kind))return null;
+ const n=({shards:stage.shards?.filter(s=>s.got).length||0,
+  relics:stage.relics?.filter(s=>s.got).length||0,
+  caches:stage.caches?.filter(s=>s.opened).length||0,
+  stomps:stats.stomps||0})[c.kind];
+ return {value:Math.max(0,Math.min(c.target,n)),target:c.target,
+  completed:!!c.completed};
+}
+function completeContract(stage,stats={}){
+ const p=contractProgress(stage,stats);
+ if(!p||p.completed||p.value<p.target)return 0;
+ stage.contract.completed=true;
+ return stage.contract.reward;
+}
+// Combo is capped at x5; the clock counts simulation frames.
+function advanceCombo(chain,frame){
+ if(!chain||!Number.isInteger(frame)||frame<0)return 0;
+ chain.count=Number.isInteger(chain.lastFrame)&&frame>=chain.lastFrame&&
+  frame-chain.lastFrame<=120?Math.min(5,(chain.count||0)+1):1;
+ chain.lastFrame=frame;
+ chain.best=Math.max(chain.best||0,chain.count);
+ return chain.count;
+}
+// Pure seeded ambient particles: visual only, never modify physics.
+function weatherParticle(seed,theme,frame,index,width=960,height=540){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295||!THEMES[theme]||
+    !Number.isFinite(frame)||!Number.isInteger(index)||index<0||
+    !Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)return null;
+ const type={forest:'rain',ember:'embers',twilight:'snow'}[theme];
+ const x0=(((seed>>>0)+(index*137)+59)>>>0)%Math.floor(width);
+ const y0=(((seed>>>0)+(index*79)+181)>>>0)%Math.floor(height);
+ const vx=type==='embers'?.4:type==='snow'?.6:-.9;
+ const vy=type==='embers'?-1.35:type==='snow'?.65:3.7;
+ const mod=(a,n)=>((a%n)+n)%n;
+ return {x:mod(x0+frame*vx,width),y:mod(y0+frame*vy,height),
+  w:type==='rain'?2:3,h:type==='rain'?12:3,
+  color:type==='rain'?'#9ae6fc':type==='embers'?'#ffd18d':'#dbe9ff',
+  alpha:type==='embers'?.62:type==='snow'?.58:.36,type};
+}
+// Medal calculation is pure; the same completed challenge always receives
+// the same rank for the same counts, regardless of browser refresh rate.
+function completionMedal(deaths,relics,totalRelics,elapsedFrames){
+ if(![deaths,relics,totalRelics,elapsedFrames].every(Number.isFinite)||
+    deaths<0||relics<0||totalRelics<=0||relics>totalRelics||elapsedFrames<0)return null;
+ if(deaths===0&&relics===totalRelics&&elapsedFrames<=60*90)return 'GOLD';
+ if(deaths<=2&&relics>=1)return 'SILVER';
+ return 'BRONZE';
+}
+// A three-hit guardian guards the last platform and must be stomped to open the exit.
+function advanceBoss(boss,hero){
+ if(!boss||boss.defeated)return false;
+ boss.hitCooldown=Math.max(0,(boss.hitCooldown||0)-1);
+ if(!advanceEnemyPatrol(boss,.85))return false;
+ // The guardian attacks only while the player is in its arena, with a clear
+ // 30-frame wind-up. Attack frequency increases as guardian health drops.
+ const period=160+(boss.health-3)*30;
+ const nearby=hero&&Number.isFinite(hero.x)&&
+    hero.x>boss.min-440&&hero.x<boss.max+100;
+ boss.attackTimer=nearby?(boss.attackTimer||0)+1:0;
+ if(boss.attackTimer>=period){
+  boss.attackTimer=0;
+  const variant=boss.variant||'forest';
+  const type={forest:'pod',ember:'cinder',twilight:'arc'}[variant]||'pod';
+  const y=boss.y+(type==='cinder'?40:type==='arc'?8:20);
+  boss.shots.push({x:boss.x+8,y,baseY:y,w:17,h:13,
+   vx:(type==='cinder'?-6.5:-4.8)-(3-boss.health)*.7,
+   vy:type==='pod'?-2.8:0,age:0,type});
+ }
+ for(const shot of boss.shots){
+  shot.x+=shot.vx;
+  if(shot.type==='pod'){
+   shot.y+=shot.vy;shot.vy=Math.min(5,shot.vy+.2);
+  }else if(shot.type==='arc'){
+   shot.age++;shot.y=shot.baseY+Math.sin(shot.age*.23)*24;
+  }
+ }
+ boss.shots=boss.shots.filter(shot=>shot.x>boss.min-480);
+ return true;
+}
+function strikeBoss(boss,contact){
+ if(!boss||boss.defeated||boss.hitCooldown>0||contact!=='stomp'||!Number.isInteger(boss.health)||boss.health<=0)return null;
+ boss.health--;boss.hitCooldown=35;
+ if(boss.health===0){boss.defeated=true;boss.shots=[];return 'defeated';}
+ return 'hit';
 }
 // Move platforms before player integration; only an existing rider is carried.
 function advanceMovingPlatforms(stage,hero,frame){
@@ -75,7 +273,7 @@ function landOnPlatforms(hero,previousY,platforms){
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
- const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[];
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
    // Conservative jumps remain reachable even with the slowest movement profile.
@@ -83,9 +281,18 @@ function generate(seed,profile='precision',theme='forest'){
    const y=Math.max(365,Math.min(480,lastY+Math.floor(rand()*3-1)*25));
    const x=end+gap,p={x,y,w:width,h:100};platforms.push(p);end=x+width;lastY=y;
    for(let j=0;j<3;j++)shards.push({x:x+55+j*55,y:y-70-(j%2)*20,got:false});
-   if(i%3!==0)enemies.push({x:x+Math.min(135,width-40),y:y-26,min:x+50,max:x+width-40,dir:1});
+   if(i%3!==0&&i!==14){
+    const kind=i%4===2?'hopper':i%4===3?'glider':'runner';
+    const originY=y-(kind==='glider'?84:26);
+    enemies.push({x:x+Math.min(135,width-60),y:originY,originY,kind,
+      phase:rand()*Math.PI*2,min:x+50,max:x+width-65,dir:1});
+   }
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
    if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
+   // Spike islands have no patrolling enemies; a running jump clears the hazard.
+   if(i%3===0)hazards.push({x:x+width-104,y:y-13,w:44,h:13,platformIndex:i+1});
+   // Rare sky relics are optional; the main path and its portal remain reachable.
+   if(i%5===2)relics.push({x:x+Math.floor(width*.7),y:y-110,platformIndex:i+1,got:false});
  }
  for(const m of movingPlatforms)m.x=m.originX+Math.sin(m.phase)*m.range;
  // Each flag belongs to a safe ground platform; respawn before patrol bounds.
@@ -94,7 +301,31 @@ function generate(seed,profile='precision',theme='forest'){
   const p=platforms[i];
   checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
  }
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,checkpoints,finish:end-85,length:end};
+ // These caches occupy quiet entry tiles away from spike islands/checkpoint
+ // flags. All hero classes can dash through them for a small score bonus.
+ for(const platformIndex of [2,6,11]){
+  const p=platforms[platformIndex];
+  caches.push({platformIndex,x:p.x+18,y:p.y-28,w:26,h:28,opened:false});
+ }
+ for(const platformIndex of [5,10]){
+  const p=platforms[platformIndex];
+  hearts.push({platformIndex,x:p.x+38,y:p.y-78,got:false});
+ }
+ const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(rand()*Math.max(1,p.w-95)),y:p.y,type:i%3,height:32+Math.floor(rand()*40)}));
+ const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
+ const biomeDevices=[1,7,10].map(platformIndex=>{
+  const p=platforms[platformIndex];
+  const w=biomeKind==='updraft'?56:biomeKind==='mushroom'?36:32;
+  const h=biomeKind==='updraft'?130:biomeKind==='vent'?54:12;
+  return {kind:biomeKind,platformIndex,x:p.x+62,y:p.y-h,w,h,
+    phase:Math.floor(rand()*150),used:false};
+ });
+ const final=platforms[platforms.length-1];
+ const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
+  min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
+  hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
+ return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
+  checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -119,6 +350,115 @@ function respawnAtCheckpoint(stage,hero,index,jumpHeld=false){
  hero.onGround=true;hero.support=p;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
  hero.jumpHeld=Boolean(jumpHeld);
  return true;
+}
+// Pure contact classifier shared by the browser and the regression suite.
+function touchesHazard(hero,hazard){
+ if(!hero||!hazard||![hero.x,hero.y,hero.w,hero.h,hazard.x,hazard.y,hazard.w,hazard.h].every(Number.isFinite))return false;
+ if(hero.w<=0||hero.h<=0||hazard.w<=0||hazard.h<=0)return false;
+ return hero.x<hazard.x+hazard.w&&hero.x+hero.w>hazard.x&&hero.y<hazard.y+hazard.h&&hero.y+hero.h>hazard.y;
+}
+// Collect optional relics once. This operates on generated state only (no DOM).
+function collectRelics(stage,hero){
+ if(!stage||!Array.isArray(stage.relics)||!hero||![hero.x,hero.y,hero.w,hero.h].every(Number.isFinite))return 0;
+ let count=0;
+ for(const relic of stage.relics){
+  if(relic.got)continue;
+  if(touchesHazard(hero,{x:relic.x-13,y:relic.y-17,w:26,h:34})){relic.got=true;count++;}
+ }
+ return count;
+}
+function validateStage(stage){
+ const issues=[];
+ if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ const p=stage.platforms;
+ if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
+ for(let i=1;i<p.length;i++){
+   const gap=p[i].x-(p[i-1].x+p[i-1].w);
+   if(gap<0||gap>64)issues.push('Unsafe gap at '+i);
+   if(Math.abs(p[i].y-p[i-1].y)>25)issues.push('Unsafe elevation at '+i);
+   if(p[i].w<245)issues.push('Platform too narrow at '+i);
+ }
+ if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
+ if(!Array.isArray(stage.checkpoints)||stage.checkpoints.length<2||
+    stage.checkpoints[0].platformIndex!==0)issues.push('Missing starting checkpoint');
+ else {
+  let previous=-1;
+  for(const cp of stage.checkpoints){
+   const landing=p[cp.platformIndex];
+   if(!Number.isInteger(cp.platformIndex)||cp.platformIndex<=previous||
+      cp.platformIndex%4!==0||!landing||
+      ![cp.x,cp.flagX,cp.y].every(Number.isFinite)||
+      cp.y!==landing.y||cp.x<landing.x||cp.x+28>=landing.x+landing.w||
+      cp.flagX<landing.x||cp.flagX>landing.x+landing.w)
+     issues.push('Unsafe checkpoint');
+   previous=cp.platformIndex;
+  }
+ }
+ if(!Array.isArray(stage.hazards)||stage.hazards.length!==5)issues.push('Missing stage hazards');
+ else for(const h of stage.hazards){
+  const owner=p[h.platformIndex];
+  if(!owner||![h.x,h.y,h.w,h.h].every(Number.isFinite)||h.w<20||h.w>60||h.h<=0||
+     h.x<owner.x+80||h.x+h.w>owner.x+owner.w-25||h.y+h.h!==owner.y)
+   issues.push('Invalid stage hazard');
+  for(const cp of stage.checkpoints||[])
+   if(cp.platformIndex===h.platformIndex&&h.x<cp.flagX+70)issues.push('Hazard too close to checkpoint');
+ }
+ if(!Array.isArray(stage.relics)||stage.relics.length!==3)issues.push('Missing optional relics');
+ else for(const r of stage.relics){
+  const owner=p[r.platformIndex];
+  if(!owner||![r.x,r.y].every(Number.isFinite)||r.x<owner.x+30||
+     r.x>owner.x+owner.w-25||r.y!==owner.y-110)
+   issues.push('Invalid stage relic');
+ }
+ if(!Array.isArray(stage.caches)||stage.caches.length!==3)issues.push('Missing hidden caches');
+ else for(const [i,c] of stage.caches.entries()){
+  const idx=[2,6,11][i],owner=p[c.platformIndex];
+  if(!owner||c.platformIndex!==idx||![c.x,c.y,c.w,c.h].every(Number.isFinite)||
+     c.w!==26||c.h!==28||c.x!==owner.x+18||c.y+c.h!==owner.y)
+   issues.push('Invalid hidden cache');
+ }
+ if(!Array.isArray(stage.hearts)||stage.hearts.length!==2)issues.push('Missing recovery hearts');
+ else for(const [i,h] of stage.hearts.entries()){
+  const idx=[5,10][i],owner=p[h.platformIndex];
+  if(!owner||h.platformIndex!==idx||![h.x,h.y].every(Number.isFinite)||
+     h.x<owner.x+25||h.x>owner.x+owner.w-25||h.y!==owner.y-78)
+    issues.push('Invalid healing item');
+ }
+ const desiredContract=makeContract(stage.seed,stage.theme);
+ if(!stage.contract||!CONTRACTS.some(c=>c.kind===stage.contract.kind)||
+    stage.contract.kind!==desiredContract.kind||
+    stage.contract.target!==desiredContract.target||
+    stage.contract.reward!==desiredContract.reward||
+    stage.contract.label!==desiredContract.label||
+    typeof stage.contract.completed!=='boolean')issues.push('Invalid seeded challenge contract');
+ const expectedKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[stage.theme];
+ if(!Array.isArray(stage.biomeDevices)||stage.biomeDevices.length!==3)issues.push('Missing biome mechanics');
+ else for(const [i,d] of stage.biomeDevices.entries()){
+  const owner=p[d.platformIndex],index=[1,7,10][i];
+  if(!owner||d.platformIndex!==index||d.kind!==expectedKind||![d.x,d.y,d.w,d.h,d.phase].every(Number.isFinite)||
+     d.x<owner.x+50||d.x+d.w>owner.x+owner.w-100||d.y+d.h!==owner.y||
+     d.phase<0||d.phase>=150||d.w<30||d.h<=0)
+   issues.push('Invalid biome mechanic');
+ }
+ const boss=stage.boss,last=p[p.length-1];
+ if(!boss||!Number.isInteger(boss.health)||boss.health!==3||boss.maxHealth!==3||
+    ![boss.x,boss.y,boss.w,boss.h,boss.min,boss.max,boss.originY].every(Number.isFinite)||
+    boss.w!==56||boss.h!==58||boss.y+boss.h!==last.y||boss.min<last.x+30||
+    boss.max+boss.w>stage.finish||boss.x<boss.min||boss.x>boss.max||
+    boss.kind!=='sentinel'||boss.variant!==stage.theme||!Number.isFinite(boss.attackTimer)||boss.attackTimer<0||
+    !Array.isArray(boss.shots))issues.push('Invalid sentinel arena');
+ for(const e of stage.enemies||[]){
+  if(!['runner','hopper','glider'].includes(e.kind)||!Number.isFinite(e.phase)||
+     !Number.isFinite(e.originY)||e.max<e.min||e.x<e.min||e.x>e.max||
+     !Number.isFinite(e.y))issues.push('Invalid enemy archetype');
+ }
+ for(const m of stage.movingPlatforms||[]){
+  if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
+     m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
+     m.originX-m.range<0||m.originX+m.range+m.w>stage.length)
+   issues.push('Invalid moving platform');
+ }
+ return {ok:issues.length===0,issues};
 }
 // Deterministic jump simulation for adjacent ground platforms. This uses the
 // same per-frame acceleration, gravity, jump assist and one-way landing rules
@@ -164,41 +504,6 @@ function simulateJumpReachability(stage,profile,options={}){
  }
  return {ok:failures.length===0,checked,failures};
 }
-function validateStage(stage){
- const issues=[];
- if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
- const p=stage.platforms;
- if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
- for(let i=1;i<p.length;i++){
-   const gap=p[i].x-(p[i-1].x+p[i-1].w);
-   if(gap<0||gap>64)issues.push('Unsafe gap at '+i);
-   if(Math.abs(p[i].y-p[i-1].y)>25)issues.push('Unsafe elevation at '+i);
-   if(p[i].w<245)issues.push('Platform too narrow at '+i);
- }
- if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
- if(!Array.isArray(stage.checkpoints)||stage.checkpoints.length<2||
-    stage.checkpoints[0].platformIndex!==0)issues.push('Missing starting checkpoint');
- else {
-  let previous=-1;
-  for(const cp of stage.checkpoints){
-   const landing=p[cp.platformIndex];
-   if(!Number.isInteger(cp.platformIndex)||cp.platformIndex<=previous||
-      cp.platformIndex%4!==0||!landing||
-      ![cp.x,cp.flagX,cp.y].every(Number.isFinite)||
-      cp.y!==landing.y||cp.x<landing.x||cp.x+28>=landing.x+landing.w||
-      cp.flagX<landing.x||cp.flagX>landing.x+landing.w)
-     issues.push('Unsafe checkpoint');
-   previous=cp.platformIndex;
-  }
- }
- for(const m of stage.movingPlatforms||[]){
-  if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
-     m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
-     m.originX-m.range<0||m.originX+m.range+m.w>stage.length)
-   issues.push('Invalid moving platform');
- }
- return {ok:issues.length===0,issues};
-}
 // Fixed 60 Hz simulation, independent of display refresh. Discard long pauses.
 function createFixedClock(step){
  const interval=1000/60;let previous=null,accumulator=0;
@@ -211,15 +516,15 @@ function createFixedClock(step){
   return count;
  }};
 }
+// Bounding rectangle of the portal artwork, not just X proximity.
 function portalBounds(stage){
- const p=stage.platforms[stage.platforms.length-1];
- return {x:stage.finish,y:p.y-90,w:12,h:90};
+ const final=stage.platforms[stage.platforms.length-1];
+ return {x:stage.finish-10,y:final.y-95,w:30,h:95};
 }
 function touchesPortal(stage,hero){
- const p=portalBounds(stage);
- return hero.x<p.x+p.w&&hero.x+hero.w>p.x&&hero.y<p.y+p.h&&hero.y+hero.h>p.y;
+ return touchesHazard(hero,portalBounds(stage));
 }
-const api={createFixedClock,portalBounds,touchesPortal,PROFILES,THEMES,generate,simulateJumpReachability,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
+const api={createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

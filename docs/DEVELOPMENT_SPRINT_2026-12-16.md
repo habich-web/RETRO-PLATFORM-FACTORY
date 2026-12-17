@@ -36,3 +36,7 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 - Corrected the simulator's test driver to steer toward the next platform centre and actively brake high momentum instead of holding right throughout the jump.
 - The corrected source is committed on this branch. GitHub Actions run [49996515744](https://github.com/habich-web/RETRO-PLATFORM-FACTORY/actions/runs/49996515744) completed successfully; all Python checks, existing Node regressions and the new 900-seed / 13,500-jump reachability suite passed.
 - No changes to main; no parallel agents claimed.
+
+## Integration with 0.9
+- Preserved campaigns, contracts, combat, and the real-browser evidence job. Ported shared fixed-step timing, actual portal contact, and seeded reachability.
+- GitHub PR checks must verify the combined branch before a merge to main.
