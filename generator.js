@@ -284,6 +284,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   return {ok:false,frames:0,reason:'Invalid transfer input'};
  const hero={x:from.x+from.w/2-width/2,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
+ const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
+ const dashDirection=Math.sign(initialTargetX-hero.x)||1;
  const maxY=Math.max(from.y,target.y)+height+180;
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
@@ -293,7 +295,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   const targetLandingX=target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
   if(frame<=dashFrames){
    // Match the production dash impulse; every hero archetype can use it.
-   hero.vx=Math.sign(targetLandingX-hero.x||1)*dashSpeed;
+   hero.vx=dashDirection*dashSpeed;
    hero.vy=Math.min(hero.vy,1.3);
   }else{
    const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
@@ -309,9 +311,9 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   landOnPlatforms(hero,previousY,[target]);
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface'};
-  if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target'};
+  if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
  }
- return {ok:false,frames:maxFrames,reason:'Transfer timed out'};
+ return {ok:false,frames:maxFrames,reason:'Transfer timed out',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
 }
 // Exercise boarding and exiting every moving platform at multiple points in
 // its sinusoidal cycle. Phase changes are isolated per attempt for reproducible QA.
