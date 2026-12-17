@@ -2,7 +2,19 @@
 
 An original, playable offline platform-game generator with procedurally generated worlds, hero archetypes, enemy encounters, biome mechanics and a three-world campaign. No web server or external runtime dependencies are necessary to play once the browser files have been downloaded.
 
-## What's new in 0.10
+## What's new in 0.11
+
+Each biome now has two seeded scenery layers. The forest has hanging vines,
+the canyon has smoking furnaces and the peaks have spires. Drifting clouds
+and a stepped solar or lunar glow move behind them. Terrain uses shaded
+masonry, with grass, hot seams or ice along the edge.
+
+Strider wears a moving scarf, Skybound has feathered wings and Bulwark
+carries a shield. Facing, idle breathing, running, rising, falling and
+dashing use the existing simulation state. Enemy wings and feet animate
+independently of collision boxes. No external assets are needed.
+
+## Previous features in 0.10
 
 Three elevated bridges offer optional shortcuts over ground encounters.
 Jump onto teal ledges. Cracked orange tiles shake before disappearing
@@ -42,7 +54,7 @@ release-quality checks.
 limits, four completion rules, one-time scoring and themed particle bounds.
 The existing simulated browser and actual Chrome render checks remain.
 
-## Play 0.10
+## Play 0.11
 
 Download the current **platform-factory-browser-prototype** GitHub Actions artifact or its direct-release ZIP, extract both `index.html` and `generator.js` into the same folder and open `index.html` in a recent browser. The direct-release single-file HTML available from the release chat combines both scripts and needs no unzipping.
 

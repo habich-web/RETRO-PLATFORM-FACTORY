@@ -18,6 +18,7 @@ function boot(){
  }
  const ctx=new Proxy({},{
   get(target,key){
+   if(key in target)return target[key];
    if(key==='createLinearGradient')return ()=>({addColorStop(){}});
    if(['fillRect','fillText','beginPath','moveTo','lineTo','fill','stroke'].includes(key))return ()=>{};
    return target[key];
@@ -288,4 +289,26 @@ console.log('PASS: simulated browser campaign, three heroes, challenge completio
  read('for(let i=0;i<19;i++)update()');
  assert.ok(read('hero.y+hero.h>world.ledges[4].y'));
  console.log('Bridge traversal, reward, collapse and drop passed');
+}
+
+// Compare emitted pixel commands, keeping the simulation frozen.
+{
+ const {read}=boot();
+ read('reset(42);globalThis.ops=[];ctx.fillRect=(...args)=>ops.push([ctx.fillStyle,...args])');
+ const render=code=>read('ops.length=0;'+code+';JSON.stringify(ops)');
+ const before=read('JSON.stringify([world,hero])');
+ assert.equal(render('draw()'),render('draw()'));
+ assert.equal(read('JSON.stringify([world,hero])'),before);
+ const scenes=['forest','twilight','ember'].map(t=>render("world.theme='"+t+"';skyline()"));
+ assert.equal(new Set(scenes).size,3);
+ const poses=new Set();
+ for(const id of ['strider','bulwark','skybound']){
+  read("hero.heroClass='"+id+"'");
+  for(const [onGround,vx,vy,dash] of [[true,0,0,0],[true,4,0,0],[false,3,-8,0],[false,3,7,0],[true,4,0,6]]){
+   poses.add(render('Object.assign(hero,{onGround:'+onGround+',vx:'+vx+',vy:'+vy+',dashFrames:'+dash+'});frame=8;drawAdventurer()'));
+  }
+ }
+ assert.equal(poses.size,15);
+ assert.notEqual(render('hero.facing=1;drawAdventurer()'),render('hero.facing=-1;drawAdventurer()'));
+ console.log('15 hero poses, facing, biome scenery and render isolation passed');
 }

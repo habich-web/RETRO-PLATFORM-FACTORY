@@ -30,7 +30,7 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 </style>
 
 <main>
-<h2>RETRO PLATFORM FACTORY <small>— prototype 0.10</small></h2>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.11</small></h2>
 <div class="toolbar">
 <label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
 <label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
@@ -373,11 +373,146 @@ function drawMinimap(){
  ctx.fillStyle='#ddd0ed';ctx.font='13px monospace';
  ctx.fillText('POSITION '+Math.round(hero.x/world.finish*100)+'%  -  '+stageTitle(),94,517);
 }
+// Screen-space scenery. Tile indices are stable when the camera reverses.
+function scenery(){
+ const forest=world.theme==='forest',fire=world.theme==='ember';
+ const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.floor(x),Math.floor(y),w,h)};
+ const moon=fire?'#ffcd87':forest?'#fff1c6':'#ccf6ff';
+ const mx=735-camera*.036,my=151;
+ for(const r of [62,46,34]){
+  ctx.globalAlpha=r===34?.92:.12;
+  for(let y=-r;y<r;y+=4){
+   const dx=Math.round(Math.sqrt(r*r-y*y));
+   box(mx-dx,my+y,2*dx,4,moon);
+  }
+ }
+ ctx.globalAlpha=.42;
+ for(let i=0;i<10;i++){
+  const x=((i*317+frame*.14+seed%597-camera*.075+2400)%1200)-160;
+  const y=95+i*47%149;
+  for(let k=0;k<4;k++)box(x+k*19,y-k*5,117-k*26,4,moon);
+ }
+ ctx.globalAlpha=1;
+}
+function skyline(){
+ const forest=world.theme==='forest',fire=world.theme==='ember';
+ const dark=forest?'#253f56':fire?'#472540':'#202e55';
+ const mid=forest?'#357069':fire?'#864055':'#415887';
+ const light=forest?'#72af86':fire?'#ffb369':'#a3dcff';
+ const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.floor(x),Math.floor(y),w,h)};
+ for(let layer=0;layer<2;layer++){
+  const speed=layer?.43:.19,step=layer?278:161,shift=camera*speed;
+  ctx.globalAlpha=layer?.78:.42;
+  for(let i=Math.floor(shift/step)-1;i<=(shift+W+130)/step;i++){
+   const n=Math.imul(i+11,16777619)^(seed>>>0);
+   const x=i*step-shift+63+((n>>>5)%61)-30,y=161+((n ^ (n>>>11))>>>0)%114+layer*55;
+   if(forest){
+    box(x-17,y,34,540-y,dark);box(x-12,y,7,310,mid);
+    for(let k=0;k<5;k++){
+     const side=k%2?1:-1,tx=x+side*(20+k*7),ty=y+16*k;
+     box(Math.min(tx,x),ty,Math.abs(tx-x)+4,10,dark);
+     box(tx-44,ty-28,88,26,mid);box(tx-29,ty-40,58,14,mid);
+     box(tx-22,ty-40,36,5,light);box(tx-32,ty-2,64,7,dark);
+     box(tx+14,ty+4,3,28+k*6,mid);
+    }
+   }else if(fire){
+    for(let k=0;k<3;k++){
+     const tx=x+k*39,ty=y+(k===1?-31:18);
+     box(tx,ty,33,540-ty,dark);box(tx+3,ty,7,201,mid);
+     box(tx-4,ty,41,9,dark);box(tx,ty+11,32,4,light);
+     for(let j=0;j<4;j++)box(tx+14,ty+29+j*26,6,13,light);
+     for(let j=0;j<6;j++)box(tx+((n+j*7)&15),ty-((frame/3+j*11)%65),4,5,light);
+    }
+    box(x-80,365+layer*55,step+12,13,dark);
+   }else{
+    box(x-26,y,52,540-y,dark);box(x-21,y,10,240,mid);
+    for(let k=0;k<9;k++)box(x-32+k*4,y-8*k,65-k*8,8,k<8?dark:light);
+    for(let k=-1;k<=1;k++){
+     box(x+k*13-3,y+15,6,28,light);box(x+k*13-1,y+11,2,4,light);
+    }
+    for(let k=0;k<5;k++)box(x-34+k*3,y+48+6*k,68-k*6,5,mid);
+    box(x-150,365+layer*55,step+75,16,dark);
+   }
+  }
+ }
+ ctx.globalAlpha=1;
+}
+function drawTerrain(p,t){
+ if(p.x>camera+W||p.x+p.w<camera)return;
+ const forest=world.theme==='forest',fire=world.theme==='ember';
+ const edge=forest?'#b4ed82':fire?'#ffdf89':'#d7faff';
+ const deep=forest?'#412e48':fire?'#351f39':'#222c50';
+ rect(p.x,p.y,p.w,H-p.y,deep);
+ for(let row=0;row<8&&p.y+row*24<H;row++){
+  for(let col=0;col<p.w;col+=38){
+   const x=p.x+col,y=p.y+row*24,w=Math.min(36,p.w-col);
+   const n=(col*13+row*31+p.x+seed)>>>0;
+   rect(x,y,w,22,n%5?t.earth:t.stone);
+   if(w>12){
+    rect(x+2,y, w-5,3,t.stone);rect(x+4+n%6,y+9,4,4,deep);
+    rect(x+w-8,y+15,6,5,deep);
+    if(fire&&n%7===1)rect(x+15,y+4,3,14,'#f87247');
+   }
+  }
+ }
+ rect(p.x,p.y,p.w,12,t.grass);rect(p.x,p.y,p.w,3,edge);
+ for(let j=4;j<p.w-12;j+=15){
+  const n=(seed+p.x+j*17)%19;
+  rect(p.x+j,p.y+9,8,3+n%8,t.grass);
+  if(forest)rect(p.x+j,p.y-n%7,3,7,edge);
+  else if(!fire)rect(p.x+j,p.y+9,3,4+n,edge);
+  else rect(p.x+j,p.y+5,7,2,deep);
+ }
+}
+function drawAdventurer(){
+ const h=hero,c=PlatformFactory.HEROES[h.heroClass],dark='#1b1836';
+ const air=!h.onGround,run=!air&&Math.abs(h.vx)>.25,dash=h.dashFrames>0;
+ const step=[0,2,3,2,0,-2,-3,-2][Math.floor(frame/4)%8];
+ const lift=dash?2:air?0:run?-Math.floor(Math.abs(step)/2):Math.floor(frame/32)%2;
+ const sign=h.facing<0?-1:1;
+ // Local two-pixel grid, mirrored around the collision centre.
+ const tile=(x,y,w,d,color)=>rect(h.x+2*(sign>0?x:14-x-w),h.y+2*y,w*2,d*2,color);
+ const ink=(x,y,w,d,color)=>tile(x,y+lift,w,d,color);
+ ctx.globalAlpha=h.invuln>0&&frame%8<4?.45:1;
+ if(dash)for(let k=0;k<5;k++)tile(-8-k*2,4+k*3,11+k,1,k%2?'#71d4ef':'#edffff');
+ if(h.heroClass==='strider'){
+  for(let k=0;k<5;k++)ink(-k*2,8+Math.round(Math.sin(frame*.22-k))+(run||dash?0:k),3,3,c.trim);
+ }else if(h.heroClass==='skybound'){
+  for(let k=0;k<4;k++){
+   const y=9+k*2+(air?step:0);
+   ink(-5+k,y,8-k,3,c.trim);ink(-5+k,y,6-k,1,'#e1ffff');
+  }
+  ink(3,-2,8,1,'#fff6b8');
+ }else{
+  ink(4,-2,6,4,dark);ink(5,-2,4,3,c.trim);
+ }
+ for(const side of [-1,1]){
+  const stride=air?(h.vy<0?2:-2):run?step:0;
+  const x=5+side*(stride===0?3:stride),up=air?(side*stride>0?3:1):run&&stride*side<0?2:0;
+  tile(x,14,4,6-up,dark);tile(x+1,15,2,3-up/2,c.color);
+  tile(x,18-up,5,3,dark);tile(x+1,18-up,4,1,c.trim);
+ }
+ ink(2,8,10,8,dark);ink(3,10,8,4,c.color);ink(4,14,6,1,'#935074');
+ ink(7,13,2,2,'#ffde83');
+ ink(2,0,10,9,dark);ink(1,2,12,6,dark);ink(3,1,8,6,c.color);
+ ink(2,3,10,4,c.color);ink(4,1,5,1,'#fff0c1');ink(5,3,8,5,dark);
+ ink(6,4,6,3,'#454469');
+ if(frame%166<160||air){ink(7,4,1,2,'#fff');ink(11,4,1,2,'#fff');}
+ ink(2,8,10,2,c.trim);
+ const arm=run?step:air?-1:0;
+ ink(1-arm,10,4,5,dark);ink(2-arm,10,2,3,c.color);
+ ink(10+arm,air?8:11,4,4,dark);ink(11+arm,air?9:12,2,2,c.trim);
+ if(h.heroClass==='bulwark'){
+  ink(9,8,7,9,dark);ink(10,9,5,7,c.trim);ink(11,10,3,5,'#665281');ink(12,11,1,3,'#fff4b7');
+ }
+ ctx.globalAlpha=1;
+}
 function draw(){
  const palette=PlatformFactory.THEMES[world.theme];
  const sky=ctx.createLinearGradient(0,0,0,H);
  sky.addColorStop(0,palette.sky[0]);sky.addColorStop(.55,palette.sky[1]);sky.addColorStop(1,palette.sky[2]);
  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ scenery();
  // Three parallax layers: sky flecks, distant mountain silhouettes and ruins.
  for(let i=0;i<45;i++){
   const x=(i*211+seed%121)-camera*.08,y=24+(i*53)%190;
@@ -402,10 +537,8 @@ function draw(){
   ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
  }
  ctx.globalAlpha=1;
- for(const p of world.platforms){
-  rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
-  for(let i=16;i<p.w;i+=35)rect(p.x+i,p.y+32,12,20,palette.stone);
- }
+ skyline();
+ for(const p of world.platforms)drawTerrain(p,palette);
  for(const p of world.ledges){
   if(p.timer<0||p.x+p.w<camera||p.x>camera+960)continue;
   const x=p.x+(p.timer>0?Math.round(Math.sin(frame*2)*2):0),y=p.y;
@@ -483,15 +616,23 @@ function draw(){
  for(const e of world.enemies){
   if(e.defeated)continue;
   const tone=e.kind==='glider'?'#d9b8ff':e.kind==='hopper'?'#ffcd84':palette.enemy;
-  if(e.kind==='glider'){
-   rect(e.x-9,e.y+4,10,10,palette.gem);rect(e.x+33,e.y+4,10,10,palette.gem);
+  const beat=Math.round(3*Math.sin(frame*.22+e.phase)),rim='#231936';
+  for(const side of [-1,1]){
+   const x=e.x+(side<0?3:24);
+   if(e.kind==='glider'){
+    for(let i=1;i<=3;i++)rect(x+side*i*5,e.y+5+i*beat,6,12-i*2,palette.gem);
+   }else{
+    rect(x+beat*side,e.y+19,9,7,rim);
+    rect(x+beat*side,e.y+22,8,2,'#ffb070');
+    if(e.kind==='hopper')rect(x,e.y-5+beat,5,11,tone);
+   }
   }
-  if(e.kind==='hopper'){
-   rect(e.x+2,e.y+21,8,7,'#a75678');rect(e.x+24,e.y+21,8,7,'#a75678');
-  }
-  rect(e.x,e.y,34,26,tone);
-  rect(e.x+5,e.y+5,6,7,'#272139');rect(e.x+23,e.y+5,6,7,'#272139');
-  rect(e.x+9,e.y+20,17,3,'#f29aae');
+  rect(e.x,e.y+5,34,15,rim);rect(e.x+4,e.y,26,23,rim);
+  rect(e.x+3,e.y+6,28,12,tone);rect(e.x+6,e.y+2,22,18,tone);
+  rect(e.x+7,e.y+3,12,2,palette.gem);
+  rect(e.x+4,e.y+7,26,9,rim);
+  for(const x of [7,21])rect(e.x+x+e.dir,e.y+9,5,4,'#ffec92');
+  rect(e.x+12,e.y+18,10,2,'#f29aae');
  }
  // Each themed world changes the actual gameplay as well as the scenery.
  for(const d of world.biomeDevices){
@@ -570,35 +711,8 @@ function draw(){
  rect(world.finish-6,finishY-89,23,85,opened?'#b25cf4':'#4d637a');
  rect(world.finish-1,finishY-82,12,74,opened?'#e6b7ff':'#8a9cac');
  rect(world.finish-14,finishY-100,40,9,opened?'#f1b5ff':'#99b2bf');
- // Three original hero silhouettes share the same readable hitbox.
+ drawAdventurer();
  const hcfg=PlatformFactory.HEROES[hero.heroClass];
- ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
- rect(hero.x,hero.y,hero.w,hero.h,hcfg.color);
- rect(hero.x+4,hero.y+4,20,16,'#393052');
- rect(hero.x+18,hero.y+9,6,5,'#fff');
- if(hero.heroClass==='strider'){
-  rect(hero.x-8-Math.min(6,Math.abs(hero.vx)),hero.y+23,15,7,hcfg.trim);
-  rect(hero.x+1,hero.y+16,27,5,'#f6c57f');
- }else if(hero.heroClass==='skybound'){
-  rect(hero.x-10,hero.y+17,12,16,hcfg.trim);
-  rect(hero.x+hero.w-1,hero.y+17,12,16,hcfg.trim);
-  rect(hero.x+6,hero.y-5,16,6,'#d7faff');
-  if(hero.airJumps>0){rect(hero.x-9,hero.y+10,9,7,'#efffff');rect(hero.x+28,hero.y+10,9,7,'#efffff');}
- }else{
-  rect(hero.x-5,hero.y+5,9,30,hcfg.trim);
-  rect(hero.x+hero.w-1,hero.y+5,8,30,'#f0bd7d');
-  rect(hero.x+4,hero.y-5,20,9,'#e8e1c4');
-  rect(hero.x+4,hero.y+24,20,8,'#746984');
- }
- if(hero.dashFrames>0){
-  ctx.globalAlpha=.35;
-  rect(hero.x-hero.dashDir*15,hero.y+3,hero.w,hero.h,'#94f3ff');
-  rect(hero.x-hero.dashDir*29,hero.y+13,hero.w-9,hero.h-18,'#94f3ff');
-  ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
- }
- rect(hero.x+4,hero.y+36,7,7,hcfg.trim);
- rect(hero.x+17,hero.y+36+(frame%12<6?1:0),7,7,hcfg.trim);
- ctx.globalAlpha=1;
  for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
  ctx.globalAlpha=1;
  ctx.fillStyle='#1c1740dc';ctx.fillRect(10,9,940,74);

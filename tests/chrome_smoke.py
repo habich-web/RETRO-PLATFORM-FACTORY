@@ -48,9 +48,9 @@ for theme, label, hero in [
     if not re.search(r'<p id="status"[^>]*>WORLD 1/3[^<]*' + label + r'[^<]*' + hero.capitalize(), dom):
         (OUT / f"smoke-failure-{theme}.html").write_text(dom, encoding="utf-8")
         sys.exit(f"FAIL: {theme} browser gameplay did not initialize")
-    if "<canvas" not in dom or "prototype 0.10" not in dom:
+    if "<canvas" not in dom or "prototype 0.11" not in dom:
         sys.exit("FAIL: canvas or version header missing from browser DOM")
-    screenshot = OUT / f"platform-v010-{theme}-{hero}.png"
+    screenshot = OUT / f"platform-v011-{theme}-{hero}.png"
     run([f"--screenshot={screenshot}"], url)
     if not screenshot.is_file() or screenshot.stat().st_size < 12000:
         sys.exit(f"FAIL: {theme} screenshot missing or unusually small")
@@ -62,7 +62,7 @@ for theme, label, hero in [
         "browser_startup": "pass",
     })
 (OUT / "browser-smoke.json").write_text(
-    json.dumps({"version": "0.10", "browser": browser,
+    json.dumps({"version": "0.11", "browser": browser,
                 "full_playthrough_verified": False, "screenshots": manifest}, indent=2),
     encoding="utf-8")
 print("PASS: actual headless Chrome gameplay startup and 3 biome PNG screenshots")
