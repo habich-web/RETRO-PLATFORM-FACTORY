@@ -138,7 +138,13 @@ function simulateJumpReachability(stage,profile,options={}){
   let landed=false;
   for(let frame=0;frame<maxFrames;frame++){
    const jump=frame===0;
-   hero.vx=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+physics.accel));
+   // Aim for the centre of the next landing surface and brake instead of
+   // holding right indefinitely (especially important for momentum physics).
+   const targetCentre=target.x+target.w/2-width/2;
+   const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
+    (targetCentre-hero.x)*.12));
+   const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
+   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
    if(Math.abs(hero.vx)<.08)hero.vx=0;
    advanceJumpAssist(hero,jump,physics.jump);
    const previousY=hero.y;
