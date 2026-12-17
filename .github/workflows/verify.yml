@@ -28,6 +28,7 @@ jobs:
           node tests/v08_heroes_secrets.test.cjs
           node tests/v09_contracts_combo.test.cjs
           node tests/v010_routes.test.cjs
+          node tests/v011_moving_platform_transfers.test.cjs
       - name: Actual headless Chrome gameplay smoke
         run: python tests/chrome_smoke.py
       - name: Upload real browser screenshot evidence
