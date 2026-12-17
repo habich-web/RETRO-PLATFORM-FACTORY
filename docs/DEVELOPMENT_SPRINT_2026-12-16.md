@@ -16,3 +16,9 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 - Added regression coverage for 1000 rider frames, airborne behavior and overlapping landing surfaces.
 - New CI not yet verified at commit time. Next: check CI, then add profile-aware simulated reachability and browser gameplay coverage.
 - Code, test and review performed sequentially; no independent agents claimed.
+
+## 2026-12-17 — fixed simulation and portal
+- Baseline 84827a0: two push workflows completed successfully; no open issues.
+- Shared 60 Hz clock with bounded catch-up, reset on visibility changes, and shared portal bounds for collision/rendering. Added Node tests for six refresh rates and 1,350 seeded portal cases.
+- New CI pending; actual browser play and full simulated reachability not yet verified. Next: simulate jumps using shared player integration, including moving platforms.
+- Sequential implementation/test design/review; no independent agents.

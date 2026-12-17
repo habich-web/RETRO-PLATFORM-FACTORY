@@ -155,7 +155,27 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
+// Fixed 60 Hz simulation, independent of display refresh. Discard long pauses.
+function createFixedClock(step){
+ const interval=1000/60;let previous=null,accumulator=0;
+ return {reset(){previous=null;accumulator=0;},tick(now){
+  if(!Number.isFinite(now))return 0;
+  if(previous===null||now<previous){previous=now;accumulator=0;return 0;}
+  accumulator+=Math.min(100,now-previous);previous=now;
+  let count=0;
+  while(accumulator+1e-7>=interval&&count<6){accumulator-=interval;step();count++;}
+  return count;
+ }};
+}
+function portalBounds(stage){
+ const p=stage.platforms[stage.platforms.length-1];
+ return {x:stage.finish,y:p.y-90,w:12,h:90};
+}
+function touchesPortal(stage,hero){
+ const p=portalBounds(stage);
+ return hero.x<p.x+p.w&&hero.x+hero.w>p.x&&hero.y<p.y+p.h&&hero.y+hero.h>p.y;
+}
+const api={createFixedClock,portalBounds,touchesPortal,PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

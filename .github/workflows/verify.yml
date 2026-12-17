@@ -15,6 +15,7 @@ jobs:
           node tests/generator.test.cjs
           node tests/moving_platforms.test.js
           node tests/checkpoints.test.cjs
+          node tests/gameplay_clock.test.cjs
       - name: Upload browser prototype
         uses: actions/upload-artifact@v4
         with:
