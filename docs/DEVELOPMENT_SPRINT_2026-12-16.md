@@ -34,5 +34,5 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 ## CI follow-up — 2026-12-17
 - The first run with the new reachability test exposed a real failure: momentum/forest seed 18 overshot the final elevated platform in segment 11. Existing Python, generator, moving-platform, checkpoint and fixed-clock tests passed before the new gate failed.
 - Corrected the simulator's test driver to steer toward the next platform centre and actively brake high momentum instead of holding right throughout the jump.
-- The corrected source is committed on this branch. A workflow run for the corrected head was not returned by the GitHub Actions API during this session; the fix therefore remains **not verified** until CI executes the updated test.
+- The corrected source is committed on this branch. GitHub Actions run [49996515744](https://github.com/habich-web/RETRO-PLATFORM-FACTORY/actions/runs/49996515744) completed successfully; all Python checks, existing Node regressions and the new 900-seed / 13,500-jump reachability suite passed.
 - No changes to main; no parallel agents claimed.
