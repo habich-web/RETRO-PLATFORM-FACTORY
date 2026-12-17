@@ -25,3 +25,10 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 - Negative cases cover invalid profiles, malformed phase inputs and displaced landing geometry. Deterministic replay is checked.
 - CI status at handoff: pending. Browser playthrough and full campaign completion remain unverified. Main is not modified; work remains on the existing development PR branch.
 - Next: use the same simulator to test moving-platform rider dismount/reboard while the player has horizontal momentum, and add an actual browser input smoke test for boarding, reversing and exiting a platform.
+
+## CI verification — 2026-12-17
+- First physics run found that some long elevated exits exceeded the jump-only horizontal window. The gate now models the actual universal dash impulse for exits, preserves dash direction, starts from a reachable edge when platforms do not overlap, and tracks moving ledges at their centre while boarding.
+- Final GitHub Actions run [49997746637](https://github.com/habich-web/RETRO-PLATFORM-FACTORY/actions/runs/49997746637) completed successfully.
+- PASS: all existing Python and Node regression suites; PASS: 900 stages / 21,600 moving-platform transfers (boarding without dash, exiting with the production 13-frame dash impulse) across 3 profiles, 3 biomes and 4 platform phases; PASS: actual headless Chrome startup and three biome screenshots.
+- Artifact outputs: `platform-factory-browser-prototype` and `platform-factory-browser-visual-evidence`. The latter confirms browser startup/rendering, not a full manual campaign playthrough.
+- The one-commit push trigger was temporary for verification and is being removed again to keep notifications quiet; normal PR-to-main and main workflows remain.
