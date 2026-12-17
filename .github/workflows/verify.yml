@@ -20,6 +20,8 @@ jobs:
           node tests/generator.test.cjs
           node tests/moving_platforms.test.js
           node tests/checkpoints.test.cjs
+          node tests/gameplay_clock.test.cjs
+          node tests/reachability_simulation.test.cjs
           node tests/v04_gameplay.test.cjs
           node tests/browser_runtime.test.cjs
           node tests/v05_biomes_boss.test.cjs

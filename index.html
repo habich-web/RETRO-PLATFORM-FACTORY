@@ -63,8 +63,9 @@ const seedInput=document.querySelector('#seed'),pauseButton=document.querySelect
 const modeSelect=document.querySelector('#mode'),nextButton=document.querySelector('#next'),resumeButton=document.querySelector('#resume');
 const classSelect=document.querySelector('#hero-class'),mapButton=document.querySelector('#map-toggle');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
-let paused=false,elapsedFrames=0,bestTime=null,particles=[],accumulator=0,lastTime=0,medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
+let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
+const clock=PlatformFactory.createFixedClock(update);
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
@@ -93,7 +94,7 @@ function loadLevel(index,carryHealth=null){
   health:Math.max(1,Math.min(loadout.maxHealth,carryHealth===null?loadout.maxHealth:carryHealth)),
   invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
  won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;
- deaths=0;elapsedFrames=0;particles=[];accumulator=0;medal=null;keys.clear();
+ deaths=0;elapsedFrames=0;particles=[];clock.reset();medal=null;keys.clear();
  combo={count:0,lastFrame:-10000,best:0};runStats={stomps:0,parries:0};
  bestTime=loadBest();seedInput.value=String(rootSeed);pauseButton.textContent='Pause';
  nextButton.disabled=true;nextButton.textContent='Next world (N)';
@@ -160,7 +161,7 @@ function toggleMap(){
 }
 function togglePause(force){
  if(won)return;
- paused=force===undefined?!paused:Boolean(force);keys.clear();
+ paused=force===undefined?!paused:Boolean(force);keys.clear();clock.reset();
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
@@ -308,7 +309,7 @@ function update(){
 
  if(!died&&hero.x>world.finish-45&&!world.boss.defeated)
   status.textContent='The portal is sealed. Stomp the Sentinel three times!';
- if(!died&&hero.x>world.finish-45&&world.boss.defeated){
+ if(!died&&world.boss.defeated&&PlatformFactory.touchesPortal(world,hero)){
   won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
   medal=PlatformFactory.completionMedal(deaths,world.relics.filter(r=>r.got).length,world.relics.length,elapsedFrames);
   const totals=campaignTotals();
@@ -525,12 +526,12 @@ function draw(){
   rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
   rect(guardian.x,guardian.y-18,guardian.w*guardian.health/guardian.maxHealth,6,'#ff8cac');
  }
- const finishY=world.platforms[world.platforms.length-1].y;
+ const portal=PlatformFactory.portalBounds(world);
  const opened=guardian.defeated;
- rect(world.finish-10,finishY-95,30,95,opened?'#4e285c':'#2e364d');
- rect(world.finish-6,finishY-89,23,85,opened?'#b25cf4':'#4d637a');
- rect(world.finish-1,finishY-82,12,74,opened?'#e6b7ff':'#8a9cac');
- rect(world.finish-14,finishY-100,40,9,opened?'#f1b5ff':'#99b2bf');
+ rect(portal.x,portal.y,portal.w,portal.h,opened?'#4e285c':'#2e364d');
+ rect(portal.x+4,portal.y+6,23,85,opened?'#b25cf4':'#4d637a');
+ rect(portal.x+9,portal.y+13,12,74,opened?'#e6b7ff':'#8a9cac');
+ rect(portal.x-4,portal.y-5,40,9,opened?'#f1b5ff':'#99b2bf');
  // Three original hero silhouettes share the same readable hitbox.
  const hcfg=PlatformFactory.HEROES[hero.heroClass];
  ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
@@ -610,13 +611,8 @@ function draw(){
 }
 
 function tick(timestamp){
- if(!lastTime)lastTime=timestamp;
- const dt=Math.max(0,Math.min(100,timestamp-lastTime));lastTime=timestamp;
- if(!paused&&!won){
-  accumulator+=dt;let steps=0;
-  while(accumulator>=1000/60&&steps<5){update();accumulator-=1000/60;steps++;}
-  if(steps===5)accumulator=0;
- }
+ if(paused||won)clock.reset();
+ else clock.tick(timestamp);
  draw();requestAnimationFrame(tick);
 }
 window.addEventListener('keydown',e=>{

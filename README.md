@@ -2,6 +2,12 @@
 
 An original, playable offline platform-game generator with procedurally generated worlds, hero archetypes, enemy encounters, biome mechanics and a three-world campaign. No web server or external runtime dependencies are necessary to play once the browser files have been downloaded.
 
+## Development integration
+The browser uses a fixed 60 Hz simulation with bounded catch-up. Stage completion
+requires touching the opened portal, not simply passing its horizontal position.
+The test workflow includes per-profile simulated reachability and a real-browser
+smoke run for all three biomes.
+
 ## What's new in 0.9
 
 **Four deterministic challenge contracts:** each procedural stage offers one
