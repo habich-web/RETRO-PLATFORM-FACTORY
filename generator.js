@@ -120,6 +120,44 @@ function respawnAtCheckpoint(stage,hero,index,jumpHeld=false){
  hero.jumpHeld=Boolean(jumpHeld);
  return true;
 }
+// Deterministic jump simulation for adjacent ground platforms. This uses the
+// same per-frame acceleration, gravity, jump assist and one-way landing rules
+// as the browser loop; it is a reachability gate, not a geometric guess.
+function simulateJumpReachability(stage,profile,options={}){
+ const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const maxFrames=options.maxFrames??90;
+ if(!stage||!physics||!Array.isArray(stage.platforms)||stage.platforms.length<2||
+    ![width,height,maxFrames].every(Number.isFinite)||width<=0||height<=0||
+    !Number.isInteger(maxFrames)||maxFrames<1)
+  return {ok:false,checked:0,failures:[{segment:-1,reason:'Invalid simulation input'}]};
+ const failures=[];let checked=0;
+ for(let i=0;i<stage.platforms.length-1;i++){
+  const from=stage.platforms[i],target=stage.platforms[i+1];
+  const hero={x:from.x+from.w-width-4,y:from.y-height,w:width,h:height,
+   vx:0,vy:0,onGround:true,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,support:from};
+  let landed=false;
+  for(let frame=0;frame<maxFrames;frame++){
+   const jump=frame===0;
+   hero.vx=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+physics.accel));
+   if(Math.abs(hero.vx)<.08)hero.vx=0;
+   advanceJumpAssist(hero,jump,physics.jump);
+   const previousY=hero.y;
+   hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
+   hero.vy=Math.min(16,hero.vy+physics.gravity);
+   hero.y+=hero.vy;
+   landOnPlatforms(hero,previousY,stage.platforms);
+   if(hero.onGround){
+    landed=hero.support===target;
+    break;
+   }
+   if(hero.y>Math.max(...stage.platforms.map(p=>p.y))+height+100)break;
+  }
+  checked++;
+  if(!landed)failures.push({segment:i,from:i,to:i+1,gap:target.x-(from.x+from.w),
+   rise:from.y-target.y,reason:'No simulated landing on next ground platform'});
+ }
+ return {ok:failures.length===0,checked,failures};
+}
 function validateStage(stage){
  const issues=[];
  if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
@@ -175,7 +213,7 @@ function touchesPortal(stage,hero){
  const p=portalBounds(stage);
  return hero.x<p.x+p.w&&hero.x+hero.w>p.x&&hero.y<p.y+p.h&&hero.y+hero.h>p.y;
 }
-const api={createFixedClock,portalBounds,touchesPortal,PROFILES,THEMES,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
+const api={createFixedClock,portalBounds,touchesPortal,PROFILES,THEMES,generate,simulateJumpReachability,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
