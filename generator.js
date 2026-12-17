@@ -417,7 +417,7 @@ function generate(seed,profile='precision',theme='forest'){
       phase:rand()*Math.PI*2,min:x+50,max:x+width-65,dir:1});
    }
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
-   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
+   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,platformIndex:i+1,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
    // Spike islands have no patrolling enemies; a running jump clears the hazard.
    if(i%3===0)hazards.push({x:x+width-104,y:y-13,w:44,h:13,platformIndex:i+1});
    // Rare sky relics are optional; the main path and its portal remain reachable.
