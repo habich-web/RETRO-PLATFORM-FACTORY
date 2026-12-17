@@ -276,11 +276,11 @@ function landOnPlatforms(hero,previousY,platforms){
 // routine. Only a landing on the requested target counts as success.
 function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
- const maxFrames=options.maxFrames??100;
+ const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
  if(!stage||!physics||!from||!target||
-    ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames].every(Number.isFinite)||
+    ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames,dashFrames,dashSpeed].every(Number.isFinite)||
     from.w<width||target.w<width||width<=0||height<=0||
-    !Number.isInteger(maxFrames)||maxFrames<1)
+    !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
   return {ok:false,frames:0,reason:'Invalid transfer input'};
  const hero={x:from.x+from.w/2-width/2,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
@@ -290,12 +290,17 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   advanceMovingPlatforms(stage,hero,frame);
   const sourceCentre=from.x+from.w/2;
   // Aim for the near landing edge, not the far centre of a wide platform.
-  // This preserves horizontal range for drops/jumps from elevated movers.
   const targetLandingX=target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
-  const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
-   (targetLandingX-hero.x)*.12));
-  const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
-  hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+  if(frame<=dashFrames){
+   // Match the production dash impulse; every hero archetype can use it.
+   hero.vx=Math.sign(targetLandingX-hero.x||1)*dashSpeed;
+   hero.vy=Math.min(hero.vy,1.3);
+  }else{
+   const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
+    (targetLandingX-hero.x)*.12));
+   const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
+   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+  }
   if(Math.abs(hero.vx)<.08)hero.vx=0;
   advanceJumpAssist(hero,frame===1,physics.jump);
   const previousY=hero.y;
@@ -337,7 +342,7 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
    const exitStage=JSON.parse(JSON.stringify(stage));
    const exitMoving=exitStage.movingPlatforms[index];
    exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
-   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],options);
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??11});
    checked++;
    if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
   }
