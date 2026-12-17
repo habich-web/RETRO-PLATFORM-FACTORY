@@ -282,8 +282,11 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
     from.w<width||target.w<width||width<=0||height<=0||
     !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
   return {ok:false,frames:0,reason:'Invalid transfer input'};
+ const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
  const towardRight=target.x+target.w/2>=from.x+from.w/2;
- const startX=towardRight?from.x+from.w-width-2:from.x+2;
+ const centredStart=target.x+target.w/2-width/2;
+ const startX=overlapsSource?Math.max(from.x+2,Math.min(from.x+from.w-width-2,centredStart)):
+  towardRight?from.x+from.w-width-2:from.x+2;
  const hero={x:startX,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
@@ -293,8 +296,10 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   // Reuse the production carrier path, including the sinusoidal turning point.
   advanceMovingPlatforms(stage,hero,frame);
   const sourceCentre=from.x+from.w/2;
-  // Aim for the near landing edge, not the far centre of a wide platform.
-  const targetLandingX=target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
+  // Centre on overlapping movers; otherwise aim for the near landing edge.
+  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
+  const targetLandingX=overlapsSource?target.x+target.w/2-width/2:
+   target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
   if(frame<=dashFrames){
    // Match the production dash impulse; every hero archetype can use it.
    hero.vx=dashDirection*dashSpeed;
