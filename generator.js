@@ -288,9 +288,12 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
   advanceMovingPlatforms(stage,hero,frame);
-  const targetCentre=target.x+target.w/2-width/2;
+  const sourceCentre=from.x+from.w/2;
+  // Aim for the near landing edge, not the far centre of a wide platform.
+  // This preserves horizontal range for drops/jumps from elevated movers.
+  const targetLandingX=target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
   const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
-   (targetCentre-hero.x)*.12));
+   (targetLandingX-hero.x)*.12));
   const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
   if(Math.abs(hero.vx)<.08)hero.vx=0;
