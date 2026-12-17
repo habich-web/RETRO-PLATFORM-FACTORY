@@ -2,6 +2,19 @@
 
 An original, playable offline platform-game generator with procedurally generated worlds, hero archetypes, enemy encounters, biome mechanics and a three-world campaign. No web server or external runtime dependencies are necessary to play once the browser files have been downloaded.
 
+## What's new in 0.12
+
+Moving platforms now have a deterministic physics-transfer gate, not just
+a geometry/bounds check. The simulator tests boarding from the ground and
+jumping onward to the next ground platform while the platform continues its
+sinusoidal motion and carries an existing rider. Every generated moving
+platform is tied to its source ground-platform index for route validation.
+
+CI exercises 900 seeded worlds across all three movement profiles and all
+three biomes: 21,600 simulated transfers, sampled at four points in each
+platform's motion cycle. Failed seeds and transfer directions are reported.
+This is a physics regression gate, not proof of a complete campaign playthrough.
+
 ## What's new in 0.11
 
 Each biome now has two seeded scenery layers. The forest has hanging vines,
