@@ -1,7 +1,7 @@
 name: Platform prototype checks
 on:
   push:
-    branches: [main, dev/platform-v010-sky-bridges]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
