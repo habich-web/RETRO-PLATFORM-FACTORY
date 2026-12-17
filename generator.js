@@ -270,6 +270,77 @@ function landOnPlatforms(hero,previousY,platforms){
  if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
  return best;
 }
+// Simulate a real jump transfer with moving-platform phase advanced every
+// fixed frame. The rider is carried by advanceMovingPlatforms, then collision
+// is resolved against the target's current position using the shared landing
+// routine. Only a landing on the requested target counts as success.
+function simulatePlatformTransfer(stage,profile,from,target,options={}){
+ const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const maxFrames=options.maxFrames??100;
+ if(!stage||!physics||!from||!target||
+    ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames].every(Number.isFinite)||
+    from.w<width||target.w<width||width<=0||height<=0||
+    !Number.isInteger(maxFrames)||maxFrames<1)
+  return {ok:false,frames:0,reason:'Invalid transfer input'};
+ const hero={x:from.x+from.w/2-width/2,y:from.y-height,w:width,h:height,
+  vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
+ const maxY=Math.max(from.y,target.y)+height+180;
+ for(let frame=1;frame<=maxFrames;frame++){
+  // Reuse the production carrier path, including the sinusoidal turning point.
+  advanceMovingPlatforms(stage,hero,frame);
+  const targetCentre=target.x+target.w/2-width/2;
+  const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
+   (targetCentre-hero.x)*.12));
+  const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
+  hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+  if(Math.abs(hero.vx)<.08)hero.vx=0;
+  advanceJumpAssist(hero,frame===1,physics.jump);
+  const previousY=hero.y;
+  hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
+  hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
+  landOnPlatforms(hero,previousY,[target]);
+  if(hero.onGround)return {ok:hero.support===target,frames:frame,
+   reason:hero.support===target?'Landed on target':'Landed on another surface'};
+  if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target'};
+ }
+ return {ok:false,frames:maxFrames,reason:'Transfer timed out'};
+}
+// Exercise boarding and exiting every moving platform at multiple points in
+// its sinusoidal cycle. Phase changes are isolated per attempt for reproducible QA.
+function simulateMovingPlatformTransfers(stage,profile,options={}){
+ if(!stage||!Array.isArray(stage.platforms)||!Array.isArray(stage.movingPlatforms)||
+    !PROFILES[profile])return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
+ const phases=options.phases??[0,Math.PI/2,Math.PI,Math.PI*1.5];
+ if(!Array.isArray(phases)||!phases.length||!phases.every(Number.isFinite))
+  return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'phases'}]};
+ const failures=[];let checked=0;
+ for(let index=0;index<stage.movingPlatforms.length;index++){
+  const original=stage.movingPlatforms[index];
+  const platformIndex=original.platformIndex;
+  const base=stage.platforms[platformIndex];
+  const next=stage.platforms[platformIndex+1];
+  if(!base||!next){failures.push({index,phase:0,kind:'geometry',reason:'Missing adjacent ground platform'});continue;}
+  for(const phase of phases){
+   const working=JSON.parse(JSON.stringify(stage));
+   const moving=working.movingPlatforms[index];
+   moving.phase=phase;
+   moving.x=moving.originX+Math.sin(phase)*moving.range;
+   const source=working.platforms[platformIndex];
+   const landing=working.platforms[platformIndex+1];
+   const board=simulatePlatformTransfer(working,profile,source,moving,options);
+   checked++;
+   if(!board.ok)failures.push({index,phase,kind:'board',...board});
+   // Start the return transfer from the actual moving platform position.
+   const exitStage=JSON.parse(JSON.stringify(stage));
+   const exitMoving=exitStage.movingPlatforms[index];
+   exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],options);
+   checked++;
+   if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
+  }
+ }
+ return {ok:failures.length===0,checked,failures};
+}
 // Separate random stream keeps existing campaign seeds and contracts stable.
 function skyRoutes(seed,ground){
  const roll=random(seed^0xb715cf93),ledges=[];
@@ -519,7 +590,7 @@ function validateStage(stage){
  }
  return {ok:issues.length===0,issues};
 }
-const api={stepLedges,checkRoutes,canJump,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={simulatePlatformTransfer,simulateMovingPlatformTransfers,stepLedges,checkRoutes,canJump,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
