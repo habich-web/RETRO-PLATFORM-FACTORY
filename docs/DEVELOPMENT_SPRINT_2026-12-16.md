@@ -30,3 +30,9 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 - CI status at handoff: pending verification. The local execution environment did not run the Node suite independently; do not treat source submission as a test pass.
 - Next: use the same fixed-step simulation to evaluate transfers onto and off moving platforms (including rider carry during reversals), then add actual browser movement input/landing smoke coverage. Browser playthrough remains unverified.
 - Code, test design and review were performed sequentially; no parallel agents claimed.
+
+## CI follow-up — 2026-12-17
+- The first run with the new reachability test exposed a real failure: momentum/forest seed 18 overshot the final elevated platform in segment 11. Existing Python, generator, moving-platform, checkpoint and fixed-clock tests passed before the new gate failed.
+- Corrected the simulator's test driver to steer toward the next platform centre and actively brake high momentum instead of holding right throughout the jump.
+- The corrected source is committed on this branch. A workflow run for the corrected head was not returned by the GitHub Actions API during this session; the fix therefore remains **not verified** until CI executes the updated test.
+- No changes to main; no parallel agents claimed.
