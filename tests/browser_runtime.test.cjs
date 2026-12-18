@@ -360,3 +360,8 @@ for(const theme of ['forest','ember','twilight']){
  terrainArt.read("world.theme="+JSON.stringify(theme)+";world.platforms=[{x:0,y:300,w:7,h:8},{x:30,y:320,w:85,h:60}];camera=0;draw()");
  terrainArt.read('camera=100000;draw()');
 }
+
+const scenery=boot();
+for(const theme of ['forest','ember','twilight']){
+ scenery.read("world.theme="+JSON.stringify(theme)+";world.decorations=[{type:0,x:100,y:300,height:50},{type:1,x:160,y:300},{type:2,x:220,y:300}];camera=0;frame=0;draw();frame=16;draw();camera=100000;draw()");
+}
