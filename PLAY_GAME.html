@@ -811,8 +811,8 @@ const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),status=
 const W=960,H=540,keys=new Set(),ground=470;
 const keyboardCodes=new Set(),pointerCodes=new Map();
 function clearInput(){
- resetModern();pendingSwipe=0;pendingTap=false;
- keyboardCodes.clear();pointerCodes.clear();keys.clear();
+ cancelTouchInput();
+ keyboardCodes.clear();keys.clear();
 }
 function releaseCode(code){
  if(keyboardCodes.has(code))return;
@@ -1503,7 +1503,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
 window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&!won)togglePause(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(!paused&&!won)togglePause(true);}});
 document.querySelector('#generate').addEventListener('click',()=>reset());
 document.querySelector('#play-seed').addEventListener('click',playSeed);
 nextButton.addEventListener('click',nextStage);
@@ -1528,14 +1528,29 @@ function modernHold(id,code){
  if(old)releaseCode(old);
  if(code){pointerCodes.set(id,code);keys.add(code);}
 }
+function resetStickVisual(){
+ stickBase.style.left=stickBase.style.top=stickKnob.style.left=stickKnob.style.top='50%';
+}
 function resetModern(){
- if(stickPointer)modernHold(stickPointer.id,null);
- if(actionPointer!==null)modernHold(actionPointer,null);
+ const previousStick=stickPointer?.id,previousAction=actionPointer;
  stickPointer=null;actionPointer=null;actionStart=null;actionDashed=false;
- stickBase.style.left='50%';stickBase.style.top='50%';stickKnob.style.left='50%';
+ if(previousStick!==undefined){modernHold(previousStick,null);if(stick.hasPointerCapture?.(previousStick))stick.releasePointerCapture(previousStick);}
+ if(previousAction!==null){modernHold(previousAction,null);if(action.hasPointerCapture?.(previousAction))action.releasePointerCapture(previousAction);}
+ resetStickVisual();
+}
+function cancelTouchInput(){
+ // Drop both control schemes without releasing simultaneously held keyboard keys.
+ resetModern();pendingSwipe=0;pendingTap=false;
+ const held=[...pointerCodes];pointerCodes.clear();
+ for(const [id,code] of held){
+  releaseCode(code);
+  for(const button of document.querySelectorAll('[data-key]')){
+   if(button.hasPointerCapture?.(id))button.releasePointerCapture(id);
+  }
+ }
 }
 function setTouchMode(){
- resetModern();pendingSwipe=0;pendingTap=false;
+ cancelTouchInput();
  const modern=mobileMode.value==='modern';
  modernControls.classList.toggle('selected',modern);
  legacyControls.classList.toggle('selected',!modern);
@@ -1543,21 +1558,22 @@ function setTouchMode(){
 mobileMode.addEventListener('change',setTouchMode);setTouchMode();
 stick.addEventListener('pointerdown',e=>{
  if(stickPointer)return;e.preventDefault();
- stickPointer={id:e.pointerId,x:e.clientX,y:e.clientY};
- stick.setPointerCapture?.(e.pointerId);
  const rect=stick.getBoundingClientRect();
- stickBase.style.left=e.clientX-rect.left+'px';stickBase.style.top=e.clientY-rect.top+'px';
+ stickPointer={id:e.pointerId,x:e.clientX,y:e.clientY,localX:e.clientX-rect.left,localY:e.clientY-rect.top};
+ stick.setPointerCapture?.(e.pointerId);
+ stickBase.style.left=stickKnob.style.left=stickPointer.localX+'px';
+ stickBase.style.top=stickKnob.style.top=stickPointer.localY+'px';
 });
 stick.addEventListener('pointermove',e=>{
  if(stickPointer?.id!==e.pointerId)return;
  const dx=Math.max(-38,Math.min(38,e.clientX-stickPointer.x));
- stickKnob.style.left='calc(50% + '+dx+'px)';
+ stickKnob.style.left=(stickPointer.localX+dx)+'px';
  modernHold(e.pointerId,dx<-13?'ArrowLeft':dx>13?'ArrowRight':null);
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,e=>{
  if(stickPointer?.id!==e.pointerId)return;
  modernHold(e.pointerId,null);stickPointer=null;
- stickBase.style.left='50%';stickBase.style.top='50%';stickKnob.style.left='50%';
+ resetStickVisual();
 });
 action.addEventListener('pointerdown',e=>{
  if(actionPointer!==null)return;e.preventDefault();actionPointer=e.pointerId;
@@ -1575,6 +1591,8 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addE
  modernHold(e.pointerId,null);
  if(!actionDashed&&type==='pointerup'){
   pendingTap=true;
+ }else if(actionDashed&&type!=='pointerup'){
+  pendingSwipe=0; // A cancelled, not-yet-consumed gesture must not dash.
  }
  actionPointer=null;actionStart=null;actionDashed=false;
 });

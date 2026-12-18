@@ -77,7 +77,7 @@ Press **M** or click **Map (M)** to display a map of the currently generated sta
 
 ### Adaptive camera and narrow-screen layout
 
-The camera smoothly anticipates horizontal movement in either direction and stays within the level bounds. Respawning immediately re-centres the view at the checkpoint. The browser's reduced-motion preference disables velocity-based anticipation. The canvas preserves its 16:9 logical playfield, and the Classic and Modern touch layouts fit narrow portrait screens without horizontal overflow.
+The camera smoothly anticipates horizontal movement in either direction and stays within the level bounds. Respawning immediately re-centres the view at the checkpoint. The browser's reduced-motion preference disables velocity-based anticipation. The canvas preserves its 16:9 logical playfield, and the Classic and Modern touch layouts fit narrow portrait screens without horizontal overflow. Switching touch schemes cancels held touch pointers while retaining keyboard input, floating joystick visuals track the original touch anchor, and cancelled swipes do not trigger a queued dash.
 
 ### Existing gameplay retained
 
