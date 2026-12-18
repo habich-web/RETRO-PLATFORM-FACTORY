@@ -399,7 +399,7 @@ function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.
 function drawMinimap(){
  ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
  ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
- ctx.fillText('STAGE ROUTE  -  GOLD: SECRET   RED: SPIKES   CYAN: CHECKPOINT',90,413);
+ ctx.fillText('STAGE ROUTE  -  GOLD: SECRET  RED: SPIKES  CYAN: CHECKPOINT  GREEN: EXIT',90,413);
  const sx=95,scale=768/world.length,baseY=476;
  for(const p of world.platforms){
   ctx.fillStyle='#82789f';
@@ -415,6 +415,13 @@ function drawMinimap(){
   if(c.opened)continue;
   ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
  }
+ // Show moving carriers and the exit on the route map.
+ for(const mover of world.movingPlatforms||[]){
+  ctx.fillStyle='#b9e8ff';
+  ctx.fillRect(sx+mover.x*scale,baseY+(mover.y-470)*.23,Math.max(3,mover.w*scale),4);
+ }
+ ctx.fillStyle='#a5efae';
+ ctx.fillRect(sx+world.finish*scale,429,4,44);
  ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
  ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
  ctx.fillStyle='#f9fff0';
