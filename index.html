@@ -472,6 +472,15 @@ function draw(){
   ctx.fillStyle=layer?palette.mountain:palette.stone;
   ctx.globalAlpha=layer?.72:.25;
   ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
+  if(layer){
+   const shoulder=peak+35+backdropSample(i,9)*35;
+   ctx.globalAlpha=.35;
+   ctx.fillStyle=palette.earth;
+   ctx.beginPath();ctx.moveTo(x+65,peak);ctx.lineTo(x+115,shoulder);ctx.lineTo(x+280,ground+20);ctx.lineTo(x+90,ground+20);ctx.fill();
+   ctx.globalAlpha=.48;
+   ctx.fillStyle=world.theme==='twilight'?'#d7eaff':world.theme==='ember'?'#e98b55':palette.grass;
+   ctx.beginPath();ctx.moveTo(x+65,peak);ctx.lineTo(x+39,peak+42);ctx.lineTo(x+63,peak+30);ctx.lineTo(x+88,peak+46);ctx.fill();
+  }
  }}
  ctx.globalAlpha=1;
  for(const p of world.skyLedges){
