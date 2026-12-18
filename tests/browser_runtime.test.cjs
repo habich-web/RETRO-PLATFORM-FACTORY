@@ -353,3 +353,10 @@ assert.equal(poses.read('heroFootPose(6,0,true,0,false).join(",")'),'0,0');
 assert.equal(poses.read('heroFootPose(6,2,true,0,false).join(",")'),'-5,5');
 assert.equal(poses.read('heroFootPose(6,2,false,-3,false).join(",")'),'-4,-2');
 assert.equal(poses.read('heroFootPose(6,2,false,3,true).join(",")'),'-3,2');
+
+// Terrain decoration must render in every biome, including narrow platforms and distant cameras.
+const terrainArt=boot();
+for(const theme of ['forest','ember','twilight']){
+ terrainArt.read("world.theme="+JSON.stringify(theme)+";world.platforms=[{x:0,y:300,w:7,h:8},{x:30,y:320,w:85,h:60}];camera=0;draw()");
+ terrainArt.read('camera=100000;draw()');
+}
