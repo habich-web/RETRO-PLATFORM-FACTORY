@@ -26,6 +26,17 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 .touch-controls [data-key="ShiftLeft"]{min-width:96px;background:#307b8e}
 @media (max-width:660px){.touch-controls button{min-width:64px;min-height:58px}.touch-controls [data-key="Space"]{min-width:90px}}
 @media (pointer:coarse){.touch-controls{display:flex}body{align-items:flex-start}}
+
+/* Alternative thumb-friendly controls; legacy buttons remain selectable. */
+.mobile-input-mode{display:none;margin:8px 0}
+@media(pointer:coarse){.mobile-input-mode{display:block}}
+.touch-controls.modern{display:none}
+@media(pointer:coarse){.touch-controls.modern{display:flex;gap:12px;align-items:stretch}}
+.modern .stick-zone{position:relative;flex:1;min-height:110px;border:2px solid #7e7ba8;border-radius:16px;background:#252744;touch-action:none;overflow:hidden}
+.modern .stick-base{position:absolute;width:76px;height:76px;border-radius:50%;border:2px solid #b7b2dc;background:#45446b;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.modern .stick-knob{position:absolute;width:38px;height:38px;border-radius:50%;background:#c5d9ff;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.modern .action-zone{flex:1;min-height:110px;border:2px solid #d78d8d;border-radius:16px;background:#653f5e;color:white;font-size:19px;font-weight:bold;touch-action:none;user-select:none}
+@media(pointer:coarse){.touch-controls.legacy{display:none}}
 </style>
 
 <main>
@@ -43,7 +54,12 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
-<div class="touch-controls" aria-label="Touch controls">
+<label class="mobile-input-mode">Touch controls <select id="mobile-control-mode" aria-label="Touch control layout"><option value="modern">Floating stick + swipe dash</option><option value="classic">Classic buttons</option></select></label>
+<div class="touch-controls modern" id="modern-touch-controls" aria-label="Modern touch controls">
+<div class="stick-zone" id="mobile-stick" aria-label="Floating movement joystick"><div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div></div>
+<button class="action-zone" id="mobile-action" aria-label="Tap to jump, swipe left or right to dash">TAP JUMP<br>SWIPE DASH</button>
+</div>
+<div class="touch-controls legacy" aria-label="Touch controls">
 <button data-key="ArrowLeft" aria-label="Move left">◀</button>
 <button data-key="ArrowRight" aria-label="Move right">▶</button>
 <button data-key="Space" aria-label="Jump">JUMP</button>
@@ -686,6 +702,66 @@ classSelect.addEventListener('change',()=>reset(rootSeed));
 pauseButton.addEventListener('click',()=>togglePause());
 profileSelect.addEventListener('change',()=>reset(rootSeed));
 themeSelect.addEventListener('change',()=>reset(rootSeed));
+// Preserve classic controls as a fallback; pointer IDs isolate simultaneous thumbs.
+const mobileMode=document.getElementById('mobile-control-mode');
+const modernControls=document.getElementById('modern-touch-controls');
+const legacyControls=document.querySelector('.touch-controls.legacy');
+const stick=document.getElementById('mobile-stick');
+const stickBase=document.getElementById('stick-base');
+const stickKnob=document.getElementById('stick-knob');
+const action=document.getElementById('mobile-action');
+let stickPointer=null,actionPointer=null,actionStart=null,actionDashed=false;
+function setTouchMode(){
+ const modern=mobileMode.value==='modern';
+ modernControls.style.display=modern?'flex':'none';
+ legacyControls.style.display=modern?'none':'flex';
+ keys.delete('ArrowLeft');keys.delete('ArrowRight');keys.delete('Space');keys.delete('ShiftLeft');
+ stickPointer=null;actionPointer=null;actionStart=null;
+}
+mobileMode.addEventListener('change',setTouchMode);
+setTouchMode();
+function stickMove(e){
+ const rect=stick.getBoundingClientRect();
+ const center=stickPointer.center;
+ const dx=Math.max(-38,Math.min(38,e.clientX-center.x));
+ stickBase.style.left=center.x-rect.left+'px';stickBase.style.top=center.y-rect.top+'px';
+ stickKnob.style.left='calc(50% + '+dx+'px)';
+ keys.delete('ArrowLeft');keys.delete('ArrowRight');
+ if(dx < -13)keys.add('ArrowLeft');else if(dx > 13)keys.add('ArrowRight');
+}
+stick.addEventListener('pointerdown',e=>{
+ if(stickPointer!==null)return;e.preventDefault();
+ stickPointer={id:e.pointerId,center:{x:e.clientX,y:e.clientY}};
+ stick.setPointerCapture?.(e.pointerId);stickMove(e);
+});
+stick.addEventListener('pointermove',e=>{if(stickPointer?.id===e.pointerId){e.preventDefault();stickMove(e);}});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,e=>{
+ if(stickPointer?.id!==e.pointerId)return;
+ stickPointer=null;keys.delete('ArrowLeft');keys.delete('ArrowRight');
+ stickBase.style.left='50%';stickBase.style.top='50%';stickKnob.style.left='50%';
+});
+action.addEventListener('pointerdown',e=>{
+ if(actionPointer!==null)return;e.preventDefault();actionPointer=e.pointerId;
+ actionStart={x:e.clientX,y:e.clientY};actionDashed=false;
+ action.setPointerCapture?.(e.pointerId);
+});
+action.addEventListener('pointermove',e=>{
+ if(actionPointer!==e.pointerId||actionDashed)return;
+ const dx=e.clientX-actionStart.x,dy=e.clientY-actionStart.y;
+ if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)*1.2){
+  actionDashed=true;keys.delete('ArrowLeft');keys.delete('ArrowRight');
+  keys.add(dx<0?'ArrowLeft':'ArrowRight');keys.add('ShiftLeft');
+ }
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener(type,e=>{
+ if(actionPointer!==e.pointerId)return;e.preventDefault();
+ if(!actionDashed&&type==='pointerup'){
+  keys.add('Space');window.setTimeout(()=>keys.delete('Space'),90);
+ }
+ keys.delete('ShiftLeft');
+ if(stickPointer===null){keys.delete('ArrowLeft');keys.delete('ArrowRight');}
+ actionPointer=null;actionStart=null;actionDashed=false;
+});
 for(const button of document.querySelectorAll('[data-key]')){
  const key=button.dataset.key;
  button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);
