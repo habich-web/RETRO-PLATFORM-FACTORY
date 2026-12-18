@@ -75,6 +75,10 @@ Press **M** or click **Map (M)** to display a map of the currently generated sta
 | Touch buttons | Move / jump / dash |
 | Standard gamepad A / B and stick/D-pad | Jump / dash and movement |
 
+### Adaptive camera and narrow-screen layout
+
+The camera smoothly anticipates horizontal movement in either direction and stays within the level bounds. Respawning immediately re-centres the view at the checkpoint. The browser's reduced-motion preference disables velocity-based anticipation. The canvas preserves its 16:9 logical playfield, and the Classic and Modern touch layouts fit narrow portrait screens without horizontal overflow.
+
 ### Existing gameplay retained
 
 - Three biomes, three distinct biome-specific Sentinel bosses with gravitational seed-pods, skimming cinder bolts and oscillating electric bolts.

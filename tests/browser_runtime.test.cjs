@@ -9,7 +9,7 @@ const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
 const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
-function boot(){
+function boot(reducedMotion=false){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
   const listeners=new Map();
@@ -36,7 +36,7 @@ function boot(){
   const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
  });
  let nextFrame=null;
- const window={setTimeout(){},addEventListener:(name,fn)=>events.set(name,fn)};
+ const window={setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
   querySelector:(selector)=>nodes.get(selector),
@@ -417,3 +417,31 @@ assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1
 const landmarkArt=boot();
 for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
 assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
+
+
+// Camera follows both travel directions, remains bounded during dash/resize,
+// respects reduced motion and snaps back to the checkpoint after a death.
+const {followCamera}=PlatformFactory;
+for(const width of [320,480,960]){
+ const hero={x:1800,w:28,vx:8};
+ const centered=hero.x+hero.w/2-width/2;
+ const right=followCamera(centered,hero,4000,width);
+ const left=followCamera(centered,{...hero,vx:-8},4000,width);
+ assert.ok(right>centered&&left<centered,'lookahead follows actual velocity');
+ assert.equal(followCamera(centered,hero,4000,width,{reducedMotion:true}),centered,'reduced motion disables lookahead');
+ const teleported=followCamera(0,hero,4000,width);
+ assert.ok(teleported<=hero.x&&teleported+width>=hero.x+hero.w,'hero stays visible after long camera displacement');
+ assert.equal(followCamera(100,{x:0,w:28,vx:-8},4000,width,{snap:true}),0);
+ assert.equal(followCamera(100,{x:3972,w:28,vx:8},4000,width,{snap:true}),4000-width);
+ assert.equal(followCamera(100,hero,200,width),0,'short stage does not scroll');
+ assert.ok(Number.isFinite(followCamera(NaN,{...hero,vx:NaN},4000,width)));
+}
+const cameraRun=boot();
+cameraRun.read('camera=world.length-960;hero.x=world.length-100;checkpointIndex=0;die("test camera respawn",false)');
+assert.equal(cameraRun.read('camera'),0,'checkpoint respawn resets camera immediately');
+cameraRun.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
+assert.ok(cameraRun.read('camera>hero.x+hero.w/2-480'),'gameplay uses velocity lookahead');
+const calmCamera=boot(true);
+calmCamera.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
+assert.equal(calmCamera.read('camera'),calmCamera.read('hero.x+hero.w/2-480'),'runtime honors reduced-motion preference');
+console.log('PASS: responsive directional camera, bounded viewport, reduced motion and checkpoint snap');

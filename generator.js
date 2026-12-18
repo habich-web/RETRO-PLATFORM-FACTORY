@@ -645,6 +645,26 @@ function stepLedges(ledges,rider){
   else if(p.fragile&&p===rider)p.timer=54-p.start*2;
  }
 }
+// Horizontal camera follows the player using bounded velocity lookahead.
+// Keep the entire player in view even after a dash or a checkpoint teleport.
+function followCamera(current,hero,worldLength,viewportWidth,options={}){
+ if(!Number.isFinite(worldLength)||worldLength<0||!Number.isFinite(viewportWidth)||viewportWidth<=0)return 0;
+ const limit=Math.max(0,worldLength-viewportWidth);
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ current=clamp(Number.isFinite(current)?current:0,0,limit);
+ if(!hero||![hero.x,hero.w].every(Number.isFinite)||hero.w<=0)return current;
+ const center=hero.x+hero.w/2;
+ const velocity=Number.isFinite(hero.vx)?hero.vx:0;
+ const lead=options.reducedMotion?0:clamp(velocity*22,-viewportWidth*.18,viewportWidth*.18);
+ const target=clamp(center-viewportWidth/2+lead,0,limit);
+ if(options.snap)return target;
+ const smoothed=current+(target-current)*.16;
+ // Bound the lag so fast movement or a resize cannot hide the hero.
+ const margin=Math.max(0,Math.min(viewportWidth*.12,(viewportWidth-hero.w)/2));
+ const minimum=hero.x+hero.w+margin-viewportWidth;
+ const maximum=hero.x-margin;
+ return clamp(clamp(smoothed,minimum,Math.max(minimum,maximum)),0,limit);
+}
 // Simulate a standing jump with held direction followed by coasting.
 // Both feet must land inside the target. Combat and timed hazards are separate.
 function canJump(a,b,physics){
@@ -667,7 +687,7 @@ function canJump(a,b,physics){
  }
  return false;
 }
-const api={skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={followCamera,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

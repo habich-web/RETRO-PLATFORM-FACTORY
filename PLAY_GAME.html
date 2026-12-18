@@ -6,16 +6,17 @@
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:#13112c;color:#f4edff}
 body{display:flex;align-items:center;justify-content:center;padding:12px}
-main{width:min(97vw,1050px)}
+main{width:min(100%,1050px);min-width:0}
 h2{font-size:clamp(18px,3vw,26px);margin:7px 0 12px;letter-spacing:1px}
 small{font-size:14px;color:#c5b2ed}
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-label{display:flex;align-items:center;gap:5px;font-size:14px}
+label{display:flex;align-items:center;gap:5px;font-size:14px;min-width:0;max-width:100%}
 button,input,select{font:inherit;border:1px solid #8c74bd;background:#292448;color:#fff;padding:7px 10px;border-radius:6px}
 button{cursor:pointer;background:#48316e}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffe394}
 button:hover{background:#655092}
-input{width:125px}
+input{width:125px;max-width:100%}
+select{min-width:0;max-width:100%}
 canvas{display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated;border:3px solid #b59bdc;border-radius:4px;background:#71bce8;box-shadow:0 0 0 2px #211b3e,0 12px 28px rgba(0,0,0,.36)}
 p{margin:8px 0;font-size:14px}
 kbd{background:#343053;padding:2px 6px;border-radius:3px}
@@ -24,7 +25,13 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 .touch-controls button{min-width:80px;min-height:64px;font-weight:bold;font-size:22px;touch-action:none}
 .touch-controls [data-key="Space"]{min-width:115px;background:#a45a54}
 .touch-controls [data-key="ShiftLeft"]{min-width:96px;background:#307b8e}
-@media (max-width:660px){.touch-controls button{min-width:64px;min-height:58px}.touch-controls [data-key="Space"]{min-width:90px}}
+@media (max-width:660px){
+ .touch-controls.legacy{gap:6px}
+ .touch-controls.legacy button,.touch-controls.legacy [data-key="Space"],.touch-controls.legacy [data-key="ShiftLeft"]{
+  flex:1 1 0;min-width:0;min-height:58px;padding:6px;font-size:clamp(14px,4vw,20px)
+ }
+ .touch-controls.modern .stick-zone,.touch-controls.modern .action-zone{min-width:0}
+}
 @media (pointer:coarse){.touch-controls{display:flex}body{align-items:flex-start}}
 /* Alternative thumb-friendly controls; legacy buttons remain selectable. */
 .mobile-input-mode{display:none;margin:8px 0}
@@ -189,6 +196,8 @@ function resolveEnemyContact(hero,enemy,previousY){
 function advanceEnemyPatrol(enemy,speed){
  if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
     enemy.max<enemy.min||speed<0)return false;
+ // Preserve established endpoint clamping; recover a stationary direction.
+ if(enemy.dir===0)enemy.dir=1;
  enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
  if(enemy.x<=enemy.min)enemy.dir=1;
  else if(enemy.x>=enemy.max)enemy.dir=-1;
@@ -200,6 +209,7 @@ function advanceEnemy(enemy,frame,profile='precision'){
  if(!enemy||!Number.isFinite(frame)||!PROFILES[profile])return false;
  const kind=enemy.kind||'runner';
  if(!['runner','hopper','glider'].includes(kind))return false;
+ if(kind!=='runner'&&![enemy.originY,enemy.phase].every(Number.isFinite))return false;
  const speed=kind==='glider'?1.8:kind==='hopper'?1.1:profile==='momentum'?1.9:1.3;
  if(!advanceEnemyPatrol(enemy,speed))return false;
  if(kind==='hopper')enemy.y=enemy.originY-Math.abs(Math.sin(frame*.052+enemy.phase))*34;
@@ -213,8 +223,10 @@ function isVentActive(device,frame){
 // An optional burst of horizontal speed with a cooldown, useful for dodging
 // guardians and reaching optional high ledges. Do not silently auto-repeat.
 function activateDash(hero,direction){
- if(!hero||!Number.isFinite(direction)||direction===0||
-    (hero.dashCooldown||0)>0||(hero.dashFrames||0)>0)return false;
+ if(!hero||!Number.isFinite(direction)||direction===0)return false;
+ if(!Number.isSafeInteger(hero.dashCooldown)||hero.dashCooldown<0)hero.dashCooldown=0;
+ if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0)hero.dashFrames=0;
+ if(hero.dashCooldown>0||hero.dashFrames>0)return false;
  hero.dashDir=Math.sign(direction);
  hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
  hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
@@ -222,11 +234,13 @@ function activateDash(hero,direction){
 }
 function stepDash(hero){
  if(!hero)return false;
- hero.dashCooldown=Math.max(0,(hero.dashCooldown||0)-1);
+ hero.dashCooldown=Math.max(0,Number.isFinite(hero.dashCooldown)?hero.dashCooldown-1:0);
+ if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0){hero.dashFrames=0;return false;}
+ if(hero.dashFrames>0&&(![1,-1].includes(hero.dashDir)||(hero.vy!==undefined&&!Number.isFinite(hero.vy)))){hero.dashFrames=0;return false;}
  if((hero.dashFrames||0)<=0)return false;
  hero.dashFrames--;
  hero.vx=hero.dashDir*11.5;
- hero.vy=Math.min(hero.vy,1.3);
+ hero.vy=Math.min(hero.vy??0,1.3);
  return true;
 }
 // Bonus healing items are consumed only if the player needs health.
@@ -237,7 +251,7 @@ function collectHearts(stage,hero){
  for(const heart of stage.hearts){
   if(heart.got)continue;
   if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<(hero.maxHealth||3)){
-   heart.got=true;hero.health++;healed++;
+   heart.got=true;hero.health=Math.min(hero.maxHealth||3,hero.health+1);healed++;
   }
  }
  return healed;
@@ -245,7 +259,7 @@ function collectHearts(stage,hero){
 // Optional, seeded secret caches give each route a side objective. They open
 // only after a genuine dash intersects them, not from approaching or hovering.
 function breakCaches(stage,hero){
- if(!stage||!Array.isArray(stage.caches)||!hero||!(hero.dashFrames>0))return 0;
+ if(!stage||!Array.isArray(stage.caches)||!hero||!Number.isInteger(hero.dashFrames)||hero.dashFrames<=0)return 0;
  let n=0;
  for(const cache of stage.caches){
   if(cache.opened)continue;
@@ -285,10 +299,12 @@ function completeContract(stage,stats={}){
 // Combo is capped at x5; the clock counts simulation frames.
 function advanceCombo(chain,frame){
  if(!chain||!Number.isInteger(frame)||frame<0)return 0;
+ const count=Number.isInteger(chain.count)&&chain.count>=0?Math.min(5,chain.count):0;
+ const best=Number.isInteger(chain.best)&&chain.best>=0?Math.min(5,chain.best):0;
  chain.count=Number.isInteger(chain.lastFrame)&&frame>=chain.lastFrame&&
-  frame-chain.lastFrame<=120?Math.min(5,(chain.count||0)+1):1;
+  frame-chain.lastFrame<=120?Math.min(5,count+1):1;
  chain.lastFrame=frame;
- chain.best=Math.max(chain.best||0,chain.count);
+ chain.best=Math.max(best,chain.count);
  return chain.count;
 }
 // Pure seeded ambient particles: visual only, never modify physics.
@@ -358,6 +374,7 @@ function advanceMovingPlatforms(stage,hero,frame){
  const rider=hero.onGround?hero.support:null;
  for(const m of stage.movingPlatforms){
   const next=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;
+  if(!Number.isFinite(next)||!Number.isFinite(m.x))continue;
   const dx=next-m.x;
   if(rider===m&&Math.abs(hero.y+hero.h-m.y)<.01&&hero.x+hero.w>m.x&&hero.x<m.x+m.w)
    hero.x=Math.max(0,Math.min(stage.length-hero.w,hero.x+dx));
@@ -740,6 +757,26 @@ function stepLedges(ledges,rider){
   else if(p.fragile&&p===rider)p.timer=54-p.start*2;
  }
 }
+// Horizontal camera follows the player using bounded velocity lookahead.
+// Keep the entire player in view even after a dash or a checkpoint teleport.
+function followCamera(current,hero,worldLength,viewportWidth,options={}){
+ if(!Number.isFinite(worldLength)||worldLength<0||!Number.isFinite(viewportWidth)||viewportWidth<=0)return 0;
+ const limit=Math.max(0,worldLength-viewportWidth);
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ current=clamp(Number.isFinite(current)?current:0,0,limit);
+ if(!hero||![hero.x,hero.w].every(Number.isFinite)||hero.w<=0)return current;
+ const center=hero.x+hero.w/2;
+ const velocity=Number.isFinite(hero.vx)?hero.vx:0;
+ const lead=options.reducedMotion?0:clamp(velocity*22,-viewportWidth*.18,viewportWidth*.18);
+ const target=clamp(center-viewportWidth/2+lead,0,limit);
+ if(options.snap)return target;
+ const smoothed=current+(target-current)*.16;
+ // Bound the lag so fast movement or a resize cannot hide the hero.
+ const margin=Math.max(0,Math.min(viewportWidth*.12,(viewportWidth-hero.w)/2));
+ const minimum=hero.x+hero.w+margin-viewportWidth;
+ const maximum=hero.x-margin;
+ return clamp(clamp(smoothed,minimum,Math.max(minimum,maximum)),0,limit);
+}
 // Simulate a standing jump with held direction followed by coasting.
 // Both feet must land inside the target. Combat and timed hazards are separate.
 function canJump(a,b,physics){
@@ -762,7 +799,7 @@ function canJump(a,b,physics){
  }
  return false;
 }
-const api={skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={followCamera,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
@@ -790,7 +827,11 @@ let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,death
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
 let stageStartHealth=null;
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
+const cameraMotionPreference=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
 const clock=PlatformFactory.createFixedClock(update);
+function updateCamera(snap=false){
+ camera=PlatformFactory.followCamera(camera,hero,world.length,W,{snap,reducedMotion:!!cameraMotionPreference?.matches});
+}
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
@@ -900,6 +941,7 @@ function burst(x,y,color,count=9){
 }
 function die(reason,jump){
  PlatformFactory.respawnAtCheckpoint(world,hero,checkpointIndex,jump);
+ updateCamera(true);
  deaths++;score=Math.max(0,score-3);hero.health=hero.maxHealth;hero.invuln=75;hero.airJumps=0;hero.dashFrames=0;
  combo.count=0;combo.lastFrame=-10000;
  status.textContent=reason+' Respawned at checkpoint '+(checkpointIndex+1)+'.';
@@ -1054,8 +1096,7 @@ function update(){
  }
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life--;}
  particles=particles.filter(p=>p.life>0);
- const desired=Math.max(0,Math.min(world.length-W,hero.x-W*.34));
- camera+=(desired-camera)*.16;
+ updateCamera();
 }
 
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.floor(y),w,h)}
@@ -1064,7 +1105,7 @@ function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.
 function drawMinimap(){
  ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
  ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
- ctx.fillText('STAGE ROUTE  -  GOLD: SECRET   RED: SPIKES   CYAN: CHECKPOINT',90,413);
+ ctx.fillText('STAGE ROUTE  -  GOLD: SECRET  RED: SPIKES  CYAN: CHECKPOINT  GREEN: EXIT',90,413);
  const sx=95,scale=768/world.length,baseY=476;
  for(const p of world.platforms){
   ctx.fillStyle='#82789f';
@@ -1080,6 +1121,13 @@ function drawMinimap(){
   if(c.opened)continue;
   ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
  }
+ // Show moving carriers and the exit on the route map.
+ for(const mover of world.movingPlatforms||[]){
+  ctx.fillStyle='#b9e8ff';
+  ctx.fillRect(sx+mover.x*scale,baseY+(mover.y-470)*.23,Math.max(3,mover.w*scale),4);
+ }
+ ctx.fillStyle='#a5efae';
+ ctx.fillRect(sx+world.finish*scale,429,4,44);
  ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
  ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
  ctx.fillStyle='#f9fff0';
@@ -1130,11 +1178,45 @@ function draw(){
   ctx.fillStyle=layer?palette.mountain:palette.stone;
   ctx.globalAlpha=layer?.72:.25;
   ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
+  if(layer){
+   const shoulder=peak+35+backdropSample(i,9)*35;
+   ctx.globalAlpha=.35;
+   ctx.fillStyle=palette.earth;
+   ctx.beginPath();ctx.moveTo(x+65,peak);ctx.lineTo(x+115,shoulder);ctx.lineTo(x+280,ground+20);ctx.lineTo(x+90,ground+20);ctx.fill();
+   ctx.globalAlpha=.48;
+   ctx.fillStyle=world.theme==='twilight'?'#d7eaff':world.theme==='ember'?'#e98b55':palette.grass;
+   ctx.beginPath();ctx.moveTo(x+65,peak);ctx.lineTo(x+39,peak+42);ctx.lineTo(x+63,peak+30);ctx.lineTo(x+88,peak+46);ctx.fill();
+  }
  }}
+ ctx.globalAlpha=1;
+ // Seeded mid-distance landmarks, independent of collision geometry.
+ const ruinOffset=camera*.42,ruinFirst=Math.floor(ruinOffset/280);
+ ctx.globalAlpha=.38;
+ ctx.fillStyle=palette.stone;
+ for(let i=ruinFirst-1;i<=ruinFirst+Math.ceil(W/280)+1;i++){
+  const x=Math.floor(i*280+backdropSample(i,13)*100-ruinOffset);
+  const h=48+Math.floor(backdropSample(i,14)*88),y=ground-h;
+  if(world.theme==='forest'){
+   ctx.fillRect(x,y,12,h);ctx.fillRect(x+48,y+14,12,h-14);
+   ctx.fillRect(x-4,y,68,9);ctx.fillRect(x+12,y+9,36,6);
+  }else if(world.theme==='ember'){
+   ctx.fillRect(x,y,22,h);ctx.fillRect(x+32,y+24,18,h-24);
+   ctx.fillRect(x-4,y+12,30,7);ctx.fillRect(x+28,y+32,26,6);
+  }else{
+   ctx.beginPath();ctx.moveTo(x-15,ground);ctx.lineTo(x+10,y);ctx.lineTo(x+30,ground);ctx.fill();
+   ctx.beginPath();ctx.moveTo(x+25,ground);ctx.lineTo(x+48,y+28);ctx.lineTo(x+68,ground);ctx.fill();
+  }
+ }
  ctx.globalAlpha=1;
  for(const p of world.skyLedges){
   if(p.timer<0)continue;
   rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
+  if(p.w>4&&p.h>2){
+   rect(p.x+2,p.y+1,p.w-4,2,p.fragile?'#ffe1a0':'#c6f5ff');
+   if(p.fragile)for(let k=8;k<p.w-3;k+=16){
+    rect(p.x+k,p.y+3,2,Math.max(0,p.h-3),'#805c55');
+   }
+  }
  }
  for(const p of world.platforms){
   rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
@@ -1265,7 +1347,12 @@ function draw(){
   }
  }
  for(const m of world.movingPlatforms){
-  rect(m.x,m.y,m.w,m.h,'#8cf1de');rect(m.x+7,m.y+4,m.w-14,4,'#3a7895');
+  rect(m.x,m.y,m.w,m.h,'#8cf1de');
+  if(m.w>14&&m.h>4)rect(m.x+7,m.y+4,m.w-14,Math.min(4,m.h-4),'#3a7895');
+  for(let k=4;k<m.w-4;k+=12){
+   rect(m.x+k,m.y+1,3,Math.min(2,m.h),'#e2fff7');
+   if(m.h>9)rect(m.x+k,m.y+m.h-3,3,2,frame%24<12?'#fff1a0':'#4b9ba8');
+  }
  }
  for(const spring of world.springs){
   rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');

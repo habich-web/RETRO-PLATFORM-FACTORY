@@ -6,16 +6,17 @@
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:#13112c;color:#f4edff}
 body{display:flex;align-items:center;justify-content:center;padding:12px}
-main{width:min(97vw,1050px)}
+main{width:min(100%,1050px);min-width:0}
 h2{font-size:clamp(18px,3vw,26px);margin:7px 0 12px;letter-spacing:1px}
 small{font-size:14px;color:#c5b2ed}
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-label{display:flex;align-items:center;gap:5px;font-size:14px}
+label{display:flex;align-items:center;gap:5px;font-size:14px;min-width:0;max-width:100%}
 button,input,select{font:inherit;border:1px solid #8c74bd;background:#292448;color:#fff;padding:7px 10px;border-radius:6px}
 button{cursor:pointer;background:#48316e}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffe394}
 button:hover{background:#655092}
-input{width:125px}
+input{width:125px;max-width:100%}
+select{min-width:0;max-width:100%}
 canvas{display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated;border:3px solid #b59bdc;border-radius:4px;background:#71bce8;box-shadow:0 0 0 2px #211b3e,0 12px 28px rgba(0,0,0,.36)}
 p{margin:8px 0;font-size:14px}
 kbd{background:#343053;padding:2px 6px;border-radius:3px}
@@ -24,7 +25,13 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 .touch-controls button{min-width:80px;min-height:64px;font-weight:bold;font-size:22px;touch-action:none}
 .touch-controls [data-key="Space"]{min-width:115px;background:#a45a54}
 .touch-controls [data-key="ShiftLeft"]{min-width:96px;background:#307b8e}
-@media (max-width:660px){.touch-controls button{min-width:64px;min-height:58px}.touch-controls [data-key="Space"]{min-width:90px}}
+@media (max-width:660px){
+ .touch-controls.legacy{gap:6px}
+ .touch-controls.legacy button,.touch-controls.legacy [data-key="Space"],.touch-controls.legacy [data-key="ShiftLeft"]{
+  flex:1 1 0;min-width:0;min-height:58px;padding:6px;font-size:clamp(14px,4vw,20px)
+ }
+ .touch-controls.modern .stick-zone,.touch-controls.modern .action-zone{min-width:0}
+}
 @media (pointer:coarse){.touch-controls{display:flex}body{align-items:flex-start}}
 /* Alternative thumb-friendly controls; legacy buttons remain selectable. */
 .mobile-input-mode{display:none;margin:8px 0}
@@ -125,7 +132,11 @@ let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,death
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
 let stageStartHealth=null;
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
+const cameraMotionPreference=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
 const clock=PlatformFactory.createFixedClock(update);
+function updateCamera(snap=false){
+ camera=PlatformFactory.followCamera(camera,hero,world.length,W,{snap,reducedMotion:!!cameraMotionPreference?.matches});
+}
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
@@ -235,6 +246,7 @@ function burst(x,y,color,count=9){
 }
 function die(reason,jump){
  PlatformFactory.respawnAtCheckpoint(world,hero,checkpointIndex,jump);
+ updateCamera(true);
  deaths++;score=Math.max(0,score-3);hero.health=hero.maxHealth;hero.invuln=75;hero.airJumps=0;hero.dashFrames=0;
  combo.count=0;combo.lastFrame=-10000;
  status.textContent=reason+' Respawned at checkpoint '+(checkpointIndex+1)+'.';
@@ -389,8 +401,7 @@ function update(){
  }
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life--;}
  particles=particles.filter(p=>p.life>0);
- const desired=Math.max(0,Math.min(world.length-W,hero.x-W*.34));
- camera+=(desired-camera)*.16;
+ updateCamera();
 }
 
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.floor(y),w,h)}
