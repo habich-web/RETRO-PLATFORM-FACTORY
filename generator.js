@@ -277,7 +277,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
     ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames,dashFrames,dashSpeed].every(Number.isFinite)||
     from.w<width||target.w<width||width<=0||height<=0||
     !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
-  return {ok:false,frames:0,reason:'Invalid transfer input'};
+  return {ok:false,frames:0,reason:'Invalid platform transfer input'};
  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
  const towardRight=target.x+target.w/2>=from.x+from.w/2;
  const centredStart=target.x+target.w/2-width/2;
