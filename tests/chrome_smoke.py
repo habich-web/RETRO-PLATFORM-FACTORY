@@ -159,3 +159,18 @@ with tempfile.TemporaryDirectory() as tmp:
         sys.exit('FAIL: incomplete Chrome transfer matrix')
     (OUT / 'moving-transfers.json').write_text(json.dumps(transfers, indent=2))
     print('PASS: Chrome boarding, reversal and safe exit across 9 profile/biome pairs')
+
+# Verify the exact standalone distribution in isolation, with no sibling generator.js.
+subprocess.run(["node", str(ROOT / "tools/build_offline.cjs")], cwd=ROOT, check=True, timeout=30)
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "PLAY_GAME.html"
+    shutil.copyfile(ROOT / "dist/retro-platform-factory-offline.html", page)
+    for theme, label, hero in [("forest", "VERDANT RUINS", "strider"),
+                               ("ember", "EMBER CANYONS", "skybound"),
+                               ("twilight", "TWILIGHT PEAKS", "bulwark")]:
+        url = f"{page.as_uri()}?theme={theme}&seed=18484&hero={hero}"
+        dom = run(["--dump-dom"], url).stdout
+        if not re.search(r'<p id="status"[^>]*>WORLD 1/3[^<]*' + label + r'[^<]*' + hero.capitalize(), dom):
+            sys.exit(f"FAIL: standalone file startup: {theme}")
+    (OUT / "standalone-startup.json").write_text(json.dumps({"file_url": True, "external_generator": False, "themes_passed": 3}), encoding="utf-8")
+    print("PASS: isolated standalone HTML startup across all three biomes")
