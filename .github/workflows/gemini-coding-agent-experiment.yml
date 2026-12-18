@@ -1,5 +1,7 @@
 name: Gemini coding agent experiment (manual, one issue)
 on:
+  schedule:
+    - cron: '17 3 * * *' # once daily UTC; GitHub schedules may be delayed
   workflow_dispatch:
     inputs:
       issue_number:
@@ -25,10 +27,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select one approved issue (scheduled runs only)
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_ISSUE: ${{ inputs.issue_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${MANUAL_ISSUE}" ]]; then
+            echo "issue=${MANUAL_ISSUE}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Select only pre-approved issues, skip any with an existing agent PR.
+          python3 - <<'PY'
+          import json, os, subprocess
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",path],text=True))
+          repo=os.environ["GITHUB_REPOSITORY"]
+          issues=api(f"repos/{repo}/issues?state=open&labels=agent-ready&per_page=100")
+          prs=api(f"repos/{repo}/pulls?state=all&per_page=100")
+          selected=""
+          for issue in issues:
+              if "pull_request" in issue: continue
+              labels={x["name"] for x in issue["labels"]}
+              if labels & {"blocked","needs-human","do-not-merge"}: continue
+              n=issue["number"]
+              if any(f"issue-{n}-" in p["head"]["ref"] or f"#{n}" in (p.get("body") or "") for p in prs): continue
+              selected=str(n)
+              break
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write(f"issue={selected}\n")
+          print("Selected one approved issue" if selected else "No eligible issue; skipping without Gemini API usage")
+          PY
       - name: Make one bounded source edit and open review PR
+        if: steps.select.outputs.issue != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ISSUE_NUMBER: ${{ steps.select.outputs.issue }}
           GEMINI_MODEL: gemini-3.5-flash-lite
         run: python3 tools/gemini_agent_experiment.py
