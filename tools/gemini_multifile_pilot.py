@@ -71,12 +71,16 @@ def main():
             print(f"Transient Gemini HTTP {exc.code}; retrying in {delay}s", flush=True)
             time.sleep(delay)
     proposal = json.loads(response_data["candidates"][0]["content"]["parts"][0]["text"])
+    if not isinstance(proposal, dict):
+        raise ValueError(f"Invalid bounded change proposal: expected object, got {type(proposal).__name__}")
     changes = proposal.get("changes")
     if changes == []:
         print("Gemini proposed no safe changes; skipping without creating a PR")
         return
-    if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_CHANGES:
-        raise ValueError("Invalid bounded change proposal")
+    if not isinstance(changes, list):
+        raise ValueError(f"Invalid bounded change proposal: changes must be an array, got {type(changes).__name__}")
+    if not 1 <= len(changes) <= MAX_CHANGES:
+        raise ValueError(f"Invalid bounded change proposal: expected 1-{MAX_CHANGES} changes, got {len(changes)}")
     edited = dict(originals)
     for change in changes:
         if not isinstance(change, dict):
