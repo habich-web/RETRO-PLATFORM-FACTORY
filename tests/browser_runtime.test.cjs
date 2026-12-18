@@ -347,3 +347,9 @@ assert.equal(enemyArt.read('enemyAnimationPhase(6,0)'),1);
 assert.equal(enemyArt.read('enemyAnimationPhase(24,0)'),0);
 assert.ok(enemyArt.read('enemyAnimationPhase(0,-32)>=0'));
 enemyArt.read('draw()');
+
+const poses=boot();
+assert.equal(poses.read('heroFootPose(6,0,true,0,false).join(",")'),'0,0');
+assert.equal(poses.read('heroFootPose(6,2,true,0,false).join(",")'),'-5,5');
+assert.equal(poses.read('heroFootPose(6,2,false,-3,false).join(",")'),'-4,-2');
+assert.equal(poses.read('heroFootPose(6,2,false,3,true).join(",")'),'-3,2');
