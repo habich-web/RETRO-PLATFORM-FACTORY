@@ -1,0 +1,25 @@
+name: Agent task dispatcher (safe preparation)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *'
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Select a bounded task for an external agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '## Agent dispatch readiness' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No AI runner credentials are configured by this workflow; no code is generated.' >> "$GITHUB_STEP_SUMMARY"
+          gh issue list --repo "$GH_REPO" --state open --label agent-ready --limit 50 --json number,title,labels,url --jq '.[] | select(([.labels[].name] | index("blocked") or index("needs-human")) | not) | "- [#\\(.number)](\\(.url)) \\(.title)"' >> "$GITHUB_STEP_SUMMARY" || true
+          echo 'External agent execution remains disabled until a runner with scoped credentials, cost limits, and review is approved.' >> "$GITHUB_STEP_SUMMARY"
