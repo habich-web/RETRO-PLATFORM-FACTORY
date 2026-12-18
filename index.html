@@ -494,9 +494,22 @@ function draw(){
   }
  }
  for(const d of world.decorations){
-  if(d.type===0){rect(d.x,d.y-d.height,9,d.height,palette.stone);rect(d.x+26,d.y-d.height,9,d.height,palette.stone);rect(d.x-3,d.y-d.height,41,9,palette.grass);}
-  if(d.type===1){rect(d.x,d.y-22,10,22,palette.stone);rect(d.x+7,d.y-37,6,15,palette.grass);}
-  if(d.type===2){rect(d.x,d.y-29,23,29,palette.stone);rect(d.x+8,d.y-20,7,10,palette.gem);}
+  if(d.x+64<camera||d.x-32>camera+W)continue;
+  const h=Math.max(16,d.height||32),top=d.y-h;
+  if(world.theme==='forest'){
+   if(d.type===0){rect(d.x,d.y-h,10,h,palette.earth);rect(d.x-13,top-8,36,14,palette.grass);rect(d.x-6,top-16,23,10,palette.grass);rect(d.x+3,top,3,h,palette.stone);}
+   if(d.type===1){rect(d.x,d.y-22,7,22,palette.stone);rect(d.x-9,d.y-30,25,10,palette.gem);rect(d.x-4,d.y-33,15,4,palette.grass);}
+   if(d.type===2){rect(d.x,d.y-29,23,29,palette.stone);rect(d.x+4,d.y-24,15,3,palette.grass);rect(d.x+8,d.y-20,7,10,palette.gem);}
+  }else if(world.theme==='ember'){
+   const glow=frame%30<15?'#ffb56b':'#ff8255';
+   if(d.type===0){rect(d.x,top,11,h,palette.stone);rect(d.x+19,top+8,12,Math.max(1,h-8),palette.earth);rect(d.x+4,top+5,3,Math.max(1,h-5),glow);}
+   if(d.type===1){rect(d.x,d.y-22,15,22,palette.stone);rect(d.x+5,d.y-27,5,12,glow);}
+   if(d.type===2){rect(d.x,d.y-29,23,29,palette.earth);rect(d.x+4,d.y-25,15,4,glow);rect(d.x+10,d.y-21,3,17,palette.gem);}
+  }else{
+   if(d.type===0){rect(d.x,top,12,h,palette.stone);rect(d.x-4,top,20,5,'#d7eaff');rect(d.x+18,top+8,9,Math.max(1,h-8),palette.grass);}
+   if(d.type===1){rect(d.x,d.y-25,10,25,palette.grass);rect(d.x+3,d.y-31,4,23,'#d7eaff');}
+   if(d.type===2){rect(d.x,d.y-29,23,29,palette.stone);rect(d.x+4,d.y-29,15,4,'#d7eaff');rect(d.x+8,d.y-20,7,10,palette.gem);}
+  }
  }
  for(const c of world.caches){
   if(c.opened){
