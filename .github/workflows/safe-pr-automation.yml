@@ -33,7 +33,7 @@ jobs:
               number=pr["number"]
               if pr["draft"] or pr["head"]["repo"]["full_name"]!=repo: continue
               labels={x["name"] for x in pr["labels"]}
-              if "safe-auto-merge" not in labels: continue
+              if "safe-auto-merge" not in labels or "do-not-merge" in labels: continue
               fresh=api(f"repos/{repo}/pulls/{number}")
               if fresh["mergeable"] is not True or fresh["mergeable_state"]!="clean": continue
               if fresh["base"]["ref"]!="main": continue
@@ -41,7 +41,8 @@ jobs:
               if fresh["requested_reviewers"] or fresh["requested_teams"]: continue
               runs=api(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
               relevant=[r for r in runs if r["event"]=="pull_request" and r["head_sha"]==sha and r["name"]!="Safe PR verification and opt-in merge"]
-              if not relevant or any(r["status"]!="completed" or r["conclusion"]!="success" for r in relevant): continue
+              if not relevant or not any(r["name"]=="Platform prototype checks" for r in relevant): continue
+              if any(r["status"]!="completed" or r["conclusion"]!="success" for r in relevant): continue
               required="cathedral-evidence" if "FPS" in repo else "platform-factory-browser-visual-evidence"
               evidence=False
               for run in relevant:
@@ -49,7 +50,8 @@ jobs:
                   if any(a["name"]==required and not a["expired"] for a in artifacts): evidence=True
               if not evidence: continue
               checks=api(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")["check_runs"]
-              if not checks or any(c["status"]!="completed" or c["conclusion"]!="success" for c in checks): continue
+              if not checks or any(c["status"]!="completed" or c["conclusion"] not in ("success","neutral","skipped") for c in checks): continue
+              # Only explicit opt-in, successful named CI, and matching evidence permit merge.
               # GitHub enforces branch rules; SHA guard prevents stale-head merging.
               print(f"Eligible PR #{number}, merging verified head {sha}")
               try:
