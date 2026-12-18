@@ -45,6 +45,9 @@ def main():
 
 if __name__=="__main__":
     try:main()
-    except (urllib.error.HTTPError,urllib.error.URLError) as exc:
-        print("Gemini request failed (no credentials displayed):",type(exc).__name__,file=sys.stderr)
+    except urllib.error.HTTPError as exc:
+        print(f"Gemini request failed: HTTP status {exc.code} ({exc.reason}). No credentials displayed.",file=sys.stderr)
+        sys.exit(1)
+    except urllib.error.URLError as exc:
+        print("Gemini request failed: network or connection error (no credentials displayed).",file=sys.stderr)
         sys.exit(1)
