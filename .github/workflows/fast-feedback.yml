@@ -1,0 +1,23 @@
+name: Fast platform feedback
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fast-platform-feedback-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  fast-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python unit checks
+        run: python -m unittest discover -s tests -v
+      - name: Deterministic generator and browser runtime checks
+        run: |
+          node tests/generator.test.cjs
+          node tests/browser_runtime.test.cjs
+          node tests/reachability_simulation.test.cjs
