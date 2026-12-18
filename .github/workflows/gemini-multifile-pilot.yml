@@ -1,0 +1,32 @@
+name: Scoped Gemini multi-file coding pilot
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Approved issue with Agent allowed files scope"
+        required: true
+        type: string
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+concurrency:
+  group: scoped-gemini-multifile
+  cancel-in-progress: false
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Propose scoped multi-file change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: python3 tools/gemini_multifile_pilot.py
