@@ -340,3 +340,10 @@ assert.notEqual(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSam
 assert.notEqual(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(42,3)'));
 assert.ok(backdrop.read('backdropSample(-2,2)>=0 && backdropSample(-2,2)<1'));
 backdrop.read('camera=100000;draw()');
+
+const enemyArt=boot();
+assert.equal(enemyArt.read('enemyAnimationPhase(0,0)'),0);
+assert.equal(enemyArt.read('enemyAnimationPhase(6,0)'),1);
+assert.equal(enemyArt.read('enemyAnimationPhase(24,0)'),0);
+assert.ok(enemyArt.read('enemyAnimationPhase(0,-32)>=0'));
+enemyArt.read('draw()');

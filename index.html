@@ -427,6 +427,7 @@ function backdropSample(index,layer){
  n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
  return ((n^(n>>>16))>>>0)/4294967296;
 }
+function enemyAnimationPhase(t,x){return ((Math.floor(t/6)+Math.floor(x/32))%4+4)%4;}
 function draw(){
  const palette=PlatformFactory.THEMES[world.theme];
  const sky=ctx.createLinearGradient(0,0,0,H);
@@ -520,15 +521,21 @@ function draw(){
  for(const e of world.enemies){
   if(e.defeated)continue;
   const tone=e.kind==='glider'?'#d9b8ff':e.kind==='hopper'?'#ffcd84':palette.enemy;
+  const stride=enemyAnimationPhase(frame,e.x);
   if(e.kind==='glider'){
-   rect(e.x-9,e.y+4,10,10,palette.gem);rect(e.x+33,e.y+4,10,10,palette.gem);
+   const flap=stride*4;
+   rect(e.x-10,e.y+4-flap,12,8,palette.gem);rect(e.x+32,e.y+4-flap,12,8,palette.gem);
+   rect(e.x-6,e.y+10-flap,8,5,tone);rect(e.x+32,e.y+10-flap,8,5,tone);
+  }else{
+   rect(e.x+3,e.y+20,8,6+stride,'#a75678');
+   rect(e.x+23,e.y+20,8,9-stride,'#a75678');
   }
-  if(e.kind==='hopper'){
-   rect(e.x+2,e.y+21,8,7,'#a75678');rect(e.x+24,e.y+21,8,7,'#a75678');
-  }
-  rect(e.x,e.y,34,26,tone);
-  rect(e.x+5,e.y+5,6,7,'#272139');rect(e.x+23,e.y+5,6,7,'#272139');
-  rect(e.x+9,e.y+20,17,3,'#f29aae');
+  rect(e.x,e.y+3,34,20,tone);
+  rect(e.x+4,e.y,26,4,tone);
+  rect(e.x+4,e.y+4,26,3,palette.gem);
+  rect(e.x+5,e.y+8,8,8,'#272139');rect(e.x+21,e.y+8,8,8,'#272139');
+  rect(e.x+8,e.y+9,3,3,'#fff0ce');rect(e.x+24,e.y+9,3,3,'#fff0ce');
+  rect(e.x+10,e.y+19,14,3,'#a75678');
  }
  // Each themed world changes the actual gameplay as well as the scenery.
  for(const d of world.biomeDevices){
