@@ -260,6 +260,7 @@ function advanceMovingPlatforms(stage,hero,frame){
  const rider=hero.onGround?hero.support:null;
  for(const m of stage.movingPlatforms){
   const next=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;
+  if(!Number.isFinite(next)||!Number.isFinite(m.x))continue;
   const dx=next-m.x;
   if(rider===m&&Math.abs(hero.y+hero.h-m.y)<.01&&hero.x+hero.w>m.x&&hero.x<m.x+m.w)
    hero.x=Math.max(0,Math.min(stage.length-hero.w,hero.x+dx));
