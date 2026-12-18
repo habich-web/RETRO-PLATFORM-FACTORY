@@ -50,7 +50,7 @@ jobs:
           for issue in issues:
               if issue["user"]["login"]!=repo.split("/")[0] or issue["state"]!="open": continue
               if not any(x["name"]=="agent-ready" for x in issue["labels"]): continue
-              if any(p["state"]=="open" and ("agent/issue-" in p["head"]["ref"] or "gemini" in p["head"]["ref"]) for p in prs): break
+              if any(p["state"]=="open" and p["head"]["ref"].startswith(("gemini/issue-","multi-agent/issue-")) for p in prs): break
               if "pull_request" in issue: continue
               labels={x["name"] for x in issue["labels"]}
               if labels & {"blocked","needs-human","do-not-merge"}: continue
