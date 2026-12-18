@@ -387,3 +387,6 @@ assert.equal(dashGuard.read("(()=>{const h={dashFrames:2,dashDir:1};return Platf
 
 const routeMarkers=boot();
 routeMarkers.read('drawMinimap();world.movingPlatforms=[];drawMinimap()');
+
+const ridgeArt=boot();
+for(const theme of ['forest','ember','twilight']){ridgeArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
