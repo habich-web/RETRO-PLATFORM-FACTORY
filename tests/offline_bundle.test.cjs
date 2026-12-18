@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+require('./../tools/build_offline.cjs');
+const html=fs.readFileSync(path.join(__dirname,'..','dist','retro-platform-factory-offline.html'),'utf8');
+assert.ok(!/<script[^>]+src=/.test(html),'no external scripts');
+assert.ok(html.includes('root.PlatformFactory=api'),'generator bundled');
+const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+assert.equal(scripts.length,3,'diagnostic, generator and gameplay scripts bundled');
+new vm.Script(scripts[1],{filename:'bundled-generator.js'});
+new vm.Script(scripts[2],{filename:'bundled-game.js'});
+const context={console,globalThis:null};context.globalThis=context;
+vm.createContext(context);vm.runInContext(scripts[1],context);
+assert.equal(typeof context.PlatformFactory.generate,'function','generator initializes without network');
+console.log('PASS: standalone offline HTML contains working generator and no external scripts');
