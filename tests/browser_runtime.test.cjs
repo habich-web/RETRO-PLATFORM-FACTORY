@@ -333,3 +333,10 @@ zone.fire('pointerdown',{clientX:90,clientY:50});zone.fire('pointermove',{client
 assert.equal(swipe.read('pendingSwipe'),-1);swipe.frames(60,4);assert.equal(swipe.read('hero.dashDir'),-1);
 const tap=boot(),tapZone=tap.nodes.get('#mobile-action');tapZone.fire('pointerdown',{clientX:50,clientY:50});tapZone.fire('pointerup');assert.equal(tap.read('pendingTap'),true);tap.frames(60,4);assert.equal(tap.read('pendingTap'),false);
 const blur=boot(),blurStick=blur.nodes.get('#mobile-stick');blurStick.fire('pointerdown',{clientX:50,clientY:50});blurStick.fire('pointermove',{clientX:90,clientY:50});blur.events.get('blur')();assert.equal(blur.read('stickPointer'),null);assert.equal(blur.read("keys.has('ArrowRight')"),false);
+
+const backdrop=boot();
+assert.equal(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(42,2)'));
+assert.notEqual(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(43,2)'));
+assert.notEqual(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(42,3)'));
+assert.ok(backdrop.read('backdropSample(-2,2)>=0 && backdropSample(-2,2)<1'));
+backdrop.read('camera=100000;draw()');
