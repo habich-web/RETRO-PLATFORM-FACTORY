@@ -326,3 +326,10 @@ console.log('PASS: stage retry restores entry health');
 
 const modern=boot(),stick=modern.nodes.get('#mobile-stick'),action=modern.nodes.get('#mobile-action');
 stick.fire('pointerdown',{clientX:50,clientY:50});stick.fire('pointermove',{clientX:90,clientY:50});assert.ok(modern.read("keys.has('ArrowRight')"));modern.key('ArrowRight');stick.fire('pointercancel');assert.ok(modern.read("keys.has('ArrowRight')"),'Keyboard ownership survives touch cancellation');modern.events.get('keyup')({code:'ArrowRight'});assert.equal(modern.read("keys.has('ArrowRight')"),false);action.fire('pointerdown',{clientX:50,clientY:50});action.fire('pointermove',{clientX:95,clientY:50});assert.ok(modern.read("keys.has('ShiftLeft')"));action.fire('pointerup');assert.equal(modern.read("keys.has('ShiftLeft')"),false);
+
+// A quick left swipe must retain its direction even after release.
+const swipe=boot(),zone=swipe.nodes.get('#mobile-action');
+zone.fire('pointerdown',{clientX:90,clientY:50});zone.fire('pointermove',{clientX:40,clientY:50});zone.fire('pointerup');
+assert.equal(swipe.read('pendingSwipe'),-1);swipe.frames(60,4);assert.equal(swipe.read('hero.dashDir'),-1);
+const tap=boot(),tapZone=tap.nodes.get('#mobile-action');tapZone.fire('pointerdown',{clientX:50,clientY:50});tapZone.fire('pointerup');assert.equal(tap.read('pendingTap'),true);tap.frames(60,4);assert.equal(tap.read('pendingTap'),false);
+const blur=boot(),blurStick=blur.nodes.get('#mobile-stick');blurStick.fire('pointerdown',{clientX:50,clientY:50});blurStick.fire('pointermove',{clientX:90,clientY:50});blur.events.get('blur')();assert.equal(blur.read('stickPointer'),null);assert.equal(blur.read("keys.has('ArrowRight')"),false);
