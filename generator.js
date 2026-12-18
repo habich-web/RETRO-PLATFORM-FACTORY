@@ -84,6 +84,8 @@ function resolveEnemyContact(hero,enemy,previousY){
 function advanceEnemyPatrol(enemy,speed){
  if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
     enemy.max<enemy.min||speed<0)return false;
+ // Preserve established endpoint clamping; recover a stationary direction.
+ if(enemy.dir===0)enemy.dir=1;
  enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
  if(enemy.x<=enemy.min)enemy.dir=1;
  else if(enemy.x>=enemy.max)enemy.dir=-1;
