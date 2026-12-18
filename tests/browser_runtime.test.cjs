@@ -413,3 +413,7 @@ assert.equal(cacheGuard.read("(()=>{const c={count:3,best:4,lastFrame:1};return 
 const carrierGuard=boot();
 assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1,phase:NaN,range:20};const h={x:15,y:0,w:10,h:20,onGround:true,support:m};PlatformFactory.advanceMovingPlatforms({length:200,movingPlatforms:[m]},h,1);return h.x===15&&m.x===10})()"),true);
 assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1,phase:0,range:20};const h={x:15,y:0,w:10,h:20,onGround:true,support:m};PlatformFactory.advanceMovingPlatforms({length:200,movingPlatforms:[m]},h,1);return m.x>10&&Math.abs(h.x-m.x-5)<1e-8})()"),true);
+
+const landmarkArt=boot();
+for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
+assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
