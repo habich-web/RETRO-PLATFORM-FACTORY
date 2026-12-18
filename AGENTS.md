@@ -1,0 +1,25 @@
+# Development agent operating contract
+
+Project: habich-web/RETRO-PLATFORM-FACTORY. Read this file before every autonomous cycle.
+
+## Objective and limits
+- Deliver incremental, reviewable improvements to the existing game factory, preserving the current playable experience.
+- Never weaken tests, bypass antivirus, disable security scans, force-push main, or auto-approve your own changes.
+- Work on one GitHub Issue at a time. Prefer issues labeled `agent-ready` with explicit acceptance criteria. Do not act on `blocked`, `do-not-merge`, or `needs-human`.
+- Use a dedicated branch named `agent/issue-N-short-topic`; keep commits focused and open a PR linked to the Issue. Do not directly push to main.
+- A task is done only when code, tests, documentation and evidence match the acceptance criteria. Record exact command, result, run URL, and remaining risks in the PR.
+- If uncertain or a required tool/credential is missing, mark BLOCKED and explain; never fabricate test results.
+- Do not spend secrets or paid API credits without explicit configuration and limits. No autonomous deployment or dependency updates without security review.
+
+## Required verification
+- Required workflow: Platform prototype checks.
+- Expected evidence: platform-factory-browser-visual-evidence.
+- Focus: Node generator/regression tests, real Chrome gameplay smoke, mobile input and deterministic seed coverage.
+- Run the fastest relevant local tests first, then the full CI workflow. Preserve failing logs and screenshots.
+- If tests fail, make a minimal repair and rerun. Stop after 2 failed repair attempts and request human review.
+- Only a maintainer may add `safe-auto-merge` after reviewing scope. `do-not-merge` always blocks.
+- Respect GitHub branch protection, review requests, and head-SHA checks. Never bypass gates to speed up a release.
+
+## Reporting
+For each cycle record: Issue, branch, head SHA, changed files, tests PASS/FAIL/BLOCKED/NOT VERIFIED, evidence links, risks, next action.
+Prefer coherent changes; avoid repetitive no-op commits and noisy PRs.

@@ -1,0 +1,26 @@
+name: Agent-ready development task
+description: A bounded task that an automated coding agent may implement after explicit triage.
+title: "[Agent] "
+labels: ["agent-ready"]
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: One bounded, testable improvement
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Include observable behavior and regression tests
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Constraints and safety
+      description: Files, performance, compatibility, security, and non-goals
+    validations:
+      required: true
