@@ -1,7 +1,7 @@
 name: Scoped Gemini multi-file coding pilot
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       issue_number:
