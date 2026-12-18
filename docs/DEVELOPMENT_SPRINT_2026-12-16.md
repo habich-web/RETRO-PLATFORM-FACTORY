@@ -17,18 +17,29 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 - New CI not yet verified at commit time. Next: check CI, then add profile-aware simulated reachability and browser gameplay coverage.
 - Code, test and review performed sequentially; no independent agents claimed.
 
-## 2026-12-17 — Dynamic Platform Physics (0.12)
-- Added deterministic physics simulation for boarding each moving platform from its ground route and jumping onward to the next ground platform.
-- Simulation advances the actual sinusoidal platform phase every fixed frame and reuses production rider-carry, jump-assist, acceleration/drag, gravity and one-way landing helpers.
-- Added moving-platform-to-ground route indices to generated data, preserving existing random streams and seed geometry.
-- Added CI matrix: 900 seeds × 3 movement profiles × 3 biomes × 3 moving platforms × 4 motion phases × 2 transfer directions = 21,600 transfer attempts.
-- Negative cases cover invalid profiles, malformed phase inputs and displaced landing geometry. Deterministic replay is checked.
-- CI status at handoff: pending. Browser playthrough and full campaign completion remain unverified. Main is not modified; work remains on the existing development PR branch.
-- Next: use the same simulator to test moving-platform rider dismount/reboard while the player has horizontal momentum, and add an actual browser input smoke test for boarding, reversing and exiting a platform.
+## 2026-12-17 — fixed simulation and portal
+- Baseline 84827a0: two push workflows completed successfully; no open issues.
+- Shared 60 Hz clock with bounded catch-up, reset on visibility changes, and shared portal bounds for collision/rendering. Added Node tests for six refresh rates and 1,350 seeded portal cases.
+- New CI pending; actual browser play and full simulated reachability not yet verified. Next: simulate jumps using shared player integration, including moving platforms.
+- Sequential implementation/test design/review; no independent agents.
 
-## CI verification — 2026-12-17
-- First physics run found that some long elevated exits exceeded the jump-only horizontal window. The gate now models the actual universal dash impulse for exits, preserves dash direction, starts from a reachable edge when platforms do not overlap, and tracks moving ledges at their centre while boarding.
-- Final GitHub Actions run [49997746637](https://github.com/habich-web/RETRO-PLATFORM-FACTORY/actions/runs/49997746637) completed successfully.
-- PASS: all existing Python and Node regression suites; PASS: 900 stages / 21,600 moving-platform transfers (boarding without dash, exiting with the production 13-frame dash impulse) across 3 profiles, 3 biomes and 4 platform phases; PASS: actual headless Chrome startup and three biome screenshots.
-- Artifact outputs: `platform-factory-browser-prototype` and `platform-factory-browser-visual-evidence`. The latter confirms browser startup/rendering, not a full manual campaign playthrough.
-- The one-commit push trigger was temporary for verification and is being removed again to keep notifications quiet; normal PR-to-main and main workflows remain.
+## 2026-12-17 — physics-based jump reachability gate
+- Added `simulateJumpReachability` to the shared generator API. It advances the same profile acceleration, jump-assist, gravity and one-way landing helpers used by gameplay and requires each adjacent generated ground platform to be landed on within a bounded simulation window.
+- Added a deterministic regression matrix for 900 seeds across all 3 movement profiles and 3 themes (13,500 adjacent jumps), plus negative cases for invalid inputs and deliberately unreachable geometry.
+- Added the new test to GitHub Actions. Changes are isolated to the development branch; main was not modified.
+- CI status at handoff: pending verification. The local execution environment did not run the Node suite independently; do not treat source submission as a test pass.
+- Next: use the same fixed-step simulation to evaluate transfers onto and off moving platforms (including rider carry during reversals), then add actual browser movement input/landing smoke coverage. Browser playthrough remains unverified.
+- Code, test design and review were performed sequentially; no parallel agents claimed.
+
+## CI follow-up — 2026-12-17
+- The first run with the new reachability test exposed a real failure: momentum/forest seed 18 overshot the final elevated platform in segment 11. Existing Python, generator, moving-platform, checkpoint and fixed-clock tests passed before the new gate failed.
+- Corrected the simulator's test driver to steer toward the next platform centre and actively brake high momentum instead of holding right throughout the jump.
+- The corrected source is committed on this branch. GitHub Actions run [49996515744](https://github.com/habich-web/RETRO-PLATFORM-FACTORY/actions/runs/49996515744) completed successfully; all Python checks, existing Node regressions and the new 900-seed / 13,500-jump reachability suite passed.
+- No changes to main; no parallel agents claimed.
+
+## Integration with 0.9
+- Preserved campaigns, contracts, combat, and the real-browser evidence job. Ported shared fixed-step timing, actual portal contact, and seeded reachability.
+- GitHub PR checks must verify the combined branch before a merge to main.
+
+## 2026-12-18 — moving platform transfer simulation
+- Ported targeted donor transfer simulation and seeded regression matrix; preserved fixed clock and portal collision. CI pending. Next: verify current PR and add full browser boarding/riding/exiting regression if not yet covered.

@@ -18,7 +18,6 @@ function boot(){
  }
  const ctx=new Proxy({},{
   get(target,key){
-   if(key in target)return target[key];
    if(key==='createLinearGradient')return ()=>({addColorStop(){}});
    if(['fillRect','fillText','beginPath','moveTo','lineTo','fill','stroke'].includes(key))return ()=>{};
    return target[key];
@@ -95,6 +94,10 @@ b.read('world.boss.hitCooldown=0');
 assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),'hit');
 b.read('world.boss.hitCooldown=0');
 assert.equal(b.read("PlatformFactory.strikeBoss(world.boss,'stomp')"),'defeated');
+b.read('hero.x=world.finish-30;hero.y=PlatformFactory.portalBounds(world).y-70;hero.vx=0;hero.vy=0;');
+b.frames(60,2);
+assert.equal(b.read('won'),false,'Crossing the portal X coordinate above its opening must not complete the stage');
+b.read('hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;');
 b.frames(60,2);
 assert.equal(b.read('won'),true,'Defeated sentinel must open the portal');
 assert.ok(b.storage.size>0,'Best time saved when stage is completed');
@@ -270,45 +273,38 @@ comboGame.read("hurt('test damage',false)");
 assert.equal(comboGame.read('combo.count'),0,'Taking damage breaks combo');
 console.log('PASS: simulated browser campaign, three heroes, challenge completion, combo scoring and controls');
 
-// Complete the first seed-42 bridge with ordinary movement and jump inputs.
-{
- const {read,key,events}=boot();
- const release=code=>events.get('keyup')({code});
- read('reset(42)');
- key('ArrowRight');
- read('for(let i=0;i<25;i++)update()');
- for(let i=0;i<5;i++){
-  key('Space');read('update()');release('Space');
-  if(i===4){read('for(let j=0;j<23;j++)update()');release('ArrowRight');}
-  read('for(let j=0;j<70&&!hero.onGround;j++)update();draw()');
-  assert.equal(read('world.ledges.indexOf(hero.support)'),i);
-  if(i===2)assert.ok(read('world.ledges[2].claimed&&score>=10'));
- }
- assert.ok(read('world.ledges[1].timer<0'));
- release('ArrowRight');key('ArrowDown');
- read('for(let i=0;i<19;i++)update()');
- assert.ok(read('hero.y+hero.h>world.ledges[4].y'));
- console.log('Bridge traversal, reward, collapse and drop passed');
+const multi=boot(),rightButton=multi.touch[1];
+const heldRight=()=>multi.read("keys.has('ArrowRight')");
+rightButton.fire('pointerdown',{pointerId:1});
+rightButton.fire('pointerdown',{pointerId:2});
+rightButton.fire('pointerup',{pointerId:1});
+assert.ok(heldRight(),'second finger retains movement');
+multi.key('ArrowRight');
+rightButton.fire('lostpointercapture',{pointerId:2});
+assert.ok(heldRight(),'keyboard retains movement');
+rightButton.fire('pointerdown',{pointerId:3});
+multi.events.get('keyup')({code:'ArrowRight'});
+assert.ok(heldRight(),'releasing keyboard preserves touch');
+rightButton.fire('pointercancel',{pointerId:3});
+assert.equal(heldRight(),false);
+for(const action of ['togglePause(true)','reset(42)','blur']){
+ multi.key('ArrowRight');rightButton.fire('pointerdown');
+ if(action==='blur')multi.events.get('blur')();else multi.read(action);
+ assert.equal(multi.read('keys.size+pointerCodes.size+keyboardCodes.size'),0);
 }
+console.log('PASS: independent keyboard and multitouch ownership');
 
-// Compare emitted pixel commands, keeping the simulation frozen.
-{
- const {read}=boot();
- read('reset(42);globalThis.ops=[];ctx.fillRect=(...args)=>ops.push([ctx.fillStyle,...args])');
- const render=code=>read('ops.length=0;'+code+';JSON.stringify(ops)');
- const before=read('JSON.stringify([world,hero])');
- assert.equal(render('draw()'),render('draw()'));
- assert.equal(read('JSON.stringify([world,hero])'),before);
- const scenes=['forest','twilight','ember'].map(t=>render("world.theme='"+t+"';skyline()"));
- assert.equal(new Set(scenes).size,3);
- const poses=new Set();
- for(const id of ['strider','bulwark','skybound']){
-  read("hero.heroClass='"+id+"'");
-  for(const [onGround,vx,vy,dash] of [[true,0,0,0],[true,4,0,0],[false,3,-8,0],[false,3,7,0],[true,4,0,6]]){
-   poses.add(render('Object.assign(hero,{onGround:'+onGround+',vx:'+vx+',vy:'+vy+',dashFrames:'+dash+'});frame=8;drawAdventurer()'));
-  }
- }
- assert.equal(poses.size,15);
- assert.notEqual(render('hero.facing=1;drawAdventurer()'),render('hero.facing=-1;drawAdventurer()'));
- console.log('15 hero poses, facing, biome scenery and render isolation passed');
-}
+// Damage interrupts active dash and stale jump assistance; invulnerable hits do not.
+const impact=boot();
+impact.read('hero.dashFrames=8;hero.dashCooldown=50;hero.coyoteFrames=5;hero.jumpBufferFrames=6;hero.invuln=0;');
+impact.read("hurt('dash impact',false)");
+assert.equal(impact.read('hero.dashFrames+hero.coyoteFrames+hero.jumpBufferFrames'),0);
+assert.equal(impact.read('hero.dashCooldown'),50,'Damage must not grant a free dash');
+assert.equal(impact.read('hero.vy'),-6,'Damage retains knockback');
+impact.read('hero.dashFrames=4;');
+assert.equal(impact.read("hurt('ignored impact',false)"),false);
+assert.equal(impact.read('hero.dashFrames'),4);
+impact.read("die('fall during dash',false)");
+assert.equal(impact.read('hero.dashFrames'),0,'Respawn must not continue an old dash');
+assert.equal(impact.read('hero.vx'),0);
+console.log('PASS: damage and respawn interrupt dash momentum');

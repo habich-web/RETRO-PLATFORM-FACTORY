@@ -2,45 +2,13 @@
 
 An original, playable offline platform-game generator with procedurally generated worlds, hero archetypes, enemy encounters, biome mechanics and a three-world campaign. No web server or external runtime dependencies are necessary to play once the browser files have been downloaded.
 
-## What's new in 0.12
+## Development integration
+The browser uses a fixed 60 Hz simulation with bounded catch-up. Stage completion
+requires touching the opened portal, not simply passing its horizontal position.
+The test workflow includes per-profile simulated reachability and a real-browser
+smoke run for all three biomes.
 
-Moving platforms now have a deterministic physics-transfer gate, not just
-a geometry/bounds check. The simulator tests boarding from the ground and
-jumping onward to the next ground platform while the platform continues its
-sinusoidal motion and carries an existing rider. Every generated moving
-platform is tied to its source ground-platform index for route validation.
-
-CI exercises 900 seeded worlds across all three movement profiles and all
-three biomes: 21,600 simulated transfers, sampled at four points in each
-platform's motion cycle. Failed seeds and transfer directions are reported.
-This is a physics regression gate, not proof of a complete campaign playthrough.
-
-## What's new in 0.11
-
-Each biome now has two seeded scenery layers. The forest has hanging vines,
-the canyon has smoking furnaces and the peaks have spires. Drifting clouds
-and a stepped solar or lunar glow move behind them. Terrain uses shaded
-masonry, with grass, hot seams or ice along the edge.
-
-Strider wears a moving scarf, Skybound has feathered wings and Bulwark
-carries a shield. Facing, idle breathing, running, rising, falling and
-dashing use the existing simulation state. Enemy wings and feet animate
-independently of collision boxes. No external assets are needed.
-
-## Previous features in 0.10
-
-Three elevated bridges offer optional shortcuts over ground encounters.
-Jump onto teal ledges. Cracked orange tiles shake before disappearing
-for 2.5 seconds and later bridges give you less time. Land on the crystal
-ledge for 10 points once per bridge. Hold Down or S, the touch arrow or
-controller down to fall through the elevated route. Press M for the map.
-
-Each stage checks pairwise jumping distances for the selected movement
-profile without dash or double jump. This assumes free positioning on each
-ledge and excludes hazards, moving objects, monsters and boss combat.
-The check does not guarantee a completed campaign.
-
-## Previous features in 0.9
+## What's new in 0.9
 
 **Four deterministic challenge contracts:** each procedural stage offers one
 optional mission (collect 12 shards, find two sky relics, break two secret
@@ -67,7 +35,7 @@ release-quality checks.
 limits, four completion rules, one-time scoring and themed particle bounds.
 The existing simulated browser and actual Chrome render checks remain.
 
-## Play 0.11
+## Play 0.9
 
 Download the current **platform-factory-browser-prototype** GitHub Actions artifact or its direct-release ZIP, extract both `index.html` and `generator.js` into the same folder and open `index.html` in a recent browser. The direct-release single-file HTML available from the release chat combines both scripts and needs no unzipping.
 
@@ -131,7 +99,6 @@ node tests/v06_dash_boss.test.cjs
 node tests/v07_campaign.test.cjs
 node tests/v08_heroes_secrets.test.cjs
 node tests/v09_contracts_combo.test.cjs
-node tests/v010_routes.test.cjs
 python tests/chrome_smoke.py
 ```
 

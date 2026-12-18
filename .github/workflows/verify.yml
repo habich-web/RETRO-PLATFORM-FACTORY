@@ -20,6 +20,9 @@ jobs:
           node tests/generator.test.cjs
           node tests/moving_platforms.test.js
           node tests/checkpoints.test.cjs
+          node tests/gameplay_clock.test.cjs
+          node tests/reachability_simulation.test.cjs
+          node tests/v011_moving_platform_transfers.test.cjs
           node tests/v04_gameplay.test.cjs
           node tests/browser_runtime.test.cjs
           node tests/v05_biomes_boss.test.cjs
@@ -27,8 +30,6 @@ jobs:
           node tests/v07_campaign.test.cjs
           node tests/v08_heroes_secrets.test.cjs
           node tests/v09_contracts_combo.test.cjs
-          node tests/v010_routes.test.cjs
-          node tests/v011_moving_platform_transfers.test.cjs
       - name: Actual headless Chrome gameplay smoke
         run: python tests/chrome_smoke.py
       - name: Upload real browser screenshot evidence
