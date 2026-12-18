@@ -235,6 +235,7 @@ function update(){
  if(!dashing)hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
  if(Math.abs(hero.vx)<.08)hero.vx=0;
  PlatformFactory.advanceMovingPlatforms(world,hero,frame);
+ PlatformFactory.stepLedges(world.skyLedges,hero.support);
  const pressedJump=jump&&!hero.jumpHeld;
  const groundJumped=PlatformFactory.advanceJumpAssist(hero,jump,physics.jump);
  if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump))
@@ -242,7 +243,7 @@ function update(){
  const oldY=hero.y;
  hero.x=Math.max(0,Math.min(world.length-hero.w,hero.x+hero.vx));
  hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
- PlatformFactory.landOnPlatforms(hero,oldY,[...world.platforms,...world.movingPlatforms]);
+ PlatformFactory.landOnPlatforms(hero,oldY,[...world.platforms,...world.movingPlatforms,...world.skyLedges.filter(p=>p.timer>=0)]);
  if(hero.onGround)hero.airJumps=0;
  const unlocked=PlatformFactory.activateCheckpoint(world,hero,checkpointIndex);
  if(unlocked>checkpointIndex){
@@ -398,6 +399,10 @@ function draw(){
   ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
  }
  ctx.globalAlpha=1;
+ for(const p of world.skyLedges){
+  if(p.timer<0)continue;
+  rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
+ }
  for(const p of world.platforms){
   rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
   for(let i=16;i<p.w;i+=35)rect(p.x+i,p.y+32,12,20,palette.stone);

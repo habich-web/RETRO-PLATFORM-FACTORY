@@ -25,6 +25,7 @@ jobs:
           node tests/v011_moving_platform_transfers.test.cjs
           node tests/v04_gameplay.test.cjs
           node tests/browser_runtime.test.cjs
+          node tests/sky_ledge_integration.test.cjs
           node tests/v05_biomes_boss.test.cjs
           node tests/v06_dash_boss.test.cjs
           node tests/v07_campaign.test.cjs

@@ -408,7 +408,7 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
+ return {seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
@@ -608,7 +608,56 @@ function portalBounds(stage){
 function touchesPortal(stage,hero){
  return touchesHazard(hero,portalBounds(stage));
 }
-const api={simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+// Separate random stream keeps existing campaign seeds and contracts stable.
+function skyRoutes(seed,ground){
+ const roll=random(seed^0xb715cf93),ledges=[];
+ for(const start of [0,5,10]){
+  const a=ground[start],b=ground[start+2];
+  const left=a.x+a.w-198,right=b.x+60;
+  const count=Math.ceil((right-left)/152)+1;
+  const peak=165+Math.floor(roll()*44),offset=roll()*.6-.3;
+  for(let i=0;i<count;i++){
+   const t=i/(count-1),arc=Math.sin(Math.PI*t);
+   const rise=87+(peak-87)*arc*(1+offset*(2*t-1));
+   const width=110-start*2+Math.floor(roll()*10);
+   ledges.push({x:Math.round(left+t*(right-left)-width/2),w:width,h:16,
+    y:Math.round(a.y+(b.y-a.y)*t-rise),start,
+    fragile:i>0&&i<count-1&&(i%2===1||start===10),
+    timer:0,prize:i===Math.floor(count/2),claimed:false});
+  }
+ }
+ return ledges;
+}
+function stepLedges(ledges,rider){
+ for(const p of ledges){
+  if(p.timer>0){if(--p.timer===0)p.timer=-150;}
+  else if(p.timer<0)p.timer++;
+  else if(p.fragile&&p===rider)p.timer=54-p.start*2;
+ }
+}
+// Simulate a standing jump with held direction followed by coasting.
+// Both feet must land inside the target. Combat and timed hazards are separate.
+function canJump(a,b,physics){
+ const dir=b.x+b.w/2>=a.x+a.w/2?1:-1;
+ const x=Math.max(a.x,Math.min(a.x+a.w-28,b.x+b.w/2-14));
+ let y=a.y,vy=-physics.jump;
+ for(let f=1;f<=100;f++){
+  const prev=y;
+  vy=Math.min(16,vy+physics.gravity);y+=vy;
+  if(vy<0||prev>b.y||y<b.y)continue;
+  for(let held=0;held<=f;held++){
+   const n=Math.min(held,Math.floor(physics.maxSpeed/physics.accel));
+   const v=Math.min(held*physics.accel,physics.maxSpeed);
+   const travel=physics.accel*n*(n+1)/2+(held-n)*v+
+    v*physics.drag*(1-physics.drag**(f-held))/(1-physics.drag);
+   const landing=x+dir*travel;
+   if(landing>=b.x+2&&landing+28<=b.x+b.w-2)return true;
+  }
+  return false;
+ }
+ return false;
+}
+const api={skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
