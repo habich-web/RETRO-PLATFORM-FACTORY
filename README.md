@@ -109,3 +109,6 @@ The version 0.8 test suite covers **2,025 seeded profile/theme stages**, three h
 ## Project scope
 
 This is a growing original 2D game-generation prototype; it is **not yet** the finished generalized game factory. Subsequent major releases should prioritize larger procedural mechanics libraries, animation systems, character evolution and proper automated browser-playthrough evidence. Reuse only independently authored or appropriately licensed characters, assets, maps, music and sound. No telemetry or online account is required for playing offline.
+
+## Windows offline play
+Download the `platform-factory-browser-prototype` artifact from the latest successful main-branch Platform prototype checks run. Extract it and open `PLAY_GAME.html`. CI regenerates this standalone file from the current source; the checked-in snapshot may be older. No separate JavaScript file is required.
