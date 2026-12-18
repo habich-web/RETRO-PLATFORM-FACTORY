@@ -187,10 +187,12 @@ function completeContract(stage,stats={}){
 // Combo is capped at x5; the clock counts simulation frames.
 function advanceCombo(chain,frame){
  if(!chain||!Number.isInteger(frame)||frame<0)return 0;
+ const count=Number.isInteger(chain.count)&&chain.count>=0?Math.min(5,chain.count):0;
+ const best=Number.isInteger(chain.best)&&chain.best>=0?Math.min(5,chain.best):0;
  chain.count=Number.isInteger(chain.lastFrame)&&frame>=chain.lastFrame&&
-  frame-chain.lastFrame<=120?Math.min(5,(chain.count||0)+1):1;
+  frame-chain.lastFrame<=120?Math.min(5,count+1):1;
  chain.lastFrame=frame;
- chain.best=Math.max(chain.best||0,chain.count);
+ chain.best=Math.max(best,chain.count);
  return chain.count;
 }
 // Pure seeded ambient particles: visual only, never modify physics.
