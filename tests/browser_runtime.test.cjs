@@ -365,3 +365,7 @@ const scenery=boot();
 for(const theme of ['forest','ember','twilight']){
  scenery.read("world.theme="+JSON.stringify(theme)+";world.decorations=[{type:0,x:100,y:300,height:50},{type:1,x:160,y:300},{type:2,x:220,y:300}];camera=0;frame=0;draw();frame=16;draw();camera=100000;draw()");
 }
+
+const wind=boot();
+wind.read("world.biomeDevices=[{kind:'updraft',x:hero.x-100,y:hero.y-100,w:300,h:300}];hero.vy=-12;hero.onGround=false;hero.support=null;update()");
+assert.ok(wind.read('hero.vy < -7'),'Updraft must not brake a strong jump');

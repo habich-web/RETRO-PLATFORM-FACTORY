@@ -308,7 +308,7 @@ function update(){
    if(!d.used){d.used=true;hero.health=Math.min(hero.maxHealth,hero.health+1);status.textContent='Bloom bounce! Recovered one heart.';burst(d.x,d.y,'#a4f6b2',13);}
   }
   if(d.kind==='updraft'&&PlatformFactory.touchesHazard(hero,d)){
-   hero.vy=Math.max(-7,hero.vy-.85);
+   hero.vy=Math.min(hero.vy,Math.max(-7,hero.vy-.85));
    if(hero.onGround){hero.onGround=false;hero.support=null;}
   }
  }
