@@ -400,3 +400,8 @@ assert.equal(dashGuard.read("(()=>{const h={dashFrames:0,dashCooldown:5};return 
 
 const healingCap=boot();
 assert.equal(healingCap.read("(()=>{const h={x:0,y:0,w:20,h:20,health:2.5,maxHealth:3};const s={hearts:[{x:10,y:10},{x:10,y:10}]};return PlatformFactory.collectHearts(s,h)===1&&h.health===3&&!s.hearts[1].got})()"),true);
+
+const cacheGuard=boot();
+assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:Infinity};const s={caches:[{x:0,y:0,w:20,h:20}]};return PlatformFactory.breakCaches(s,h)===0&&!s.caches[0].opened})()"),true);
+assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:1.5};const s={caches:[{x:0,y:0,w:20,h:20}]};return PlatformFactory.breakCaches(s,h)===0&&!s.caches[0].opened})()"),true);
+assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:2};const s={caches:[{x:0,y:0,w:20,h:20}]};return PlatformFactory.breakCaches(s,h)===1&&PlatformFactory.breakCaches(s,h)===0})()"),true);
