@@ -417,3 +417,27 @@ assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1
 const landmarkArt=boot();
 for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
 assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
+
+// Real painter geometry: fixed seed recipe and true attack-state timing.
+const proceduralBoss=boot();
+for(const variant of ['forest','ember','twilight']){
+ const matrix=JSON.parse(proceduralBoss.read(`(()=>{const variant=${JSON.stringify(variant)},style=bossArtRecipe(18484,variant);
+  const original=rect;const base={variant,x:200,y:160,w:56,h:58,health:3,maxHealth:3,hitCooldown:0,attackTimer:0,shots:[]};
+  const states=[['patrol',{}],['windup',{attackTimer:145}],['release',{shots:[{x:193}]}],['hurt',{health:2,hitCooldown:15}]];
+  return JSON.stringify({seedStyle:style,repeat:bossArtRecipe(18484,variant),
+   variations:Array.from({length:64},(_,i)=>bossArtRecipe(i,variant)),
+   boundary:[bossVisualPose({...base,attackTimer:130},0,style).state,bossVisualPose({...base,attackTimer:131},0,style).state,
+    bossVisualPose({...base,health:1,attackTimer:71},0,style).state,bossVisualPose({...base,health:2,hitCooldown:5,attackTimer:115},0,style).state],
+   poses:states.map(([expected,patch])=>{const e={...base,...patch}, before=JSON.stringify(e),painted=[];
+    rect=(x,y,w,h,c)=>painted.push([x-e.x,y-e.y,w,h,c]);try{drawBossSprite(e,20,style);}finally{rect=original;}
+    if(JSON.stringify(e)!==before)throw Error('boss visual mutated state');
+    return {expected,actual:bossVisualPose(e,20,style).state,painted};}),
+   defeated:(()=>{let calls=0;rect=()=>calls++;try{drawBossSprite({...base,defeated:true},20,style);}finally{rect=original;}return calls;})()});})()`));
+ assert.deepEqual(matrix.seedStyle,matrix.repeat);
+ assert.ok(new Set(matrix.variations.map(x=>JSON.stringify(x))).size>16,'many deterministic boss appearance recipes');
+ assert.deepEqual(matrix.boundary,['patrol','windup','windup','windup'],'windup uses actual health-scaled attack period and remains visible during hit recovery');
+ assert.equal(matrix.defeated,0);
+ assert.equal(new Set(matrix.poses.map(x=>JSON.stringify(x.painted.map(r=>r.slice(0,4))))).size,4,'visually distinct boss states');
+ for(const pose of matrix.poses){assert.equal(pose.actual,pose.expected);assert.ok(pose.painted.every(r=>r.slice(0,4).every(Number.isFinite)&&r[2]>0&&r[3]>0));}
+}
+console.log('PASS: seeded boss appearances and four telegraphed poses for all three variants');

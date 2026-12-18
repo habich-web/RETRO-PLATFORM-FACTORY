@@ -434,6 +434,74 @@ function backdropSample(index,layer){
  n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
  return ((n^(n>>>16))>>>0)/4294967296;
 }
+// A seeded art recipe uses its own integer hash, never the level RNG.
+function bossArtRecipe(levelSeed,variant){
+ const tag={forest:0x9e3779b1,ember:0x85ebca6b,twilight:0xc2b2ae35}[variant]||0x9e3779b1;
+ let n=(levelSeed^tag)>>>0;
+ n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
+ n=(n^(n>>>16))>>>0;
+ return {crest:3+(n&3),shoulder:5+((n>>>2)&3),trim:(n>>>4)&1,phase:((n>>>5)&15)*.3926990817};
+}
+// Visual states use the real attack timer and projectile, not a second AI timer.
+function bossVisualPose(e,t,recipe){
+ const period=160+(e.health-3)*30;
+ const windup=e.attackTimer>period-30;
+ const release=Array.isArray(e.shots)&&e.shots.some(s=>!s.gone&&s.x>e.x-22&&s.x<e.x+14);
+ const state=e.defeated?'defeated':windup?'windup':release?'release':e.hitCooldown>0?'hurt':'patrol';
+ const charge=windup?Math.max(0,Math.min(1,(e.attackTimer-(period-30))/30)):0;
+ return {state,charge,gait:Math.round(3*Math.sin(e.x*.3+recipe.phase)),
+  bob:Math.round(Math.sin(t*.12+recipe.phase))};
+}
+function drawBossSprite(e,t,recipe){
+ if(e.defeated||![e.x,e.y,e.w,e.h,e.health,e.maxHealth,e.attackTimer].every(Number.isFinite)||e.maxHealth<=0)return;
+ const pose=bossVisualPose(e,t,recipe),variant=e.variant;
+ const armor=variant==='ember'?['#833747','#f3a156','#ffe3aa']:
+  variant==='twilight'?['#315779','#8ee9ec','#cceaff']:['#376e59','#b6dd86','#edfcbb'];
+ const [plate,trim,light]=armor,ink='#252339',gait=pose.state==='patrol'?pose.gait:0;
+ const compressed=pose.state==='windup'?Math.round(pose.charge*5):pose.state==='hurt'?3:0;
+ const top=compressed+(pose.state==='patrol'?pose.bob:0),shoulder=recipe.shoulder;
+ const paint=(x,y,w,h,c)=>rect(e.x+x,e.y+y,w,h,c);
+ const originalAlpha=ctx.globalAlpha;
+ // Keep the eye and attack source visible on the left, where real shots leave.
+ ctx.globalAlpha=e.hitCooldown>0&&t%6<3?.55:1;
+ paint(6,43+gait,18,15-gait,ink);paint(32,43-gait,18,15+gait,ink);
+ paint(6,54+Math.min(0,gait),20,4,trim);paint(30,54+Math.min(0,-gait),20,4,trim);
+ paint(4,10+top,48,37-top,ink);paint(8,13+top,40,30-top,plate);
+ paint(12,18+top,32,8,trim);paint(14,32,28,8,ink);
+ paint(16,34,24,4,recipe.trim?light:trim);
+ // Variants retain distinctive silhouettes at every animation pose.
+ if(variant==='ember'){
+  paint(1-shoulder,12+top,shoulder+13,20,ink);paint(43,12+top,shoulder+12,20,ink);
+  for(const x of [3,46]){paint(x,6+top-recipe.crest,8,12,trim);paint(x+2,5+top-recipe.crest,4,9,light);}
+  paint(19,1+top,18,11,plate);paint(22,-recipe.crest+top,12,9,trim);
+ }else if(variant==='twilight'){
+  paint(-shoulder,15+top,shoulder+12,12,ink);paint(44,15+top,shoulder+12,12,ink);
+  paint(-shoulder,12+top,10,26,trim);paint(46+shoulder-4,12+top,10,26,trim);
+  paint(16,1+top,24,10,ink);paint(20,-recipe.crest+top,16,10,trim);
+ }else{
+  paint(-shoulder,18+top,shoulder+15,12,plate);paint(41,18+top,shoulder+15,12,plate);
+  paint(11,2+top,11,17,ink);paint(34,2+top,11,17,ink);
+  paint(10,-recipe.crest+top,7,12,trim);paint(39,-recipe.crest+top,7,12,trim);
+  paint(17,1+top,22,10,plate);
+ }
+ paint(9,8+top,34,12,ink);paint(11,11+top,12,5,light);paint(25,11+top,12,5,trim);
+ // Two persistent cracks reveal damage even without relying on color.
+ if(e.health<3){paint(37,23+top,3,11,ink);paint(33,31+top,7,3,ink);}
+ if(e.health<2){paint(17,26+top,3,12,ink);paint(19,35+top,8,3,ink);}
+ if(pose.state==='windup'){
+  const reach=7+Math.round(pose.charge*9),height=6+Math.round(pose.charge*8);
+  paint(-reach,23-height/2,reach+7,height,ink);paint(-reach+2,24-height/2,reach+3,height-2,trim);
+  paint(-reach-2,25-height/2,3+Math.round(pose.charge*4),height-4,light);
+ }else if(pose.state==='release'){
+  paint(-12,18,18,15,trim);paint(-18,20,11,11,light);paint(-23,23,5,5,trim);
+ }else if(pose.state==='hurt'){
+  paint(23,21,10,6,light);paint(29,31,9,3,trim);
+ }else{
+  paint(-3,19+top,11,13,ink);paint(-3,21+top,8,8,trim);
+ }
+ ctx.globalAlpha=Number.isFinite(originalAlpha)?originalAlpha:1;
+ paint(0,-18,e.w,6,'#39243e');paint(0,-18,e.w*Math.max(0,Math.min(1,e.health/e.maxHealth)),6,'#ff8cac');
+}
 function enemyAnimationPhase(t,x){return ((Math.floor(t/6)+Math.floor(x/32))%4+4)%4;}
 function heroFootPose(t,vx,onGround,vy,dashing){
  if(dashing)return [-3,2];
@@ -661,37 +729,7 @@ function draw(){
   rect(shot.x,shot.y,shot.w,shot.h,colors[1]);
   rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,colors[2]);
  }
- if(!guardian.defeated){
-  ctx.globalAlpha=guardian.hitCooldown>0&&frame%6<3?.55:1;
-  const armor=guardian.variant==='ember'?['#833747','#f3a156','#ffe3aa']:
-   guardian.variant==='twilight'?['#315779','#8ee9ec','#cceaff']:
-   ['#376e59','#b6dd86','#edfcbb'];
-  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,armor[0]);
-  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,armor[1]);
-  rect(guardian.x+7,guardian.y-7,12,22,armor[0]);
-  rect(guardian.x+37,guardian.y-7,12,22,armor[0]);
-  if(guardian.variant==='ember'){
-   rect(guardian.x+18,guardian.y-19,10,14,'#ffb04c');
-   rect(guardian.x+30,guardian.y-28,8,24,'#f96b52');
-  }else if(guardian.variant==='twilight'){
-   rect(guardian.x-3,guardian.y+11,8,30,'#74e3ff');
-   rect(guardian.x+52,guardian.y+11,8,30,'#74e3ff');
-  }else{
-   rect(guardian.x+17,guardian.y-19,7,15,'#99de86');
-   rect(guardian.x+31,guardian.y-19,7,15,'#99de86');
-  }
-  rect(guardian.x+14,guardian.y+24,10,9,'#fff0ae');
-  rect(guardian.x+33,guardian.y+24,10,9,'#fff0ae');
-  rect(guardian.x+12,guardian.y+45,guardian.w-24,5,'#d18dda');
-  const period=160+(guardian.health-3)*30;
-  if(guardian.attackTimer>period-30){
-   rect(guardian.x-14,guardian.y+18,18,18,armor[1]);
-   rect(guardian.x-11,guardian.y+22,12,10,armor[2]);
-  }
-  ctx.globalAlpha=1;
-  rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
-  rect(guardian.x,guardian.y-18,guardian.w*guardian.health/guardian.maxHealth,6,'#ff8cac');
- }
+ drawBossSprite(guardian,frame,bossArtRecipe(seed,guardian.variant));
  const portal=PlatformFactory.portalBounds(world);
  const opened=guardian.defeated;
  rect(portal.x,portal.y,portal.w,portal.h,opened?'#4e285c':'#2e364d');

@@ -112,3 +112,6 @@ This is a growing original 2D game-generation prototype; it is **not yet** the f
 
 ## Windows offline play
 Download the `platform-factory-browser-prototype` artifact from the latest successful main-branch Platform prototype checks run. Extract it and open `PLAY_GAME.html`. CI regenerates this standalone file from the current source; the checked-in snapshot may be older. No separate JavaScript file is required.
+
+### Procedural boss appearance (issue #120)
+Original forest, ember and twilight silhouettes are selected deterministically from the level seed without consuming gameplay RNG. Patrol, wind-up, release, hurt and visible damage are derived from the actual enemy state and projectile timing. Arena dimensions, hitboxes, attack frequency and difficulty remain unchanged. The new gallery tests 12 boss poses; this is the visual first slice, not full boss/arena generation.
