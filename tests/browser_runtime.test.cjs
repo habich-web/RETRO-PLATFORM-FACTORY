@@ -375,6 +375,6 @@ assert.equal(motionGuard.read("(()=>{const e={kind:'hopper',x:10,min:0,max:100,d
 assert.equal(motionGuard.read("(()=>{const e={kind:'glider',x:10,min:0,max:100,dir:1,y:20,originY:20,phase:0};return PlatformFactory.advanceEnemy(e,10)&&Number.isFinite(e.y)&&e.x>10})()"),true);
 
 const patrolEdges=boot();
-assert.equal(patrolEdges.read("(()=>{const e={x:99,min:0,max:100,dir:1};PlatformFactory.advanceEnemy(e,0);return e.x<100&&e.dir===-1})()"),true);
+assert.equal(patrolEdges.read("(()=>{const e={x:99,min:0,max:100,dir:1};PlatformFactory.advanceEnemy(e,0);return e.x===100&&e.dir===-1})()"),true);
 assert.equal(patrolEdges.read("(()=>{const e={x:50,min:0,max:100,dir:0};PlatformFactory.advanceEnemy(e,0);return e.x>50&&e.dir===1})()"),true);
 assert.equal(patrolEdges.read("(()=>{const e={x:10,min:10,max:10,dir:-1};PlatformFactory.advanceEnemy(e,0);return e.x===10})()"),true);
