@@ -62,6 +62,17 @@ jobs:
               out.write(f'run_agent={str(bool(selected)).lower()}\n')
           print(f'Selected issue: {selected or "none; no Gemini call"}')
           PY
+      - name: Validate agent prerequisites without exposing secrets
+        if: steps.select.outputs.run_agent == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 -m py_compile tools/gemini_multifile_pilot.py
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY is unavailable to this workflow; configure the repository secret before retrying."
+            exit 1
+          fi
+          echo "Agent syntax and secret presence verified; credentials are not printed."
       - name: Propose scoped multi-file change
         if: steps.select.outputs.run_agent == 'true'
         env:
