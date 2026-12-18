@@ -84,7 +84,17 @@ function resolveEnemyContact(hero,enemy,previousY){
 function advanceEnemyPatrol(enemy,speed){
  if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
     enemy.max<enemy.min||speed<0)return false;
- enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
+ // Recover stationary patrols and reflect overshoot instead of losing movement at edges.
+ const span=enemy.max-enemy.min;
+ if(!Number.isFinite(span))return false;
+ if(span===0){enemy.x=enemy.min;enemy.dir=1;return true;}
+ const period=2*span;
+ if(!Number.isFinite(period))return false;
+ const offset=Math.max(0,Math.min(span,enemy.x-enemy.min));
+ const phase=(enemy.dir<0?period-offset:offset)+(speed%period);
+ const folded=((phase%period)+period)%period;
+ enemy.x=enemy.min+(folded<=span?folded:period-folded);
+ enemy.dir=folded<span?1:-1;
  if(enemy.x<=enemy.min)enemy.dir=1;
  else if(enemy.x>=enemy.max)enemy.dir=-1;
  return true;
