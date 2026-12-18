@@ -52,7 +52,18 @@ def main():
     subprocess.run(["git","add","--",str(target)],check=True)
     subprocess.run(["git","commit","-m",f"agent: bounded improvement for issue #{issue_no}"],check=True)
     subprocess.run(["git","push","origin",f"HEAD:refs/heads/{branch}"],check=True)
-    url=gh("pr","create","--base","main","--head",branch,"--title",f"Agent experiment: issue #{issue_no}","--body",f"Experimental single-edit Gemini proposal for #{issue_no}. Review required. No auto-merge; CI and gameplay validation mandatory.")
+    # Use the repository-qualified API, avoiding interactive gh pr create inference.
+    repo=os.environ["GITHUB_REPOSITORY"]
+    title=f"Agent experiment: issue #{issue_no}"
+    description=f"Experimental single-edit Gemini proposal for #{issue_no}. Review required. No auto-merge; CI and gameplay validation mandatory."
+    payload=json.dumps({"title":title,"head":branch,"base":"main","body":description})
+    try:
+        result=subprocess.run(["gh","api","--method","POST",f"repos/{repo}/pulls","--input","-"],input=payload,text=True,capture_output=True,check=True)
+        url=json.loads(result.stdout)["html_url"]
+    except subprocess.CalledProcessError as exc:
+        # Explicit failure: preserve the pushed branch for recovery, no credentials.
+        print(f"PR creation failed (exit {exc.returncode}); branch preserved: {branch}",file=sys.stderr)
+        raise
     print("Created review-only PR:",url)
 
 if __name__=="__main__":
