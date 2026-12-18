@@ -1,0 +1,29 @@
+name: Critical game bug (startup, crash, unplayable)
+description: Report a game that won't start, crashes, or becomes unplayable
+title: "P1: Game-breaking bug — "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Priority policy: P0 = autonomous-agent blockers; P1 = startup failures, crashes and unplayable regressions; P2 = other defects and improvements. Do not downgrade required checks or disable antivirus."
+  - type: textarea
+    id: observed
+    attributes:
+      label: Game-breaking failure and expected behavior
+      description: Include exact error text, game version, and whether the game fails to start, crashes, or becomes unplayable.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence / reports
+      description: Attach sanitized logs or a reports ZIP, reproduction steps, Windows/browser version, and relevant screenshots. Never include secrets or personal paths.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Fix verification
+      description: Identify regression tests and require existing CI/integrity gates to pass before merge.
+    validations:
+      required: false
