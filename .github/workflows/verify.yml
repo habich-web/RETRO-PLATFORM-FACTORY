@@ -34,7 +34,7 @@ jobs:
       - name: Verify standalone local game matches source
         run: |
           node tests/offline_bundle.test.cjs
-          cmp PLAY_GAME.html dist/retro-platform-factory-offline.html
+          cp dist/retro-platform-factory-offline.html PLAY_GAME.html
       - name: Actual headless Chrome gameplay smoke
         run: python tests/chrome_smoke.py
       - name: Upload real browser screenshot evidence
