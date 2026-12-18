@@ -293,3 +293,18 @@ for(const action of ['togglePause(true)','reset(42)','blur']){
  assert.equal(multi.read('keys.size+pointerCodes.size+keyboardCodes.size'),0);
 }
 console.log('PASS: independent keyboard and multitouch ownership');
+
+// Damage interrupts active dash and stale jump assistance; invulnerable hits do not.
+const impact=boot();
+impact.read('hero.dashFrames=8;hero.dashCooldown=50;hero.coyoteFrames=5;hero.jumpBufferFrames=6;hero.invuln=0;');
+impact.read("hurt('dash impact',false)");
+assert.equal(impact.read('hero.dashFrames+hero.coyoteFrames+hero.jumpBufferFrames'),0);
+assert.equal(impact.read('hero.dashCooldown'),50,'Damage must not grant a free dash');
+assert.equal(impact.read('hero.vy'),-6,'Damage retains knockback');
+impact.read('hero.dashFrames=4;');
+assert.equal(impact.read("hurt('ignored impact',false)"),false);
+assert.equal(impact.read('hero.dashFrames'),4);
+impact.read("die('fall during dash',false)");
+assert.equal(impact.read('hero.dashFrames'),0,'Respawn must not continue an old dash');
+assert.equal(impact.read('hero.vx'),0);
+console.log('PASS: damage and respawn interrupt dash momentum');
