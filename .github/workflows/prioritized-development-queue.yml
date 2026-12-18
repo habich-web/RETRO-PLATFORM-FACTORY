@@ -2,7 +2,7 @@ name: Prioritized development queue
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 */2 * * *'
+    - cron: '*/30 * * * *'
 permissions:
   contents: read
   issues: read
