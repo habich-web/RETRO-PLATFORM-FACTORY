@@ -408,7 +408,7 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- return {seed,profile,theme,platforms,shards,enemies,springs,movingPlatforms,
+ return {seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
 }
 // A checkpoint is earned only when the player lands on its platform and
