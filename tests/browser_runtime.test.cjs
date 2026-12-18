@@ -369,3 +369,7 @@ for(const theme of ['forest','ember','twilight']){
 const wind=boot();
 wind.read("world.biomeDevices=[{kind:'updraft',x:hero.x-100,y:hero.y-100,w:300,h:300}];hero.vy=-12;hero.onGround=false;hero.support=null;update()");
 assert.ok(wind.read('hero.vy < -7'),'Updraft must not brake a strong jump');
+
+const motionGuard=boot();
+assert.equal(motionGuard.read("(()=>{const e={kind:'hopper',x:10,min:0,max:100,dir:1,y:20,originY:20,phase:NaN};return !PlatformFactory.advanceEnemy(e,10)&&e.x===10&&e.y===20})()"),true);
+assert.equal(motionGuard.read("(()=>{const e={kind:'glider',x:10,min:0,max:100,dir:1,y:20,originY:20,phase:0};return PlatformFactory.advanceEnemy(e,10)&&Number.isFinite(e.y)&&e.x>10})()"),true);
