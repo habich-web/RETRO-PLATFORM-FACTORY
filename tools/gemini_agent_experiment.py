@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded, manual-only Gemini code change. No shell commands from model output."""
-import json, os, pathlib, subprocess, sys, urllib.request, urllib.error
+import json, os, pathlib, subprocess, sys, time, urllib.request, urllib.error
 
 def gh(*args):
     return subprocess.check_output(["gh",*args],text=True).strip()
@@ -24,7 +24,19 @@ def main():
     body=json.dumps({"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"temperature":0.1,"maxOutputTokens":1300,"responseMimeType":"application/json"}}).encode()
     model=os.environ.get("GEMINI_MODEL","gemini-2.5-flash")
     req=urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",data=body,headers={"Content-Type":"application/json","x-goog-api-key":os.environ["GEMINI_API_KEY"]})
-    with urllib.request.urlopen(req,timeout=45) as response: data=json.load(response)
+    # Retry only transient service failures; never retry auth, quota or invalid requests.
+    data=None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req,timeout=45) as response:
+                data=json.load(response)
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (500, 502, 503, 504) or attempt == 2:
+                raise
+            delay=(5, 15)[attempt]
+            print(f"Gemini temporary HTTP {exc.code}; retry {attempt+1}/2 after {delay}s.",flush=True)
+            time.sleep(delay)
     answer=data["candidates"][0]["content"]["parts"][0]["text"]
     change=json.loads(answer)
     old,new=change.get("old",""),change.get("new","")
