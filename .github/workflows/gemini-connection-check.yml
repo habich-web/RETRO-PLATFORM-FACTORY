@@ -35,7 +35,7 @@ jobs:
           try:
               with urllib.request.urlopen(request,timeout=15) as response:
                   if response.status != 200: raise RuntimeError("Unexpected API response")
-              models=json.load(response).get("models",[])
+                  models=json.load(response).get("models",[])
               eligible=[m.get("name","") for m in models if "generateContent" in m.get("supportedGenerationMethods",[])]
               result="PASS: Gemini API connection works; no generation performed."
               result += "\nAvailable generation models: " + (", ".join(eligible[:30]) if eligible else "none listed")
