@@ -409,3 +409,7 @@ assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:2};con
 assert.equal(cacheGuard.read("(()=>{const c={count:Infinity,best:NaN,lastFrame:1};return PlatformFactory.advanceCombo(c,2)===1&&c.best===1})()"),true);
 assert.equal(cacheGuard.read("(()=>{const c={count:5,best:9,lastFrame:1};return PlatformFactory.advanceCombo(c,2)===5&&c.best===5})()"),true);
 assert.equal(cacheGuard.read("(()=>{const c={count:3,best:4,lastFrame:1};return PlatformFactory.advanceCombo(c,122)===1&&c.best===4})()"),true);
+
+const carrierGuard=boot();
+assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1,phase:NaN,range:20};const h={x:15,y:0,w:10,h:20,onGround:true,support:m};PlatformFactory.advanceMovingPlatforms({length:200,movingPlatforms:[m]},h,1);return h.x===15&&m.x===10})()"),true);
+assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1,phase:0,range:20};const h={x:15,y:0,w:10,h:20,onGround:true,support:m};PlatformFactory.advanceMovingPlatforms({length:200,movingPlatforms:[m]},h,1);return m.x>10&&Math.abs(h.x-m.x-5)<1e-8})()"),true);
