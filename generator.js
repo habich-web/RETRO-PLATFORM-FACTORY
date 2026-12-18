@@ -147,7 +147,7 @@ function collectHearts(stage,hero){
 // Optional, seeded secret caches give each route a side objective. They open
 // only after a genuine dash intersects them, not from approaching or hovering.
 function breakCaches(stage,hero){
- if(!stage||!Array.isArray(stage.caches)||!hero||!(hero.dashFrames>0))return 0;
+ if(!stage||!Array.isArray(stage.caches)||!hero||!Number.isInteger(hero.dashFrames)||hero.dashFrames<=0)return 0;
  let n=0;
  for(const cache of stage.caches){
   if(cache.opened)continue;
