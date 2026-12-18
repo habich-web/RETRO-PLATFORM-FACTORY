@@ -390,3 +390,6 @@ routeMarkers.read('drawMinimap();world.movingPlatforms=[];drawMinimap()');
 
 const ridgeArt=boot();
 for(const theme of ['forest','ember','twilight']){ridgeArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
+
+const carrierArt=boot();
+carrierArt.read('world.skyLedges=[{x:100,y:200,w:32,h:8,timer:1,fragile:true},{x:140,y:200,w:4,h:2,timer:1,fragile:false}];world.movingPlatforms=[{x:200,y:300,w:60,h:14},{x:280,y:300,w:8,h:4}];frame=0;draw();frame=12;draw()');
