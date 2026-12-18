@@ -112,3 +112,6 @@ This is a growing original 2D game-generation prototype; it is **not yet** the f
 
 ## Windows offline play
 Download the `platform-factory-browser-prototype` artifact from the latest successful main-branch Platform prototype checks run. Extract it and open `PLAY_GAME.html`. CI regenerates this standalone file from the current source; the checked-in snapshot may be older. No separate JavaScript file is required.
+
+### Enemy silhouettes and animation (issue #79)
+Runner patrol gait follows locomotion; hoppers compress near ground contact and gliders flap in seeded phase. Each archetype has a distinct silhouette, directional visor and mirrored pose. Rendering does not change hitboxes, enemy physics or combat. The runtime regression compares geometry without color and verifies deterministic animation, mirrored poses and defeated-enemy visibility.

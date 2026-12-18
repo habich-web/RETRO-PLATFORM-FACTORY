@@ -174,3 +174,60 @@ with tempfile.TemporaryDirectory() as tmp:
             sys.exit(f"FAIL: standalone file startup: {theme}")
     (OUT / "standalone-startup.json").write_text(json.dumps({"file_url": True, "external_generator": False, "themes_passed": 3}), encoding="utf-8")
     print("PASS: isolated standalone HTML startup across all three biomes")
+
+# Render the real enemy painter on the actual Chrome Canvas at three poses.
+# Assert color-independent silhouettes, bounded sprite pixels and changing poses;
+# export the exact tested canvas instead of relying on window-scroll screenshots.
+import base64
+import struct
+enemy_gallery = r"""
+<script>
+(() => {
+ const report = document.createElement('pre');
+ report.id = 'enemy-gallery-result';
+ document.body.append(report);
+ try {
+  camera=0;ctx.fillStyle='#192037';ctx.fillRect(0,0,W,H);
+  const palette=PlatformFactory.THEMES.forest, results=[];
+  for(const [row,kind] of ['runner','hopper','glider'].entries()){
+   const signatures=[];
+   for(let col=0;col<3;col++){
+    const x=70+col*290,y=75+row*150;
+    const e={kind,x,y,originY:y+(kind==='hopper'?col*17:0),phase:.35,dir:1};
+    if(kind==='runner')e.x+=col*8;
+    drawEnemySprite(e,palette,col*7);
+    const pixels=ctx.getImageData(x-16,y-14,84,56).data;
+    let painted=0,signature='';
+    for(let i=0;i<pixels.length;i+=4){
+     const visible=pixels[i]!==25||pixels[i+1]!==32||pixels[i+2]!==55;
+     if(visible)painted++;
+     signature+=visible?'1':'0';
+    }
+    if(painted<250||painted>2000)throw Error(kind+' invalid sprite pixels '+painted);
+    signatures.push(signature);
+    results.push({kind,pose:col,painted});
+   }
+   if(new Set(signatures).size<2)throw Error(kind+' animation did not change');
+  }
+  report.textContent=JSON.stringify({results,png:document.querySelector('#game').toDataURL('image/png').split(',')[1]});
+ }catch(error){report.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'enemy-gallery.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    page.write_text((ROOT / 'index.html').read_text(encoding='utf-8').replace('</html>', enemy_gallery + '</html>'), encoding='utf-8')
+    dom = run(['--dump-dom'], page.as_uri()).stdout
+    match = re.search(r'<pre id="enemy-gallery-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('{'):
+        sys.exit('FAIL: Chrome enemy gallery: ' + (match[1][:500] if match else 'missing result'))
+    gallery = json.loads(match[1])
+    if len(gallery['results']) != 9:
+        sys.exit('FAIL: incomplete enemy pose matrix')
+    png = base64.b64decode(gallery.pop('png'), validate=True)
+    if png[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', png[16:24]) != (960, 540):
+        sys.exit('FAIL: enemy Canvas PNG format/dimensions')
+    (OUT / 'enemy-poses.png').write_bytes(png)
+    (OUT / 'enemy-poses.json').write_text(json.dumps(gallery, indent=2))
+    print('PASS: Chrome Canvas enemy silhouette and motion, 9 pose samples')

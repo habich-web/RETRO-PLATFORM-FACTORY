@@ -342,10 +342,6 @@ assert.ok(backdrop.read('backdropSample(-2,2)>=0 && backdropSample(-2,2)<1'));
 backdrop.read('camera=100000;draw()');
 
 const enemyArt=boot();
-assert.equal(enemyArt.read('enemyAnimationPhase(0,0)'),0);
-assert.equal(enemyArt.read('enemyAnimationPhase(6,0)'),1);
-assert.equal(enemyArt.read('enemyAnimationPhase(24,0)'),0);
-assert.ok(enemyArt.read('enemyAnimationPhase(0,-32)>=0'));
 enemyArt.read('draw()');
 
 const poses=boot();
@@ -417,3 +413,29 @@ assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1
 const landmarkArt=boot();
 for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
 assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
+
+// Capture the actual game's rectangle stream, not a second implementation.
+for(const theme of ['forest','ember','twilight']){
+ const matrix=enemyArt.read(`(()=>{const original=rect, palette=PlatformFactory.THEMES[${JSON.stringify(theme)}];
+  const capture=(e,t)=>{const painted=[];rect=(x,y,w,h,c)=>painted.push([x-e.x,y-e.y,w,h,c]);
+   try{const before=JSON.stringify(e);drawEnemySprite(e,palette,t);
+    if(JSON.stringify(e)!==before)throw Error('Enemy animation modified physics');
+    return painted;}finally{rect=original;}};
+  return JSON.stringify(['runner','hopper','glider'].map(kind=>{
+   const e={kind,x:100,y:100,originY:100,dir:1,phase:.35};
+   const a=capture(e,0),b=capture({...e,x:115,y:80},14),again=capture(e,0);
+   const mirror=capture({...e,dir:-1},0);
+   return {a,b,again,mirror,dead:capture({...e,defeated:true},0)};
+  }));})()`);
+ const poses=JSON.parse(matrix);
+ const signatures=poses.map(p=>JSON.stringify(p.a.map(r=>r.slice(0,4))));
+ assert.equal(new Set(signatures).size,3,'Enemy silhouette must differ without color');
+ for(const p of poses){
+  assert.deepEqual(p.a,p.again,'Animation must be deterministic');
+  assert.notDeepEqual(p.a,p.b,'Archetype must animate');
+  assert.deepEqual(p.a.map(([x,y,w,h,c])=>[34-x-w,y,w,h,c]),p.mirror,'Facing must mirror exactly');
+  assert.ok(p.a.concat(p.b).every(r=>r.slice(0,4).every(Number.isFinite)&&r[2]>0&&r[3]>0));
+  assert.deepEqual(p.dead,[],'Defeated enemy must stay hidden');
+ }
+}
+console.log('PASS: 3 procedural enemy archetypes across 3 themes, stable hitboxes and mirrored poses');
