@@ -13,7 +13,8 @@ function boot(){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
   const listeners=new Map();
-  return {value,textContent:'',tagName:'BUTTON',dataset:{},listeners,
+  return {value,textContent:'',tagName:'BUTTON',dataset:{},style:{},classList:{toggle(){}},listeners,
+   setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0}},
    addEventListener(type,fn){listeners.set(type,fn)},
    fire(type,data={}){listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
  }
@@ -27,13 +28,15 @@ function boot(){
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
  for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
+ nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
  });
  let nextFrame=null;
- const window={addEventListener:(name,fn)=>events.set(name,fn)};
+ const window={setTimeout(){},addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
   querySelector:(selector)=>nodes.get(selector),
@@ -320,3 +323,13 @@ assert.equal(retryHealth.read('campaignLevel'),1);
 retryHealth.read('hero.health=1');retryHealth.key('KeyT');
 assert.equal(retryHealth.read('hero.health'),2,'Repeated retry retains stage entry health');
 console.log('PASS: stage retry restores entry health');
+
+const modern=boot(),stick=modern.nodes.get('#mobile-stick'),action=modern.nodes.get('#mobile-action');
+stick.fire('pointerdown',{clientX:50,clientY:50});stick.fire('pointermove',{clientX:90,clientY:50});assert.ok(modern.read("keys.has('ArrowRight')"));modern.key('ArrowRight');stick.fire('pointercancel');assert.ok(modern.read("keys.has('ArrowRight')"),'Keyboard ownership survives touch cancellation');modern.events.get('keyup')({code:'ArrowRight'});assert.equal(modern.read("keys.has('ArrowRight')"),false);action.fire('pointerdown',{clientX:50,clientY:50});action.fire('pointermove',{clientX:95,clientY:50});assert.ok(modern.read("keys.has('ShiftLeft')"));action.fire('pointerup');assert.equal(modern.read("keys.has('ShiftLeft')"),false);
+
+// A quick left swipe must retain its direction even after release.
+const swipe=boot(),zone=swipe.nodes.get('#mobile-action');
+zone.fire('pointerdown',{clientX:90,clientY:50});zone.fire('pointermove',{clientX:40,clientY:50});zone.fire('pointerup');
+assert.equal(swipe.read('pendingSwipe'),-1);swipe.frames(60,4);assert.equal(swipe.read('hero.dashDir'),-1);
+const tap=boot(),tapZone=tap.nodes.get('#mobile-action');tapZone.fire('pointerdown',{clientX:50,clientY:50});tapZone.fire('pointerup');assert.equal(tap.read('pendingTap'),true);tap.frames(60,4);assert.equal(tap.read('pendingTap'),false);
+const blur=boot(),blurStick=blur.nodes.get('#mobile-stick');blurStick.fire('pointerdown',{clientX:50,clientY:50});blurStick.fire('pointermove',{clientX:90,clientY:50});blur.events.get('blur')();assert.equal(blur.read('stickPointer'),null);assert.equal(blur.read("keys.has('ArrowRight')"),false);
