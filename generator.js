@@ -139,7 +139,7 @@ function collectHearts(stage,hero){
  for(const heart of stage.hearts){
   if(heart.got)continue;
   if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<(hero.maxHealth||3)){
-   heart.got=true;hero.health++;healed++;
+   heart.got=true;hero.health=Math.min(hero.maxHealth||3,hero.health+1);healed++;
   }
  }
  return healed;

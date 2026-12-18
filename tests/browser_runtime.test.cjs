@@ -397,3 +397,6 @@ carrierArt.read('world.skyLedges=[{x:100,y:200,w:32,h:8,timer:1,fragile:true},{x
 assert.equal(dashGuard.read("(()=>{const h={dashFrames:Infinity,dashCooldown:Infinity};return PlatformFactory.activateDash(h,1)&&h.dashFrames===11})()"),true);
 assert.equal(dashGuard.read("(()=>{const h={dashFrames:1.5,dashDir:1,vy:0};return !PlatformFactory.stepDash(h)&&h.dashFrames===0})()"),true);
 assert.equal(dashGuard.read("(()=>{const h={dashFrames:0,dashCooldown:5};return !PlatformFactory.activateDash(h,1)&&h.dashCooldown===5})()"),true);
+
+const healingCap=boot();
+assert.equal(healingCap.read("(()=>{const h={x:0,y:0,w:20,h:20,health:2.5,maxHealth:3};const s={hearts:[{x:10,y:10},{x:10,y:10}]};return PlatformFactory.collectHearts(s,h)===1&&h.health===3&&!s.hearts[1].got})()"),true);
