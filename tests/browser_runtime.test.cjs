@@ -5,7 +5,8 @@ const vm=require('node:vm');
 const path=require('node:path');
 const PlatformFactory=require('../generator.js');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
-const inline=html.match(/<script>\s*([\s\S]*?)<\/script>/);
+const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
+const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
 function boot(){
