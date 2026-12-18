@@ -13,7 +13,8 @@ function boot(){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
   const listeners=new Map();
-  return {value,textContent:'',tagName:'BUTTON',dataset:{},listeners,
+  return {value,textContent:'',tagName:'BUTTON',dataset:{},style:{},listeners,
+   setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:200,height:110}},
    addEventListener(type,fn){listeners.set(type,fn)},
    fire(type,data={}){listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
  }
@@ -27,15 +28,18 @@ function boot(){
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
  for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
+ nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
  });
  let nextFrame=null;
- const window={addEventListener:(name,fn)=>events.set(name,fn)};
+ const window={setTimeout(fn){return 1},addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
+  getElementById:id=>nodes.get('#'+id),
   querySelector:(selector)=>nodes.get(selector),
   querySelectorAll:(selector)=>selector==='[data-key]'?touch:[],
   addEventListener:(name,fn)=>events.set('document:'+name,fn)
@@ -309,3 +313,15 @@ impact.read("die('fall during dash',false)");
 assert.equal(impact.read('hero.dashFrames'),0,'Respawn must not continue an old dash');
 assert.equal(impact.read('hero.vx'),0);
 console.log('PASS: damage and respawn interrupt dash momentum');
+
+const modern=boot(), stick=modern.nodes.get('#mobile-stick'), action=modern.nodes.get('#mobile-action');
+stick.fire('pointerdown',{clientX:50,clientY:50});
+stick.fire('pointermove',{clientX:90,clientY:50});
+assert.ok(modern.read("keys.has('ArrowRight')"),'Modern stick moves right');
+stick.fire('pointercancel');
+assert.equal(modern.read("keys.has('ArrowRight')"),false,'Cancelled stick releases movement');
+action.fire('pointerdown',{clientX:50,clientY:50});
+action.fire('pointermove',{clientX:95,clientY:50});
+assert.ok(modern.read("keys.has('ShiftLeft')"),'Swipe requests dash');
+action.fire('pointerup');
+assert.equal(modern.read("keys.has('ShiftLeft')"),false,'Released swipe clears dash');
