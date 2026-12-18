@@ -1,0 +1,35 @@
+name: Build Android-friendly offline HTML
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'generator.js'
+      - 'tools/build_offline.cjs'
+      - 'tests/offline_bundle.test.cjs'
+      - '.github/workflows/offline-html.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run existing browser and generator checks
+        run: |
+          node tests/generator.test.cjs
+          node tests/browser_runtime.test.cjs
+      - name: Build and verify self-contained HTML
+        run: node tests/offline_bundle.test.cjs
+      - name: Upload single-file Android build
+        uses: actions/upload-artifact@v4
+        with:
+          name: retro-platform-factory-android-offline
+          path: dist/retro-platform-factory-offline.html
+          if-no-files-found: error
+          retention-days: 14
