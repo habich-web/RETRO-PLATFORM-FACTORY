@@ -1,0 +1,1519 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retro Platform Factory — Prototype</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#13112c;color:#f4edff}
+body{display:flex;align-items:center;justify-content:center;padding:12px}
+main{width:min(97vw,1050px)}
+h2{font-size:clamp(18px,3vw,26px);margin:7px 0 12px;letter-spacing:1px}
+small{font-size:14px;color:#c5b2ed}
+.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+label{display:flex;align-items:center;gap:5px;font-size:14px}
+button,input,select{font:inherit;border:1px solid #8c74bd;background:#292448;color:#fff;padding:7px 10px;border-radius:6px}
+button{cursor:pointer;background:#48316e}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffe394}
+button:hover{background:#655092}
+input{width:125px}
+canvas{display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated;border:3px solid #b59bdc;border-radius:4px;background:#71bce8;box-shadow:0 0 0 2px #211b3e,0 12px 28px rgba(0,0,0,.36)}
+p{margin:8px 0;font-size:14px}
+kbd{background:#343053;padding:2px 6px;border-radius:3px}
+#status{min-height:20px;color:#ffdd97}
+.touch-controls{display:none;gap:10px;justify-content:space-between;margin:9px 0;touch-action:none;user-select:none}
+.touch-controls button{min-width:80px;min-height:64px;font-weight:bold;font-size:22px;touch-action:none}
+.touch-controls [data-key="Space"]{min-width:115px;background:#a45a54}
+.touch-controls [data-key="ShiftLeft"]{min-width:96px;background:#307b8e}
+@media (max-width:660px){.touch-controls button{min-width:64px;min-height:58px}.touch-controls [data-key="Space"]{min-width:90px}}
+@media (pointer:coarse){.touch-controls{display:flex}body{align-items:flex-start}}
+/* Alternative thumb-friendly controls; legacy buttons remain selectable. */
+.mobile-input-mode{display:none;margin:8px 0}
+@media(pointer:coarse){.mobile-input-mode{display:block}}
+.touch-controls.modern{display:none}
+@media(pointer:coarse){.touch-controls.modern{display:flex;gap:12px;align-items:stretch}}
+.modern .stick-zone{position:relative;flex:1;min-height:110px;border:2px solid #7e7ba8;border-radius:16px;background:#252744;touch-action:none;overflow:hidden}
+.modern .stick-base{position:absolute;width:76px;height:76px;border-radius:50%;border:2px solid #b7b2dc;background:#45446b;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.modern .stick-knob{position:absolute;width:38px;height:38px;border-radius:50%;background:#c5d9ff;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.modern .action-zone{flex:1;min-height:110px;border:2px solid #d78d8d;border-radius:16px;background:#653f5e;color:white;font-size:19px;font-weight:bold;touch-action:none;user-select:none}
+@media(pointer:coarse){.touch-controls.legacy{display:none}}
+
+@media(pointer:coarse){.touch-controls.modern,.touch-controls.legacy{display:none}.touch-controls.selected{display:flex}}
+</style>
+
+<main>
+<h2>RETRO PLATFORM FACTORY <small>— prototype 0.9</small></h2>
+<div class="toolbar">
+<label>Movement <select id="profile"><option value="precision">Precision</option><option value="momentum">Momentum</option><option value="explorer">Explorer</option></select></label>
+<label>World <select id="theme"><option value="forest">Verdant Ruins</option><option value="ember">Ember Canyons</option><option value="twilight">Twilight Peaks</option></select></label>
+<label>Mode <select id="mode"><option value="campaign">3-World Campaign</option><option value="single">Single Stage</option></select></label>
+<label>Hero <select id="hero-class" aria-label="Playable hero">
+<option value="strider">Strider — Fast Dash</option>
+<option value="skybound">Skybound — Double Jump</option>
+<option value="bulwark">Bulwark — Five Hearts</option>
+</select></label>
+<label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
+</div>
+<canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
+<label class="mobile-input-mode">Touch controls <select id="mobile-control-mode" aria-label="Touch control layout"><option value="modern">Floating stick + swipe dash</option><option value="classic">Classic buttons</option></select></label>
+<div class="touch-controls modern" id="modern-touch-controls" aria-label="Modern touch controls">
+<div class="stick-zone" id="mobile-stick" aria-label="Floating movement joystick"><div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div></div>
+<button class="action-zone" id="mobile-action" aria-label="Tap to jump, swipe left or right to dash">TAP JUMP<br>SWIPE DASH</button>
+</div>
+<div class="touch-controls legacy" aria-label="Touch controls">
+<button data-key="ArrowLeft" aria-label="Move left">◀</button>
+<button data-key="ArrowRight" aria-label="Move right">▶</button>
+<button data-key="Space" aria-label="Jump">JUMP</button>
+<button data-key="ShiftLeft" aria-label="Dash">DASH</button>
+</div>
+<p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · <kbd>M</kbd>: route map · Gamepad supported</p>
+<p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
+</main>
+
+<div id="startup-diagnostic" role="alert" style="display:none;margin:10px 0;padding:12px;border:2px solid #ffb86c;border-radius:8px;background:#302139;color:#fff;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+<script>
+(function(){
+ 'use strict';
+ var panel=document.getElementById('startup-diagnostic');
+ var failures=[];
+ function report(message){
+  if(failures.indexOf(message)<0)failures.push(message);
+  panel.style.display='block';
+  panel.textContent='Game startup diagnostic\n'+failures.join('\n')+
+   '\n\nKeep index.html and generator.js together in the extracted folder. If this persists, share the message above.';
+ }
+ window.addEventListener('error',function(e){
+  var target=e.target;
+  if(target&&target.tagName==='SCRIPT'){
+   report('Could not load script: '+(target.getAttribute('src')||'unknown'));
+  }else if(e.message){
+   report('JavaScript error: '+e.message+(e.filename?' ('+e.filename.split('/').pop()+':'+e.lineno+')':''));
+  }
+ },true);
+ window.addEventListener('unhandledrejection',function(e){
+  report('Unhandled promise rejection: '+String(e.reason&&e.reason.message||e.reason||'unknown'));
+ });
+ window.setTimeout(function(){
+  if(typeof window.PlatformFactory==='undefined'){
+   report('PlatformFactory is unavailable. generator.js may be missing or blocked.');
+  }
+  var canvas=document.getElementById('game');
+  if(!canvas||!canvas.getContext('2d'))report('2D canvas is unavailable in this browser.');
+ },1500);
+})();
+</script>
+<script>
+/* Original, dependency-free procedural platform game generator. */
+(function(root){
+'use strict';
+const PROFILES={
+  precision:{label:'Precision',accel:1.7,drag:.72,maxSpeed:4.5,jump:13.5,gravity:.66},
+  momentum:{label:'Momentum',accel:.58,drag:.94,maxSpeed:8.2,jump:14.3,gravity:.64},
+  explorer:{label:'Explorer',accel:1.1,drag:.79,maxSpeed:5.4,jump:15,gravity:.56}
+};
+// Playable archetypes are orthogonal to the movement profiles. Keep their
+// capabilities data-driven so generated games can reuse them later.
+const HEROES={
+ strider:{label:'Strider',health:3,airJumps:0,dashFrames:13,dashCooldown:70,color:'#efaa5d',trim:'#f0609b'},
+ skybound:{label:'Skybound',health:3,airJumps:1,dashFrames:11,dashCooldown:100,color:'#95dbff',trim:'#7f83ff'},
+ bulwark:{label:'Bulwark',health:5,airJumps:0,dashFrames:9,dashCooldown:120,color:'#d4cead',trim:'#ffb56a'}
+};
+function heroLoadout(heroId){
+ const cfg=HEROES[heroId];
+ if(!cfg)throw Error('Unknown hero class');
+ return {heroClass:heroId,health:cfg.health,maxHealth:cfg.health,
+  maxAirJumps:cfg.airJumps,airJumps:0,dashDuration:cfg.dashFrames,
+  dashRecovery:cfg.dashCooldown};
+}
+// Called on a rising jump press AFTER the coyote/buffer jump helper.
+// Allows one optional midair jump only to Skybound and never auto-repeats.
+function airborneJump(hero,jumpPressed,impulse,groundJumped=false){
+ if(!hero||!jumpPressed||groundJumped||hero.onGround||
+    !Number.isFinite(impulse)||impulse<=0||!Number.isInteger(hero.maxAirJumps)||
+    !Number.isInteger(hero.airJumps)||hero.airJumps>=hero.maxAirJumps||hero.coyoteFrames>0)return false;
+ hero.airJumps++;
+ hero.vy=-impulse*.84;hero.jumpBufferFrames=0;
+ return true;
+}
+const THEMES={
+  forest:{sky:['#53419a','#80b8dd','#d6f1e6'],mountain:'#7466a6',earth:'#8d5c60',grass:'#59b57c',stone:'#b37b73',gem:'#ffd477',enemy:'#563e8e'},
+  ember:{sky:['#391d4b','#a74c64','#f9ae7e'],mountain:'#6d365d',earth:'#654052',grass:'#ee9263',stone:'#a35d65',gem:'#a8fff3',enemy:'#382a65'},
+  twilight:{sky:['#152e52','#476e91','#b0b6d8'],mountain:'#394e76',earth:'#445575',grass:'#7bc4c4',stone:'#697d9e',gem:'#ffd3f5',enemy:'#5b356d'}
+};
+// Campaign stages retain one reproducible base seed while visiting all three
+// world themes. Stage 1 intentionally preserves the original user's seed.
+function campaignStageSeed(baseSeed,index){
+ if(!Number.isInteger(baseSeed)||baseSeed<0||baseSeed>4294967295||
+    !Number.isInteger(index)||index<0||index>=3)throw Error('Invalid campaign stage');
+ if(index===0)return baseSeed;
+ return (Math.imul(baseSeed^(index===1?0x9e3779b9:0x7f4a7c15),1664525)+1013904223)>>>0;
+}
+function campaignStageTheme(firstTheme,index){
+ const keys=Object.keys(THEMES),start=keys.indexOf(firstTheme);
+ if(start<0||!Number.isInteger(index)||index<0||index>=3)
+  throw Error('Invalid campaign theme');
+ return keys[(start+index)%keys.length];
+}
+function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+// Input grace windows keep late and early jump presses responsive at 60 FPS.
+function advanceJumpAssist(hero,jump,impulse){
+ if(hero.onGround)hero.coyoteFrames=6;
+ else hero.coyoteFrames=Math.max(0,(hero.coyoteFrames||0)-1);
+ if(jump&&!hero.jumpHeld)hero.jumpBufferFrames=7;
+ else hero.jumpBufferFrames=Math.max(0,(hero.jumpBufferFrames||0)-1);
+ hero.jumpHeld=jump;
+ if(hero.jumpBufferFrames>0&&hero.coyoteFrames>0){
+  hero.vy=-impulse;hero.onGround=false;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+  return true;
+ }
+ return false;
+}
+// Distinguish a deliberate falling stomp from a side or underside collision.
+// No mutation here: the browser can apply bounce, reward, or a safe respawn.
+function resolveEnemyContact(hero,enemy,previousY){
+ if(!hero||!enemy||enemy.defeated)return null;
+ if(![hero.x,hero.y,hero.w,hero.h,hero.vy,enemy.x,enemy.y,previousY]
+    .every(Number.isFinite)||hero.w<=0||hero.h<=0)return null;
+ const ew=enemy.w===undefined?34:enemy.w,eh=enemy.h===undefined?26:enemy.h;
+ if(!Number.isFinite(ew)||!Number.isFinite(eh)||ew<=0||eh<=0)return null;
+ if(!(hero.x<enemy.x+ew&&hero.x+hero.w>enemy.x&&
+      hero.y<enemy.y+eh&&hero.y+hero.h>enemy.y))return null;
+ // Contact must begin above the enemy; landing within six pixels of its top
+ // absorbs float rounding without allowing side impacts to count as stomps.
+ if(hero.vy>0&&previousY+hero.h<=enemy.y+6&&hero.y+hero.h>=enemy.y)
+  return 'stomp';
+ return 'hit';
+}
+// Patrol enemies stay inside their declared travel corridor even at the
+// turning frame, so an edge patrol cannot step into an adjoining gap.
+function advanceEnemyPatrol(enemy,speed){
+ if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
+    enemy.max<enemy.min||speed<0)return false;
+ enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
+ if(enemy.x<=enemy.min)enemy.dir=1;
+ else if(enemy.x>=enemy.max)enemy.dir=-1;
+ return true;
+}
+// Distinct movement patterns remain deterministic even after retrying a seed.
+// Runner patrols the floor, hopper jumps periodically, glider patrols in midair.
+function advanceEnemy(enemy,frame,profile='precision'){
+ if(!enemy||!Number.isFinite(frame)||!PROFILES[profile])return false;
+ const kind=enemy.kind||'runner';
+ if(!['runner','hopper','glider'].includes(kind))return false;
+ const speed=kind==='glider'?1.8:kind==='hopper'?1.1:profile==='momentum'?1.9:1.3;
+ if(!advanceEnemyPatrol(enemy,speed))return false;
+ if(kind==='hopper')enemy.y=enemy.originY-Math.abs(Math.sin(frame*.052+enemy.phase))*34;
+ if(kind==='glider')enemy.y=enemy.originY+Math.sin(frame*.039+enemy.phase)*22;
+ return true;
+}
+function isVentActive(device,frame){
+ return Boolean(device&&device.kind==='vent'&&Number.isFinite(device.phase)&&Number.isFinite(frame)&&
+  ((Math.floor(frame)+device.phase)%150+150)%150<68);
+}
+// An optional burst of horizontal speed with a cooldown, useful for dodging
+// guardians and reaching optional high ledges. Do not silently auto-repeat.
+function activateDash(hero,direction){
+ if(!hero||!Number.isFinite(direction)||direction===0||
+    (hero.dashCooldown||0)>0||(hero.dashFrames||0)>0)return false;
+ hero.dashDir=Math.sign(direction);
+ hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
+ hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
+ return true;
+}
+function stepDash(hero){
+ if(!hero)return false;
+ hero.dashCooldown=Math.max(0,(hero.dashCooldown||0)-1);
+ if((hero.dashFrames||0)<=0)return false;
+ hero.dashFrames--;
+ hero.vx=hero.dashDir*11.5;
+ hero.vy=Math.min(hero.vy,1.3);
+ return true;
+}
+// Bonus healing items are consumed only if the player needs health.
+function collectHearts(stage,hero){
+ if(!stage||!Array.isArray(stage.hearts)||!hero||!Number.isFinite(hero.health)||
+    hero.health>=(hero.maxHealth||3))return 0;
+ let healed=0;
+ for(const heart of stage.hearts){
+  if(heart.got)continue;
+  if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<(hero.maxHealth||3)){
+   heart.got=true;hero.health++;healed++;
+  }
+ }
+ return healed;
+}
+// Optional, seeded secret caches give each route a side objective. They open
+// only after a genuine dash intersects them, not from approaching or hovering.
+function breakCaches(stage,hero){
+ if(!stage||!Array.isArray(stage.caches)||!hero||!(hero.dashFrames>0))return 0;
+ let n=0;
+ for(const cache of stage.caches){
+  if(cache.opened)continue;
+  if(touchesHazard(hero,cache)){cache.opened=true;n++;}
+ }
+ return n;
+}
+// Optional seeded contracts reward different play styles without sealing exits.
+const CONTRACTS=[
+ {kind:'shards',label:'Collect 12 shards',target:12,reward:12},
+ {kind:'relics',label:'Find 2 sky relics',target:2,reward:12},
+ {kind:'caches',label:'Break 2 secret caches',target:2,reward:12},
+ {kind:'stomps',label:'Stomp 3 roaming enemies',target:3,reward:12}
+];
+function makeContract(seed,theme){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295||!THEMES[theme])
+  throw Error('Invalid contract seed or theme');
+ const index=((seed ^ (Object.keys(THEMES).indexOf(theme)*0x9e3779b9))>>>0)%CONTRACTS.length;
+ return {...CONTRACTS[index],completed:false};
+}
+function contractProgress(stage,stats={}){
+ const c=stage&&stage.contract;
+ if(!c||!CONTRACTS.some(d=>d.kind===c.kind))return null;
+ const n=({shards:stage.shards?.filter(s=>s.got).length||0,
+  relics:stage.relics?.filter(s=>s.got).length||0,
+  caches:stage.caches?.filter(s=>s.opened).length||0,
+  stomps:stats.stomps||0})[c.kind];
+ return {value:Math.max(0,Math.min(c.target,n)),target:c.target,
+  completed:!!c.completed};
+}
+function completeContract(stage,stats={}){
+ const p=contractProgress(stage,stats);
+ if(!p||p.completed||p.value<p.target)return 0;
+ stage.contract.completed=true;
+ return stage.contract.reward;
+}
+// Combo is capped at x5; the clock counts simulation frames.
+function advanceCombo(chain,frame){
+ if(!chain||!Number.isInteger(frame)||frame<0)return 0;
+ chain.count=Number.isInteger(chain.lastFrame)&&frame>=chain.lastFrame&&
+  frame-chain.lastFrame<=120?Math.min(5,(chain.count||0)+1):1;
+ chain.lastFrame=frame;
+ chain.best=Math.max(chain.best||0,chain.count);
+ return chain.count;
+}
+// Pure seeded ambient particles: visual only, never modify physics.
+function weatherParticle(seed,theme,frame,index,width=960,height=540){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295||!THEMES[theme]||
+    !Number.isFinite(frame)||!Number.isInteger(index)||index<0||
+    !Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)return null;
+ const type={forest:'rain',ember:'embers',twilight:'snow'}[theme];
+ const x0=(((seed>>>0)+(index*137)+59)>>>0)%Math.floor(width);
+ const y0=(((seed>>>0)+(index*79)+181)>>>0)%Math.floor(height);
+ const vx=type==='embers'?.4:type==='snow'?.6:-.9;
+ const vy=type==='embers'?-1.35:type==='snow'?.65:3.7;
+ const mod=(a,n)=>((a%n)+n)%n;
+ return {x:mod(x0+frame*vx,width),y:mod(y0+frame*vy,height),
+  w:type==='rain'?2:3,h:type==='rain'?12:3,
+  color:type==='rain'?'#9ae6fc':type==='embers'?'#ffd18d':'#dbe9ff',
+  alpha:type==='embers'?.62:type==='snow'?.58:.36,type};
+}
+// Medal calculation is pure; the same completed challenge always receives
+// the same rank for the same counts, regardless of browser refresh rate.
+function completionMedal(deaths,relics,totalRelics,elapsedFrames){
+ if(![deaths,relics,totalRelics,elapsedFrames].every(Number.isFinite)||
+    deaths<0||relics<0||totalRelics<=0||relics>totalRelics||elapsedFrames<0)return null;
+ if(deaths===0&&relics===totalRelics&&elapsedFrames<=60*90)return 'GOLD';
+ if(deaths<=2&&relics>=1)return 'SILVER';
+ return 'BRONZE';
+}
+// A three-hit guardian guards the last platform and must be stomped to open the exit.
+function advanceBoss(boss,hero){
+ if(!boss||boss.defeated)return false;
+ boss.hitCooldown=Math.max(0,(boss.hitCooldown||0)-1);
+ if(!advanceEnemyPatrol(boss,.85))return false;
+ // The guardian attacks only while the player is in its arena, with a clear
+ // 30-frame wind-up. Attack frequency increases as guardian health drops.
+ const period=160+(boss.health-3)*30;
+ const nearby=hero&&Number.isFinite(hero.x)&&
+    hero.x>boss.min-440&&hero.x<boss.max+100;
+ boss.attackTimer=nearby?(boss.attackTimer||0)+1:0;
+ if(boss.attackTimer>=period){
+  boss.attackTimer=0;
+  const variant=boss.variant||'forest';
+  const type={forest:'pod',ember:'cinder',twilight:'arc'}[variant]||'pod';
+  const y=boss.y+(type==='cinder'?40:type==='arc'?8:20);
+  boss.shots.push({x:boss.x+8,y,baseY:y,w:17,h:13,
+   vx:(type==='cinder'?-6.5:-4.8)-(3-boss.health)*.7,
+   vy:type==='pod'?-2.8:0,age:0,type});
+ }
+ for(const shot of boss.shots){
+  shot.x+=shot.vx;
+  if(shot.type==='pod'){
+   shot.y+=shot.vy;shot.vy=Math.min(5,shot.vy+.2);
+  }else if(shot.type==='arc'){
+   shot.age++;shot.y=shot.baseY+Math.sin(shot.age*.23)*24;
+  }
+ }
+ boss.shots=boss.shots.filter(shot=>shot.x>boss.min-480);
+ return true;
+}
+function strikeBoss(boss,contact){
+ if(!boss||boss.defeated||boss.hitCooldown>0||contact!=='stomp'||!Number.isInteger(boss.health)||boss.health<=0)return null;
+ boss.health--;boss.hitCooldown=35;
+ if(boss.health===0){boss.defeated=true;boss.shots=[];return 'defeated';}
+ return 'hit';
+}
+// Move platforms before player integration; only an existing rider is carried.
+function advanceMovingPlatforms(stage,hero,frame){
+ const rider=hero.onGround?hero.support:null;
+ for(const m of stage.movingPlatforms){
+  const next=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;
+  const dx=next-m.x;
+  if(rider===m&&Math.abs(hero.y+hero.h-m.y)<.01&&hero.x+hero.w>m.x&&hero.x<m.x+m.w)
+   hero.x=Math.max(0,Math.min(stage.length-hero.w,hero.x+dx));
+  m.x=next;
+ }
+}
+// One-way surfaces: choose the first crossed top, not array order.
+function landOnPlatforms(hero,previousY,platforms){
+ hero.onGround=false;hero.support=null;
+ if(hero.vy<0)return null;
+ let best=null;
+ for(const p of platforms){
+  if(hero.x+hero.w>p.x&&hero.x<p.x+p.w&&previousY+hero.h<=p.y+0.01&&hero.y+hero.h>=p.y&&(!best||p.y<best.y))best=p;
+ }
+ if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
+ return best;
+}
+function simulatePlatformTransfer(stage,profile,from,target,options={}){
+ const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
+ if(!stage||!physics||!from||!target||
+    ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames,dashFrames,dashSpeed].every(Number.isFinite)||
+    from.w<width||target.w<width||width<=0||height<=0||
+    !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
+  return {ok:false,frames:0,reason:'Invalid platform transfer input'};
+ const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
+ const towardRight=target.x+target.w/2>=from.x+from.w/2;
+ const centredStart=target.x+target.w/2-width/2;
+ const startX=overlapsSource?Math.max(from.x+2,Math.min(from.x+from.w-width-2,centredStart)):
+  towardRight?from.x+from.w-width-2:from.x+2;
+ const hero={x:startX,y:from.y-height,w:width,h:height,
+  vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
+ const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
+ const dashDirection=Math.sign(initialTargetX-hero.x)||1;
+ const maxY=Math.max(from.y,target.y)+height+180;
+ for(let frame=1;frame<=maxFrames;frame++){
+  // Reuse the production carrier path, including the sinusoidal turning point.
+  advanceMovingPlatforms(stage,hero,frame);
+  const sourceCentre=from.x+from.w/2;
+  // Centre on overlapping movers; otherwise aim for the near landing edge.
+  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
+  const targetLandingX=overlapsSource?target.x+target.w/2-width/2:
+   target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
+  if(frame<=dashFrames){
+   // Match the production dash impulse; every hero archetype can use it.
+   hero.vx=dashDirection*dashSpeed;
+   hero.vy=Math.min(hero.vy,1.3);
+  }else{
+   const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
+    (targetLandingX-hero.x)*.12));
+   const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
+   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+  }
+  if(Math.abs(hero.vx)<.08)hero.vx=0;
+  advanceJumpAssist(hero,frame===1,physics.jump);
+  const previousY=hero.y;
+  hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
+  hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
+  landOnPlatforms(hero,previousY,[target]);
+  if(hero.onGround)return {ok:hero.support===target,frames:frame,
+   reason:hero.support===target?'Landed on target':'Landed on another surface'};
+  if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
+ }
+ return {ok:false,frames:maxFrames,reason:'Transfer timed out',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
+}
+// Exercise boarding and exiting every moving platform at multiple points in
+// its sinusoidal cycle. Phase changes are isolated per attempt for reproducible QA.
+function simulateMovingPlatformTransfers(stage,profile,options={}){
+ if(!stage||!Array.isArray(stage.platforms)||!Array.isArray(stage.movingPlatforms)||
+    !PROFILES[profile])return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
+ const phases=options.phases??[0,Math.PI/2,Math.PI,Math.PI*1.5];
+ if(!Array.isArray(phases)||!phases.length||!phases.every(Number.isFinite))
+  return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'phases'}]};
+ const failures=[];let checked=0;
+ for(let index=0;index<stage.movingPlatforms.length;index++){
+  const original=stage.movingPlatforms[index];
+  const platformIndex=original.platformIndex;
+  const base=stage.platforms[platformIndex];
+  const next=stage.platforms[platformIndex+1];
+  if(!base||!next){failures.push({index,phase:0,kind:'geometry',reason:'Missing adjacent ground platform'});continue;}
+  for(const phase of phases){
+   const working=JSON.parse(JSON.stringify(stage));
+   const moving=working.movingPlatforms[index];
+   moving.phase=phase;
+   moving.x=moving.originX+Math.sin(phase)*moving.range;
+   const source=working.platforms[platformIndex];
+   const landing=working.platforms[platformIndex+1];
+   const board=simulatePlatformTransfer(working,profile,source,moving,options);
+   checked++;
+   if(!board.ok)failures.push({index,phase,kind:'board',...board});
+   // Start the return transfer from the actual moving platform position.
+   const exitStage=JSON.parse(JSON.stringify(stage));
+   const exitMoving=exitStage.movingPlatforms[index];
+   exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??13});
+   checked++;
+   if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
+  }
+ }
+ return {ok:failures.length===0,checked,failures};
+}
+function generate(seed,profile='precision',theme='forest'){
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
+ if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
+ const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
+ let end=540,lastY=ground;
+ for(let i=0;i<15;i++){
+   // Conservative jumps remain reachable even with the slowest movement profile.
+   const gap=32+Math.floor(rand()*33),width=245+Math.floor(rand()*145);
+   const y=Math.max(365,Math.min(480,lastY+Math.floor(rand()*3-1)*25));
+   const x=end+gap,p={x,y,w:width,h:100};platforms.push(p);end=x+width;lastY=y;
+   for(let j=0;j<3;j++)shards.push({x:x+55+j*55,y:y-70-(j%2)*20,got:false});
+   if(i%3!==0&&i!==14){
+    const kind=i%4===2?'hopper':i%4===3?'glider':'runner';
+    const originY=y-(kind==='glider'?84:26);
+    enemies.push({x:x+Math.min(135,width-60),y:originY,originY,kind,
+      phase:rand()*Math.PI*2,min:x+50,max:x+width-65,dir:1});
+   }
+   if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
+   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,platformIndex:i+1,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
+   // Spike islands have no patrolling enemies; a running jump clears the hazard.
+   if(i%3===0)hazards.push({x:x+width-104,y:y-13,w:44,h:13,platformIndex:i+1});
+   // Rare sky relics are optional; the main path and its portal remain reachable.
+   if(i%5===2)relics.push({x:x+Math.floor(width*.7),y:y-110,platformIndex:i+1,got:false});
+ }
+ for(const m of movingPlatforms)m.x=m.originX+Math.sin(m.phase)*m.range;
+ // Each flag belongs to a safe ground platform; respawn before patrol bounds.
+ const checkpoints=[];
+ for(let i=0;i<platforms.length;i+=4){
+  const p=platforms[i];
+  checkpoints.push({platformIndex:i,x:i===0?80:p.x+8,flagX:i===0?80:p.x+70,y:p.y});
+ }
+ // These caches occupy quiet entry tiles away from spike islands/checkpoint
+ // flags. All hero classes can dash through them for a small score bonus.
+ for(const platformIndex of [2,6,11]){
+  const p=platforms[platformIndex];
+  caches.push({platformIndex,x:p.x+18,y:p.y-28,w:26,h:28,opened:false});
+ }
+ for(const platformIndex of [5,10]){
+  const p=platforms[platformIndex];
+  hearts.push({platformIndex,x:p.x+38,y:p.y-78,got:false});
+ }
+ const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(rand()*Math.max(1,p.w-95)),y:p.y,type:i%3,height:32+Math.floor(rand()*40)}));
+ const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
+ const biomeDevices=[1,7,10].map(platformIndex=>{
+  const p=platforms[platformIndex];
+  const w=biomeKind==='updraft'?56:biomeKind==='mushroom'?36:32;
+  const h=biomeKind==='updraft'?130:biomeKind==='vent'?54:12;
+  return {kind:biomeKind,platformIndex,x:p.x+62,y:p.y-h,w,h,
+    phase:Math.floor(rand()*150),used:false};
+ });
+ const final=platforms[platforms.length-1];
+ const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
+  min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
+  hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
+ return {seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
+  checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
+}
+// A checkpoint is earned only when the player lands on its platform and
+// crosses the flag. Airborne shortcuts do not unlock progress.
+function activateCheckpoint(stage,hero,active=0){
+ if(!stage||!Array.isArray(stage.checkpoints)||!Array.isArray(stage.platforms)||
+    !hero||!hero.onGround||!Number.isInteger(active)||active<0)return active;
+ let next=active;
+ for(let i=active+1;i<stage.checkpoints.length;i++){
+  const cp=stage.checkpoints[i],p=stage.platforms[cp.platformIndex];
+  if(p&&hero.support===p&&hero.x+hero.w>=cp.flagX)next=i;
+ }
+ return next;
+}
+// Reset movement and input grace; held jump must not auto-fire after respawn.
+function respawnAtCheckpoint(stage,hero,index,jumpHeld=false){
+ if(!stage||!Array.isArray(stage.checkpoints)||!Array.isArray(stage.platforms)||
+    !hero||!Number.isInteger(index)||index<0||index>=stage.checkpoints.length||
+    !Number.isFinite(hero.h)||hero.h<=0)return false;
+ const cp=stage.checkpoints[index],p=stage.platforms[cp.platformIndex];
+ if(!p||![cp.x,cp.y].every(Number.isFinite))return false;
+ hero.x=cp.x;hero.y=cp.y-hero.h;hero.vx=0;hero.vy=0;
+ hero.onGround=true;hero.support=p;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+ hero.jumpHeld=Boolean(jumpHeld);
+ return true;
+}
+// Pure contact classifier shared by the browser and the regression suite.
+function touchesHazard(hero,hazard){
+ if(!hero||!hazard||![hero.x,hero.y,hero.w,hero.h,hazard.x,hazard.y,hazard.w,hazard.h].every(Number.isFinite))return false;
+ if(hero.w<=0||hero.h<=0||hazard.w<=0||hazard.h<=0)return false;
+ return hero.x<hazard.x+hazard.w&&hero.x+hero.w>hazard.x&&hero.y<hazard.y+hazard.h&&hero.y+hero.h>hazard.y;
+}
+// Collect optional relics once. This operates on generated state only (no DOM).
+function collectRelics(stage,hero){
+ if(!stage||!Array.isArray(stage.relics)||!hero||![hero.x,hero.y,hero.w,hero.h].every(Number.isFinite))return 0;
+ let count=0;
+ for(const relic of stage.relics){
+  if(relic.got)continue;
+  if(touchesHazard(hero,{x:relic.x-13,y:relic.y-17,w:26,h:34})){relic.got=true;count++;}
+ }
+ return count;
+}
+function validateStage(stage){
+ const issues=[];
+ if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ const p=stage.platforms;
+ if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
+ for(let i=1;i<p.length;i++){
+   const gap=p[i].x-(p[i-1].x+p[i-1].w);
+   if(gap<0||gap>64)issues.push('Unsafe gap at '+i);
+   if(Math.abs(p[i].y-p[i-1].y)>25)issues.push('Unsafe elevation at '+i);
+   if(p[i].w<245)issues.push('Platform too narrow at '+i);
+ }
+ if(stage.finish<p[p.length-1].x||stage.finish>p[p.length-1].x+p[p.length-1].w)issues.push('Finish outside final platform');
+ if(!Array.isArray(stage.checkpoints)||stage.checkpoints.length<2||
+    stage.checkpoints[0].platformIndex!==0)issues.push('Missing starting checkpoint');
+ else {
+  let previous=-1;
+  for(const cp of stage.checkpoints){
+   const landing=p[cp.platformIndex];
+   if(!Number.isInteger(cp.platformIndex)||cp.platformIndex<=previous||
+      cp.platformIndex%4!==0||!landing||
+      ![cp.x,cp.flagX,cp.y].every(Number.isFinite)||
+      cp.y!==landing.y||cp.x<landing.x||cp.x+28>=landing.x+landing.w||
+      cp.flagX<landing.x||cp.flagX>landing.x+landing.w)
+     issues.push('Unsafe checkpoint');
+   previous=cp.platformIndex;
+  }
+ }
+ if(!Array.isArray(stage.hazards)||stage.hazards.length!==5)issues.push('Missing stage hazards');
+ else for(const h of stage.hazards){
+  const owner=p[h.platformIndex];
+  if(!owner||![h.x,h.y,h.w,h.h].every(Number.isFinite)||h.w<20||h.w>60||h.h<=0||
+     h.x<owner.x+80||h.x+h.w>owner.x+owner.w-25||h.y+h.h!==owner.y)
+   issues.push('Invalid stage hazard');
+  for(const cp of stage.checkpoints||[])
+   if(cp.platformIndex===h.platformIndex&&h.x<cp.flagX+70)issues.push('Hazard too close to checkpoint');
+ }
+ if(!Array.isArray(stage.relics)||stage.relics.length!==3)issues.push('Missing optional relics');
+ else for(const r of stage.relics){
+  const owner=p[r.platformIndex];
+  if(!owner||![r.x,r.y].every(Number.isFinite)||r.x<owner.x+30||
+     r.x>owner.x+owner.w-25||r.y!==owner.y-110)
+   issues.push('Invalid stage relic');
+ }
+ if(!Array.isArray(stage.caches)||stage.caches.length!==3)issues.push('Missing hidden caches');
+ else for(const [i,c] of stage.caches.entries()){
+  const idx=[2,6,11][i],owner=p[c.platformIndex];
+  if(!owner||c.platformIndex!==idx||![c.x,c.y,c.w,c.h].every(Number.isFinite)||
+     c.w!==26||c.h!==28||c.x!==owner.x+18||c.y+c.h!==owner.y)
+   issues.push('Invalid hidden cache');
+ }
+ if(!Array.isArray(stage.hearts)||stage.hearts.length!==2)issues.push('Missing recovery hearts');
+ else for(const [i,h] of stage.hearts.entries()){
+  const idx=[5,10][i],owner=p[h.platformIndex];
+  if(!owner||h.platformIndex!==idx||![h.x,h.y].every(Number.isFinite)||
+     h.x<owner.x+25||h.x>owner.x+owner.w-25||h.y!==owner.y-78)
+    issues.push('Invalid healing item');
+ }
+ const desiredContract=makeContract(stage.seed,stage.theme);
+ if(!stage.contract||!CONTRACTS.some(c=>c.kind===stage.contract.kind)||
+    stage.contract.kind!==desiredContract.kind||
+    stage.contract.target!==desiredContract.target||
+    stage.contract.reward!==desiredContract.reward||
+    stage.contract.label!==desiredContract.label||
+    typeof stage.contract.completed!=='boolean')issues.push('Invalid seeded challenge contract');
+ const expectedKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[stage.theme];
+ if(!Array.isArray(stage.biomeDevices)||stage.biomeDevices.length!==3)issues.push('Missing biome mechanics');
+ else for(const [i,d] of stage.biomeDevices.entries()){
+  const owner=p[d.platformIndex],index=[1,7,10][i];
+  if(!owner||d.platformIndex!==index||d.kind!==expectedKind||![d.x,d.y,d.w,d.h,d.phase].every(Number.isFinite)||
+     d.x<owner.x+50||d.x+d.w>owner.x+owner.w-100||d.y+d.h!==owner.y||
+     d.phase<0||d.phase>=150||d.w<30||d.h<=0)
+   issues.push('Invalid biome mechanic');
+ }
+ const boss=stage.boss,last=p[p.length-1];
+ if(!boss||!Number.isInteger(boss.health)||boss.health!==3||boss.maxHealth!==3||
+    ![boss.x,boss.y,boss.w,boss.h,boss.min,boss.max,boss.originY].every(Number.isFinite)||
+    boss.w!==56||boss.h!==58||boss.y+boss.h!==last.y||boss.min<last.x+30||
+    boss.max+boss.w>stage.finish||boss.x<boss.min||boss.x>boss.max||
+    boss.kind!=='sentinel'||boss.variant!==stage.theme||!Number.isFinite(boss.attackTimer)||boss.attackTimer<0||
+    !Array.isArray(boss.shots))issues.push('Invalid sentinel arena');
+ for(const e of stage.enemies||[]){
+  if(!['runner','hopper','glider'].includes(e.kind)||!Number.isFinite(e.phase)||
+     !Number.isFinite(e.originY)||e.max<e.min||e.x<e.min||e.x>e.max||
+     !Number.isFinite(e.y))issues.push('Invalid enemy archetype');
+ }
+ for(const m of stage.movingPlatforms||[]){
+  if(![m.x,m.y,m.w,m.h,m.originX,m.range,m.phase,m.speed].every(Number.isFinite)||
+     m.range<0||m.range>60||m.w<28||m.h<=0||m.speed<=0||
+     m.originX-m.range<0||m.originX+m.range+m.w>stage.length)
+   issues.push('Invalid moving platform');
+ }
+ return {ok:issues.length===0,issues};
+}
+// Deterministic jump simulation for adjacent ground platforms. This uses the
+// same per-frame acceleration, gravity, jump assist and one-way landing rules
+// as the browser loop; it is a reachability gate, not a geometric guess.
+function simulateJumpReachability(stage,profile,options={}){
+ const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const maxFrames=options.maxFrames??90;
+ if(!stage||!physics||!Array.isArray(stage.platforms)||stage.platforms.length<2||
+    ![width,height,maxFrames].every(Number.isFinite)||width<=0||height<=0||
+    !Number.isInteger(maxFrames)||maxFrames<1)
+  return {ok:false,checked:0,failures:[{segment:-1,reason:'Invalid simulation input'}]};
+ const failures=[];let checked=0;
+ for(let i=0;i<stage.platforms.length-1;i++){
+  const from=stage.platforms[i],target=stage.platforms[i+1];
+  const hero={x:from.x+from.w-width-4,y:from.y-height,w:width,h:height,
+   vx:0,vy:0,onGround:true,jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,support:from};
+  let landed=false;
+  for(let frame=0;frame<maxFrames;frame++){
+   const jump=frame===0;
+   // Aim for the centre of the next landing surface and brake instead of
+   // holding right indefinitely (especially important for momentum physics).
+   const targetCentre=target.x+target.w/2-width/2;
+   const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
+    (targetCentre-hero.x)*.12));
+   const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
+   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+   if(Math.abs(hero.vx)<.08)hero.vx=0;
+   advanceJumpAssist(hero,jump,physics.jump);
+   const previousY=hero.y;
+   hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
+   hero.vy=Math.min(16,hero.vy+physics.gravity);
+   hero.y+=hero.vy;
+   landOnPlatforms(hero,previousY,stage.platforms);
+   if(hero.onGround){
+    landed=hero.support===target;
+    break;
+   }
+   if(hero.y>Math.max(...stage.platforms.map(p=>p.y))+height+100)break;
+  }
+  checked++;
+  if(!landed)failures.push({segment:i,from:i,to:i+1,gap:target.x-(from.x+from.w),
+   rise:from.y-target.y,reason:'No simulated landing on next ground platform'});
+ }
+ return {ok:failures.length===0,checked,failures};
+}
+// Fixed 60 Hz simulation, independent of display refresh. Discard long pauses.
+function createFixedClock(step){
+ const interval=1000/60;let previous=null,accumulator=0;
+ return {reset(){previous=null;accumulator=0;},tick(now){
+  if(!Number.isFinite(now))return 0;
+  if(previous===null||now<previous){previous=now;accumulator=0;return 0;}
+  accumulator+=Math.min(100,now-previous);previous=now;
+  let count=0;
+  while(accumulator+1e-7>=interval&&count<6){accumulator-=interval;step();count++;}
+  return count;
+ }};
+}
+// Bounding rectangle of the portal artwork, not just X proximity.
+function portalBounds(stage){
+ const final=stage.platforms[stage.platforms.length-1];
+ return {x:stage.finish-10,y:final.y-95,w:30,h:95};
+}
+function touchesPortal(stage,hero){
+ return touchesHazard(hero,portalBounds(stage));
+}
+// Separate random stream keeps existing campaign seeds and contracts stable.
+function skyRoutes(seed,ground){
+ const roll=random(seed^0xb715cf93),ledges=[];
+ for(const start of [0,5,10]){
+  const a=ground[start],b=ground[start+2];
+  const left=a.x+a.w-198,right=b.x+60;
+  const count=Math.ceil((right-left)/152)+1;
+  const peak=165+Math.floor(roll()*44),offset=roll()*.6-.3;
+  for(let i=0;i<count;i++){
+   const t=i/(count-1),arc=Math.sin(Math.PI*t);
+   const rise=87+(peak-87)*arc*(1+offset*(2*t-1));
+   const width=110-start*2+Math.floor(roll()*10);
+   ledges.push({x:Math.round(left+t*(right-left)-width/2),w:width,h:16,
+    y:Math.round(a.y+(b.y-a.y)*t-rise),start,
+    fragile:i>0&&i<count-1&&(i%2===1||start===10),
+    timer:0,prize:i===Math.floor(count/2),claimed:false});
+  }
+ }
+ return ledges;
+}
+function stepLedges(ledges,rider){
+ for(const p of ledges){
+  if(p.timer>0){if(--p.timer===0)p.timer=-150;}
+  else if(p.timer<0)p.timer++;
+  else if(p.fragile&&p===rider)p.timer=54-p.start*2;
+ }
+}
+// Simulate a standing jump with held direction followed by coasting.
+// Both feet must land inside the target. Combat and timed hazards are separate.
+function canJump(a,b,physics){
+ const dir=b.x+b.w/2>=a.x+a.w/2?1:-1;
+ const x=Math.max(a.x,Math.min(a.x+a.w-28,b.x+b.w/2-14));
+ let y=a.y,vy=-physics.jump;
+ for(let f=1;f<=100;f++){
+  const prev=y;
+  vy=Math.min(16,vy+physics.gravity);y+=vy;
+  if(vy<0||prev>b.y||y<b.y)continue;
+  for(let held=0;held<=f;held++){
+   const n=Math.min(held,Math.floor(physics.maxSpeed/physics.accel));
+   const v=Math.min(held*physics.accel,physics.maxSpeed);
+   const travel=physics.accel*n*(n+1)/2+(held-n)*v+
+    v*physics.drag*(1-physics.drag**(f-held))/(1-physics.drag);
+   const landing=x+dir*travel;
+   if(landing>=b.x+2&&landing+28<=b.x+b.w-2)return true;
+  }
+  return false;
+ }
+ return false;
+}
+const api={skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+root.PlatformFactory=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+</script>
+<script>
+'use strict';
+const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),status=document.querySelector('#status');
+const W=960,H=540,keys=new Set(),ground=470;
+const keyboardCodes=new Set(),pointerCodes=new Map();
+function clearInput(){
+ resetModern();pendingSwipe=0;pendingTap=false;
+ keyboardCodes.clear();pointerCodes.clear();keys.clear();
+}
+function releaseCode(code){
+ if(keyboardCodes.has(code))return;
+ for(const held of pointerCodes.values())if(held===code)return;
+ keys.delete(code);
+}
+const profileSelect=document.querySelector('#profile'),themeSelect=document.querySelector('#theme');
+const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
+const modeSelect=document.querySelector('#mode'),nextButton=document.querySelector('#next'),resumeButton=document.querySelector('#resume');
+const classSelect=document.querySelector('#hero-class'),mapButton=document.querySelector('#map-toggle');
+let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
+let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
+let stageStartHealth=null;
+let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
+const clock=PlatformFactory.createFixedClock(update);
+function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
+function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
+function saveBest(seconds){
+ if(bestTime===null||seconds<bestTime){
+  bestTime=seconds;try{localStorage.setItem(bestKey(),String(seconds))}catch{}
+ }
+}
+const CAMPAIGN_SAVE='platform-v07-campaign-checkpoint';
+function campaignTotals(){
+ return {score:campaignStats.score+score,
+  relics:campaignStats.relics+world.relics.filter(r=>r.got).length,
+  retries:campaignStats.retries+deaths,frames:campaignStats.frames+elapsedFrames,
+  caches:(campaignStats.caches||0)+world.caches.filter(c=>c.opened).length,
+  contracts:(campaignStats.contracts||0)+(world.contract.completed?1:0)};
+}
+function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
+function loadLevel(index,carryHealth=null){
+ campaignLevel=index;
+ seed=PlatformFactory.campaignStageSeed(rootSeed,index);
+ const theme=PlatformFactory.campaignStageTheme(rootTheme,index);
+ world=PlatformFactory.generate(seed,profileSelect.value,theme);
+ themeSelect.value=theme;
+ const loadout=PlatformFactory.heroLoadout(classSelect.value);
+ hero={x:80,y:ground-45,w:28,h:42,vx:0,vy:0,onGround:false,support:null,
+  jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,...loadout,
+  health:Math.max(1,Math.min(loadout.maxHealth,carryHealth===null?loadout.maxHealth:carryHealth)),
+  invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
+ stageStartHealth=hero.health;
+ won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;
+ deaths=0;elapsedFrames=0;particles=[];clock.reset();medal=null;clearInput();
+ combo={count:0,lastFrame:-10000,best:0};runStats={stomps:0,parries:0};
+ bestTime=loadBest();seedInput.value=String(rootSeed);pauseButton.textContent='Pause';
+ nextButton.disabled=true;nextButton.textContent='Next world (N)';
+ const biomeTip={forest:'Healing mushrooms',ember:'Timed heat vents',twilight:'Lifting updrafts'}[theme];
+ status.textContent='WORLD '+(index+1)+'/'+campaignCount+' · '+stageTitle()+
+  ' · '+PlatformFactory.HEROES[loadout.heroClass].label+' · '+biomeTip+' · beat the Sentinel to open the exit!';
+}
+function reset(customSeed){
+ rootSeed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
+ rootTheme=themeSelect.value;
+ campaignCount=modeSelect.value==='single'?1:3;
+ campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
+ loadLevel(0);
+}
+function retryStage(){loadLevel(campaignLevel,stageStartHealth);}
+function readCampaignSave(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(CAMPAIGN_SAVE)||'null');
+  if(!saved||!Number.isInteger(saved.rootSeed)||saved.rootSeed<0||
+    saved.rootSeed>4294967295||!Object.hasOwn(PlatformFactory.PROFILES,saved.profile)||
+    !Object.hasOwn(PlatformFactory.THEMES,saved.rootTheme)||
+    !Number.isInteger(saved.level)||saved.level<1||saved.level>2||
+    !saved.stats||!['score','relics','retries','frames'].every(k=>
+     Number.isFinite(saved.stats[k])&&saved.stats[k]>=0&&saved.stats[k]<1e9)||
+    !Number.isInteger(saved.health)||saved.health<1||saved.health>5||
+    (saved.heroClass!==undefined&&!PlatformFactory.HEROES[saved.heroClass]))return null;
+  return saved;
+ }catch{return null;}
+}
+function saveCampaignCheckpoint(){
+ if(campaignCount!==3||campaignLevel>=2)return;
+ const t=campaignTotals();
+ const saved={rootSeed,rootTheme,profile:profileSelect.value,
+  heroClass:classSelect.value,level:campaignLevel+1,stats:t,health:Math.max(2,hero.health)};
+ try{localStorage.setItem(CAMPAIGN_SAVE,JSON.stringify(saved))}catch{}
+}
+function resumeCampaign(){
+ const saved=readCampaignSave();
+ if(!saved){status.textContent='No saved campaign checkpoint yet. Complete a world first!';return false;}
+ modeSelect.value='campaign';profileSelect.value=saved.profile;
+ classSelect.value=saved.heroClass||'strider';
+ rootSeed=saved.rootSeed;rootTheme=saved.rootTheme;campaignCount=3;
+ campaignStats={...saved.stats,caches:saved.stats.caches||0,contracts:saved.stats.contracts||0};
+ loadLevel(saved.level,saved.health);
+ status.textContent='Campaign resumed! WORLD '+(campaignLevel+1)+'/3 · '+stageTitle();
+ return true;
+}
+function nextStage(){
+ if(!won||campaignCount!==3||campaignLevel>=2)return false;
+ campaignStats=campaignTotals();
+ loadLevel(campaignLevel+1,Math.max(2,hero.health));
+ return true;
+}
+function playSeed(){
+ const raw=seedInput.value.trim(),parsed=Number(raw);
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(parsed)||parsed<0||parsed>4294967295){
+  status.textContent='Enter a whole-number seed between 0 and 4294967295.';return;
+ }
+ reset(parsed);
+}
+function toggleMap(){
+ showMap=!showMap;mapButton.textContent=showMap?'Hide map (M)':'Map (M)';
+ return showMap;
+}
+function togglePause(force){
+ if(won)return;
+ paused=force===undefined?!paused:Boolean(force);clearInput();clock.reset();
+ pauseButton.textContent=paused?'Resume':'Pause';
+ status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
+}
+function burst(x,y,color,count=9){
+ for(let i=0;i<count;i++){
+  const angle=(Math.PI*2*i/count),speed=1.1+(i%3)*.65;
+  particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-1,life:24,color});
+ }
+ if(particles.length>150)particles.splice(0,particles.length-150);
+}
+function die(reason,jump){
+ PlatformFactory.respawnAtCheckpoint(world,hero,checkpointIndex,jump);
+ deaths++;score=Math.max(0,score-3);hero.health=hero.maxHealth;hero.invuln=75;hero.airJumps=0;hero.dashFrames=0;
+ combo.count=0;combo.lastFrame=-10000;
+ status.textContent=reason+' Respawned at checkpoint '+(checkpointIndex+1)+'.';
+ burst(hero.x+14,hero.y+25,'#f8c79e',16);
+}
+// Hit cooldown prevents repeated damage while the player is still inside a hazard.
+// Losing all three hearts recovers at the last unlocked checkpoint.
+function hurt(reason,jump){
+ if(hero.invuln>0)return false;
+ combo.count=0;combo.lastFrame=-10000;
+ hero.health--;
+ if(hero.health<=0){die(reason,jump);return true;}
+ hero.invuln=85;hero.vy=-6;hero.vx=-3;hero.onGround=false;hero.support=null;
+ hero.dashFrames=0;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+ status.textContent=reason+' '+hero.health+' hearts left!';
+ burst(hero.x+14,hero.y+20,'#ffb3af',16);
+ return true;
+}
+
+function overlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+// Keyboard, onscreen pointers and standard browser gamepads all feed the same
+// fixed-rate simulation. Do not query controller state during rendering.
+function padState(){
+ try{
+  if(typeof navigator==='undefined'||typeof navigator.getGamepads!=='function')return {axis:0,jump:false,dash:false};
+  const p=Array.from(navigator.getGamepads()).find(p=>p&&p.connected!==false);
+  if(!p)return {axis:0,jump:false,dash:false};
+  const axis=Number.isFinite(p.axes?.[0])&&Math.abs(p.axes[0])>.24?Math.sign(p.axes[0]):
+   (p.buttons?.[15]?.pressed?1:0)-(p.buttons?.[14]?.pressed?1:0);
+  return {axis,jump:Boolean(p.buttons?.[0]?.pressed||p.buttons?.[12]?.pressed),
+   dash:Boolean(p.buttons?.[1]?.pressed||p.buttons?.[5]?.pressed)};
+ }catch{return {axis:0,jump:false,dash:false}}
+}
+function update(){
+ if(won||paused)return;
+ frame++;elapsedFrames++;
+ hero.invuln=Math.max(0,hero.invuln-1);
+ PlatformFactory.advanceBoss(world.boss,hero);
+ const pad=padState();
+ const left=keys.has('ArrowLeft')||keys.has('KeyA')||pad.axis<0;
+ const right=keys.has('ArrowRight')||keys.has('KeyD')||pad.axis>0;
+ const jump=pendingTap||keys.has('Space')||keys.has('ArrowUp')||keys.has('KeyW')||pad.jump;
+ const dash=!!pendingSwipe||keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('KeyK')||pad.dash;
+ const physics=PlatformFactory.PROFILES[world.profile],axis=(right?1:0)-(left?1:0);
+ if(axis!==0)hero.facing=axis;
+ if(dash&&!hero.dashHeld&&PlatformFactory.activateDash(hero,pendingSwipe||axis||hero.facing))
+  burst(hero.x+14,hero.y+25,'#b3f6ff',13);
+ hero.dashHeld=dash;pendingSwipe=0;pendingTap=false;
+ const dashing=PlatformFactory.stepDash(hero);
+ if(!dashing)hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+ if(Math.abs(hero.vx)<.08)hero.vx=0;
+ PlatformFactory.advanceMovingPlatforms(world,hero,frame);
+ PlatformFactory.stepLedges(world.skyLedges,hero.support);
+ const pressedJump=jump&&!hero.jumpHeld;
+ const groundJumped=PlatformFactory.advanceJumpAssist(hero,jump,physics.jump);
+ if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump))
+  burst(hero.x+14,hero.y+35,'#9bdbff',16);
+ const oldY=hero.y;
+ hero.x=Math.max(0,Math.min(world.length-hero.w,hero.x+hero.vx));
+ hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
+ PlatformFactory.landOnPlatforms(hero,oldY,[...world.platforms,...world.movingPlatforms,...world.skyLedges.filter(p=>p.timer>=0)]);
+ if(hero.onGround)hero.airJumps=0;
+ const unlocked=PlatformFactory.activateCheckpoint(world,hero,checkpointIndex);
+ if(unlocked>checkpointIndex){
+  checkpointIndex=unlocked;status.textContent='Checkpoint '+(checkpointIndex+1)+'/'+world.checkpoints.length+' activated!';
+  burst(hero.x+14,hero.y,'#ffe394',13);
+ }
+ for(const d of world.biomeDevices){
+  if(d.kind==='mushroom'&&PlatformFactory.touchesHazard(hero,d)&&hero.vy>=0){
+   hero.vy=-physics.jump*1.6;hero.onGround=false;hero.support=null;
+   if(!d.used){d.used=true;hero.health=Math.min(hero.maxHealth,hero.health+1);status.textContent='Bloom bounce! Recovered one heart.';burst(d.x,d.y,'#a4f6b2',13);}
+  }
+  if(d.kind==='updraft'&&PlatformFactory.touchesHazard(hero,d)){
+   hero.vy=Math.min(hero.vy,Math.max(-7,hero.vy-.85));
+   if(hero.onGround){hero.onGround=false;hero.support=null;}
+  }
+ }
+ for(const spring of world.springs)if(overlap(hero,spring)&&hero.vy>=0){
+  hero.vy=-physics.jump*1.35;hero.onGround=false;hero.support=null;
+ }
+ for(const gem of world.shards)if(!gem.got&&Math.abs(hero.x+14-gem.x)<26&&Math.abs(hero.y+18-gem.y)<32){
+  gem.got=true;score++;burst(gem.x,gem.y,'#ffecaa',5);
+ }
+ const bonus=PlatformFactory.collectRelics(world,hero);
+ if(bonus){score+=bonus*5;status.textContent='Sky relic found! +5 shards.';burst(hero.x,hero.y,'#d7a2ff',20);}
+ const heals=PlatformFactory.collectHearts(world,hero);
+ if(heals){score+=heals*2;status.textContent='Heart recovered! +2 score.';burst(hero.x+14,hero.y,'#ffb6c8',16);}
+ const opened=PlatformFactory.breakCaches(world,hero);
+ if(opened){score+=opened*7;status.textContent='Secret cache! +7 points.';burst(hero.x+14,hero.y+10,'#ffe1a0',20);}
+ let died=false;
+ for(const e of world.enemies){
+  if(e.defeated)continue;
+  PlatformFactory.advanceEnemy(e,frame,world.profile);
+  const contact=PlatformFactory.resolveEnemyContact(hero,e,oldY);
+  if(contact==='stomp'){
+   e.defeated=true;runStats.stomps++;const multiplier=PlatformFactory.advanceCombo(combo,frame);
+   score+=2*multiplier;hero.vy=-physics.jump*.65;hero.onGround=false;hero.support=null;
+   hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+   status.textContent='Stomp combo x'+multiplier+'! +'+(2*multiplier)+' points.';burst(e.x+17,e.y+8,'#c38fff',15);
+  }else if(contact==='hit'&&hurt('Enemy collision!',jump)){
+   died=true;break;
+  }
+ }
+ // World-specific hazards: Ember Canyons periodically breathes fire.
+ if(!died&&world.biomeDevices.some(d=>PlatformFactory.isVentActive(d,frame)&&PlatformFactory.touchesHazard(hero,d)))
+  died=hurt('Scorched by a heat vent!',jump);
+ if(!died&&world.hazards.some(h=>PlatformFactory.touchesHazard(hero,h)))
+  died=hurt('Ouch, spikes!',jump);
+ if(!died&&hero.y>H+200){die('Mind the gaps!',jump);died=true;}
+ if(!died&&!world.boss.defeated){
+  const contact=PlatformFactory.resolveEnemyContact(hero,world.boss,oldY);
+  if(contact==='stomp'){
+   const result=PlatformFactory.strikeBoss(world.boss,contact);
+   if(result){
+    hero.vy=-physics.jump*1.12;hero.onGround=false;hero.support=null;hero.invuln=Math.max(hero.invuln,15);
+    hero.coyoteFrames=0;hero.jumpBufferFrames=0;
+    burst(world.boss.x+28,world.boss.y+15,'#edc0ff',24);
+    if(result==='defeated'){score+=20;status.textContent='Sentinel defeated! The portal is open! +20 shards.';}
+    else status.textContent='Sentinel hit! '+world.boss.health+' stomps remaining.';
+   }
+  }else if(contact==='hit'&&world.boss.hitCooldown===0)
+   died=hurt('Sentinel strike!',jump);
+ }
+ if(!died&&!world.boss.defeated)for(const shot of world.boss.shots){
+  if(shot.gone||!PlatformFactory.touchesHazard(hero,shot))continue;
+  shot.gone=true;
+  if(hero.dashFrames>0){runStats.parries++;const mult=PlatformFactory.advanceCombo(combo,frame);
+   score+=mult;burst(shot.x,shot.y,'#b6f9ff',12);status.textContent='Bolt parried! Combo x'+mult;}
+  else if(hurt('Sentinel energy bolt!',jump)){died=true;break;}
+ }
+ world.boss.shots=world.boss.shots.filter(shot=>!shot.gone);
+ const reward=PlatformFactory.completeContract(world,runStats);
+ if(reward){score+=reward;status.textContent='CHALLENGE COMPLETED! +'+reward+' points.';
+  burst(hero.x+14,hero.y+10,'#ffe49e',26);}
+
+ if(!died&&hero.x>world.finish-45&&!world.boss.defeated)
+  status.textContent='The portal is sealed. Stomp the Sentinel three times!';
+ if(!died&&world.boss.defeated&&PlatformFactory.touchesPortal(world,hero)){
+  won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
+  medal=PlatformFactory.completionMedal(deaths,world.relics.filter(r=>r.got).length,world.relics.length,elapsedFrames);
+  const totals=campaignTotals();
+  if(campaignCount===3&&campaignLevel<2){
+   saveCampaignCheckpoint();nextButton.disabled=false;
+   status.textContent=medal+' medal! World '+(campaignLevel+1)+'/3 complete · '+score+
+    ' points. Press N or Next world to continue.';
+  }else if(campaignCount===3){
+   try{localStorage.setItem(CAMPAIGN_SAVE,'')}catch{}
+   status.textContent='CAMPAIGN CLEARED! '+totals.score+' total points, '+totals.relics+
+    '/9 relics, '+totals.retries+' retries. Press R for a new campaign.';
+  }else status.textContent=medal+' medal! Stage complete: '+score+' points in '+seconds.toFixed(1)+'s. Press T to retry or R for a fresh stage.';
+  burst(hero.x,hero.y,'#f5d6ff',30);
+ }
+ for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life--;}
+ particles=particles.filter(p=>p.life>0);
+ const desired=Math.max(0,Math.min(world.length-W,hero.x-W*.34));
+ camera+=(desired-camera)*.16;
+}
+
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.floor(y),w,h)}
+// Optional compact stage navigation: the map uses only generated stage state,
+// so it stays consistent with every seed, profile, biome and campaign level.
+function drawMinimap(){
+ ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
+ ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
+ ctx.fillText('STAGE ROUTE  -  GOLD: SECRET   RED: SPIKES   CYAN: CHECKPOINT',90,413);
+ const sx=95,scale=768/world.length,baseY=476;
+ for(const p of world.platforms){
+  ctx.fillStyle='#82789f';
+  ctx.fillRect(sx+p.x*scale,baseY+(p.y-470)*.23,Math.max(3,p.w*scale),7);
+ }
+ for(const cp of world.checkpoints){
+  ctx.fillStyle='#9ff2ff';ctx.fillRect(sx+cp.flagX*scale,429,3,44);
+ }
+ for(const h of world.hazards){
+  ctx.fillStyle='#ff8288';ctx.fillRect(sx+h.x*scale,baseY+(h.y-470)*.23-5,Math.max(3,h.w*scale),5);
+ }
+ for(const c of world.caches){
+  if(c.opened)continue;
+  ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
+ }
+ ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
+ ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
+ ctx.fillStyle='#f9fff0';
+ ctx.fillRect(sx+hero.x*scale-3,423,7,60);
+ ctx.fillStyle='#ddd0ed';ctx.font='13px monospace';
+ ctx.fillText('POSITION '+Math.round(hero.x/world.finish*100)+'%  -  '+stageTitle(),94,517);
+}
+function backdropSample(index,layer){
+ let n=(seed^Math.imul(index,0x9e3779b1)^Math.imul(layer+1,0x85ebca6b))>>>0;
+ n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
+ return ((n^(n>>>16))>>>0)/4294967296;
+}
+function enemyAnimationPhase(t,x){return ((Math.floor(t/6)+Math.floor(x/32))%4+4)%4;}
+function heroFootPose(t,vx,onGround,vy,dashing){
+ if(dashing)return [-3,2];
+ if(!onGround)return vy<0?[-4,-2]:[0,-3];
+ if(Math.abs(vx)<.08)return [0,0];
+ const stride=[0,-3,-5,-3,0,2,3,2][Math.floor(t/3)%8];
+ return [stride,-stride];
+}
+function draw(){
+ const palette=PlatformFactory.THEMES[world.theme];
+ const sky=ctx.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,palette.sky[0]);sky.addColorStop(.55,palette.sky[1]);sky.addColorStop(1,palette.sky[2]);
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // Three parallax layers: sky flecks, distant mountain silhouettes and ruins.
+ const starOffset=camera*.08,starFirst=Math.floor(starOffset/53);
+ for(let i=starFirst-1;i<=starFirst+Math.ceil(W/53)+1;i++){
+  const x=i*53+backdropSample(i,0)*45-starOffset,y=24+backdropSample(i,1)*190;
+  ctx.fillStyle=world.theme==='twilight'?'#d0d6ed':'#e9d8bd';
+  ctx.globalAlpha=world.theme==='twilight'?.65:.28;
+  ctx.fillRect(x,y,2+(i%3),2+(i%3));
+ }
+ ctx.globalAlpha=1;
+ // Seeded, theme-specific ambient rain, ash or snowfall, bound to the
+ // fixed simulation frame rather than render-refresh rate.
+ for(let i=0;i<42;i++){
+  const p=PlatformFactory.weatherParticle(seed,world.theme,frame,i,W,H);
+  ctx.globalAlpha=p.alpha;ctx.fillStyle=p.color;
+  ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.w,p.h);
+ }
+ ctx.globalAlpha=1;
+ for(let layer=0;layer<2;layer++){
+ const offset=camera*(layer?.28:.12),first=Math.floor(offset/205);
+ for(let i=first-2;i<=first+Math.ceil(W/205)+2;i++){
+  const x=i*205-offset;
+  const peak=150+backdropSample(i,layer+2)*155;
+  ctx.fillStyle=layer?palette.mountain:palette.stone;
+  ctx.globalAlpha=layer?.72:.25;
+  ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
+ }}
+ ctx.globalAlpha=1;
+ for(const p of world.skyLedges){
+  if(p.timer<0)continue;
+  rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
+ }
+ for(const p of world.platforms){
+  rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
+  // Clip decorative tiles to the actual platform dimensions and camera.
+  const first=Math.max(0,Math.floor((camera-p.x)/24)-1);
+  const last=Math.min(Math.ceil(p.w/24),Math.ceil((camera+W-p.x)/24)+1);
+  for(let i=first;i<last;i++){
+   const dx=i*24,available=p.w-dx;
+   const sample=backdropSample(Math.floor(p.x)+i,7);
+   const detailW=Math.min(available,5+Math.floor(sample*12));
+   if(detailW<=0)continue;
+   if(world.theme==='forest'){
+    rect(p.x+dx,p.y+10,detailW,Math.min(5,Math.max(0,p.h-10)),palette.gem);
+    if(p.h>23)rect(p.x+dx,p.y+20,Math.min(detailW,4),Math.min(13,p.h-20),palette.stone);
+   }else if(world.theme==='ember'){
+    if(p.h>19)rect(p.x+dx,p.y+19,detailW,Math.min(3,p.h-19),palette.gem);
+    if(p.h>30)rect(p.x+dx,p.y+30,detailW,Math.min(8,p.h-30),palette.stone);
+   }else{
+    rect(p.x+dx,p.y+4,detailW,Math.min(3,Math.max(0,p.h-4)),'#d7eaff');
+    if(p.h>19)rect(p.x+dx,p.y+19,Math.min(5,detailW),Math.min(12,p.h-19),palette.stone);
+   }
+  }
+ }
+ for(const d of world.decorations){
+  if(d.x+64<camera||d.x-32>camera+W)continue;
+  const h=Math.max(16,d.height||32),top=d.y-h;
+  if(world.theme==='forest'){
+   if(d.type===0){rect(d.x,d.y-h,10,h,palette.earth);rect(d.x-13,top-8,36,14,palette.grass);rect(d.x-6,top-16,23,10,palette.grass);rect(d.x+3,top,3,h,palette.stone);}
+   if(d.type===1){rect(d.x,d.y-22,7,22,palette.stone);rect(d.x-9,d.y-30,25,10,palette.gem);rect(d.x-4,d.y-33,15,4,palette.grass);}
+   if(d.type===2){rect(d.x,d.y-29,23,29,palette.stone);rect(d.x+4,d.y-24,15,3,palette.grass);rect(d.x+8,d.y-20,7,10,palette.gem);}
+  }else if(world.theme==='ember'){
+   const glow=frame%30<15?'#ffb56b':'#ff8255';
+   if(d.type===0){rect(d.x,top,11,h,palette.stone);rect(d.x+19,top+8,12,Math.max(1,h-8),palette.earth);rect(d.x+4,top+5,3,Math.max(1,h-5),glow);}
+   if(d.type===1){rect(d.x,d.y-22,15,22,palette.stone);rect(d.x+5,d.y-27,5,12,glow);}
+   if(d.type===2){rect(d.x,d.y-29,23,29,palette.earth);rect(d.x+4,d.y-25,15,4,glow);rect(d.x+10,d.y-21,3,17,palette.gem);}
+  }else{
+   if(d.type===0){rect(d.x,top,12,h,palette.stone);rect(d.x-4,top,20,5,'#d7eaff');rect(d.x+18,top+8,9,Math.max(1,h-8),palette.grass);}
+   if(d.type===1){rect(d.x,d.y-25,10,25,palette.grass);rect(d.x+3,d.y-31,4,23,'#d7eaff');}
+   if(d.type===2){rect(d.x,d.y-29,23,29,palette.stone);rect(d.x+4,d.y-29,15,4,'#d7eaff');rect(d.x+8,d.y-20,7,10,palette.gem);}
+  }
+ }
+ for(const c of world.caches){
+  if(c.opened){
+   rect(c.x,c.y+19,c.w,9,'#694f55');
+   rect(c.x-3,c.y+15,c.w+6,5,'#deb67c');
+   continue;
+  }
+  rect(c.x,c.y,c.w,c.h,'#60445d');
+  rect(c.x+3,c.y+3,c.w-6,c.h-6,'#ad7f55');
+  rect(c.x+5,c.y+6,c.w-10,3,'#f8d284');
+  rect(c.x+5,c.y+c.h-8,c.w-10,3,'#e7c68b');
+  rect(c.x+11,c.y+12,5,5,'#fef5b9');
+ }
+ for(let i=0;i<world.checkpoints.length;i++){
+  const cp=world.checkpoints[i],active=i<=checkpointIndex;
+  rect(cp.flagX,cp.y-65,4,65,active?'#ffe394':'#b9d1e4');
+  rect(cp.flagX+4,cp.y-65,21,15,active?'#ffd36b':'#6aa8ee');
+ }
+ for(const h of world.hazards){
+  rect(h.x,h.y+8,h.w,5,'#4e2649');
+  for(let i=0;i<h.w;i+=11){
+   const x=h.x+i-camera;
+   ctx.fillStyle='#ff7e80';ctx.beginPath();
+   ctx.moveTo(x,h.y+12);ctx.lineTo(x+5,h.y-8);ctx.lineTo(x+11,h.y+12);ctx.fill();
+  }
+ }
+ for(const g of world.shards)if(!g.got){
+  const x=g.x-camera,y=g.y+Math.sin(frame*.07+g.x)*3;
+  ctx.fillStyle=palette.gem;ctx.beginPath();
+  ctx.moveTo(x,y-14);ctx.lineTo(x+11,y);ctx.lineTo(x,y+14);ctx.lineTo(x-11,y);ctx.fill();
+  ctx.strokeStyle='#a95756';ctx.stroke();
+ }
+ for(const heart of world.hearts)if(!heart.got){
+  const x=heart.x-camera,y=heart.y+Math.sin(frame*.08+heart.x)*4;
+  ctx.fillStyle='#ff668f';ctx.beginPath();
+  ctx.moveTo(x,y+12);ctx.lineTo(x-13,y-1);
+  ctx.lineTo(x-11,y-11);ctx.lineTo(x-3,y-13);ctx.lineTo(x,y-8);
+  ctx.lineTo(x+3,y-13);ctx.lineTo(x+11,y-11);ctx.lineTo(x+13,y-1);ctx.fill();
+  ctx.fillStyle='#ffe2ed';ctx.fillRect(x-7,y-8,5,4);
+ }
+ for(const relic of world.relics)if(!relic.got){
+  const x=relic.x-camera,y=relic.y+Math.sin(frame*.045+relic.x)*5;
+  ctx.fillStyle='#c37dff';ctx.beginPath();
+  ctx.moveTo(x,y-20);ctx.lineTo(x+13,y);ctx.lineTo(x,y+20);ctx.lineTo(x-13,y);ctx.fill();
+  ctx.fillStyle='#fff0bb';ctx.fillRect(x-3,y-9,6,18);
+ }
+ for(const e of world.enemies){
+  if(e.defeated)continue;
+  const tone=e.kind==='glider'?'#d9b8ff':e.kind==='hopper'?'#ffcd84':palette.enemy;
+  const stride=enemyAnimationPhase(frame,e.x);
+  if(e.kind==='glider'){
+   const flap=stride*4;
+   rect(e.x-10,e.y+4-flap,12,8,palette.gem);rect(e.x+32,e.y+4-flap,12,8,palette.gem);
+   rect(e.x-6,e.y+10-flap,8,5,tone);rect(e.x+32,e.y+10-flap,8,5,tone);
+  }else{
+   rect(e.x+3,e.y+20,8,6+stride,'#a75678');
+   rect(e.x+23,e.y+20,8,9-stride,'#a75678');
+  }
+  rect(e.x,e.y+3,34,20,tone);
+  rect(e.x+4,e.y,26,4,tone);
+  rect(e.x+4,e.y+4,26,3,palette.gem);
+  rect(e.x+5,e.y+8,8,8,'#272139');rect(e.x+21,e.y+8,8,8,'#272139');
+  rect(e.x+8,e.y+9,3,3,'#fff0ce');rect(e.x+24,e.y+9,3,3,'#fff0ce');
+  rect(e.x+10,e.y+19,14,3,'#a75678');
+ }
+ // Each themed world changes the actual gameplay as well as the scenery.
+ for(const d of world.biomeDevices){
+  if(d.kind==='mushroom'){
+   rect(d.x+13,d.y+3,10,12,'#e1e9aa');
+   rect(d.x-3,d.y-9,42,13,d.used?'#9c7bc8':'#ef84b7');
+   rect(d.x+8,d.y-5,6,5,'#fff0ce');rect(d.x+25,d.y-5,6,5,'#fff0ce');
+  }else if(d.kind==='vent'){
+   const lit=PlatformFactory.isVentActive(d,frame);
+   rect(d.x,d.y+d.h-10,d.w,10,'#4e283f');
+   rect(d.x+3,d.y+d.h-16,26,6,lit?'#ff8b40':'#95505b');
+   if(lit)for(let i=0;i<3;i++){
+    const height=25+Math.sin(frame*.18+i*2)*12;
+    rect(d.x+5+i*9,d.y+d.h-14-height,7,height,'#ffae52');
+    rect(d.x+7+i*9,d.y+d.h-12-height,4,height*.5,'#fff4a8');
+   }
+  }else if(d.kind==='updraft'){
+   ctx.globalAlpha=.22;rect(d.x,d.y,d.w,d.h,'#a4f7ff');ctx.globalAlpha=1;
+   for(let i=0;i<5;i++){
+    const yy=d.y+d.h-8-((frame*2+i*31)%(d.h+20));
+    rect(d.x+10+(i%3)*15,yy,5,21,'#c9ffff');
+    rect(d.x+7+(i%3)*15,yy-5,11,5,'#c9ffff');
+   }
+  }
+ }
+ for(const m of world.movingPlatforms){
+  rect(m.x,m.y,m.w,m.h,'#8cf1de');rect(m.x+7,m.y+4,m.w-14,4,'#3a7895');
+ }
+ for(const spring of world.springs){
+  rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');
+  rect(spring.x+5,spring.y-6,18,6,'#c975d9');
+ }
+ const guardian=world.boss;
+ for(const shot of guardian.shots){
+  const colors=shot.type==='cinder'?['#b44347','#ff9c40','#fff3b1']:
+   shot.type==='arc'?['#5060b4','#8ff3ff','#ffffff']:
+   ['#4e8a65','#8be7a1','#fffcc9'];
+  rect(shot.x-5,shot.y-4,shot.w+10,shot.h+8,colors[0]);
+  rect(shot.x,shot.y,shot.w,shot.h,colors[1]);
+  rect(shot.x+4,shot.y+3,shot.w-8,shot.h-6,colors[2]);
+ }
+ if(!guardian.defeated){
+  ctx.globalAlpha=guardian.hitCooldown>0&&frame%6<3?.55:1;
+  const armor=guardian.variant==='ember'?['#833747','#f3a156','#ffe3aa']:
+   guardian.variant==='twilight'?['#315779','#8ee9ec','#cceaff']:
+   ['#376e59','#b6dd86','#edfcbb'];
+  rect(guardian.x-4,guardian.y+12,guardian.w+8,guardian.h-12,armor[0]);
+  rect(guardian.x+6,guardian.y+2,guardian.w-12,20,armor[1]);
+  rect(guardian.x+7,guardian.y-7,12,22,armor[0]);
+  rect(guardian.x+37,guardian.y-7,12,22,armor[0]);
+  if(guardian.variant==='ember'){
+   rect(guardian.x+18,guardian.y-19,10,14,'#ffb04c');
+   rect(guardian.x+30,guardian.y-28,8,24,'#f96b52');
+  }else if(guardian.variant==='twilight'){
+   rect(guardian.x-3,guardian.y+11,8,30,'#74e3ff');
+   rect(guardian.x+52,guardian.y+11,8,30,'#74e3ff');
+  }else{
+   rect(guardian.x+17,guardian.y-19,7,15,'#99de86');
+   rect(guardian.x+31,guardian.y-19,7,15,'#99de86');
+  }
+  rect(guardian.x+14,guardian.y+24,10,9,'#fff0ae');
+  rect(guardian.x+33,guardian.y+24,10,9,'#fff0ae');
+  rect(guardian.x+12,guardian.y+45,guardian.w-24,5,'#d18dda');
+  const period=160+(guardian.health-3)*30;
+  if(guardian.attackTimer>period-30){
+   rect(guardian.x-14,guardian.y+18,18,18,armor[1]);
+   rect(guardian.x-11,guardian.y+22,12,10,armor[2]);
+  }
+  ctx.globalAlpha=1;
+  rect(guardian.x,guardian.y-18,guardian.w,6,'#39243e');
+  rect(guardian.x,guardian.y-18,guardian.w*guardian.health/guardian.maxHealth,6,'#ff8cac');
+ }
+ const portal=PlatformFactory.portalBounds(world);
+ const opened=guardian.defeated;
+ rect(portal.x,portal.y,portal.w,portal.h,opened?'#4e285c':'#2e364d');
+ rect(portal.x+4,portal.y+6,23,85,opened?'#b25cf4':'#4d637a');
+ rect(portal.x+9,portal.y+13,12,74,opened?'#e6b7ff':'#8a9cac');
+ rect(portal.x-4,portal.y-5,40,9,opened?'#f1b5ff':'#99b2bf');
+ // Three original hero silhouettes share the same readable hitbox.
+ const hcfg=PlatformFactory.HEROES[hero.heroClass];
+ ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
+ rect(hero.x,hero.y,hero.w,hero.h,hcfg.color);
+ rect(hero.x+4,hero.y+4,20,16,'#393052');
+ rect(hero.x+18,hero.y+9,6,5,'#fff');
+ if(hero.heroClass==='strider'){
+  rect(hero.x-8-Math.min(6,Math.abs(hero.vx)),hero.y+23,15,7,hcfg.trim);
+  rect(hero.x+1,hero.y+16,27,5,'#f6c57f');
+ }else if(hero.heroClass==='skybound'){
+  rect(hero.x-10,hero.y+17,12,16,hcfg.trim);
+  rect(hero.x+hero.w-1,hero.y+17,12,16,hcfg.trim);
+  rect(hero.x+6,hero.y-5,16,6,'#d7faff');
+  if(hero.airJumps>0){rect(hero.x-9,hero.y+10,9,7,'#efffff');rect(hero.x+28,hero.y+10,9,7,'#efffff');}
+ }else{
+  rect(hero.x-5,hero.y+5,9,30,hcfg.trim);
+  rect(hero.x+hero.w-1,hero.y+5,8,30,'#f0bd7d');
+  rect(hero.x+4,hero.y-5,20,9,'#e8e1c4');
+  rect(hero.x+4,hero.y+24,20,8,'#746984');
+ }
+ if(hero.dashFrames>0){
+  ctx.globalAlpha=.35;
+  rect(hero.x-hero.dashDir*15,hero.y+3,hero.w,hero.h,'#94f3ff');
+  rect(hero.x-hero.dashDir*29,hero.y+13,hero.w-9,hero.h-18,'#94f3ff');
+  ctx.globalAlpha=hero.invuln>0&&frame%8<4?.45:1;
+ }
+ const feet=heroFootPose(frame,hero.vx,hero.onGround,hero.vy,hero.dashFrames>0);
+ rect(hero.x+4,hero.y+36+feet[0],7,7,hcfg.trim);
+ rect(hero.x+17,hero.y+36+feet[1],7,7,hcfg.trim);
+ rect(hero.x+4,hero.y+41+feet[0],8,2,'#30253f');
+ rect(hero.x+17,hero.y+41+feet[1],8,2,'#30253f');
+ ctx.globalAlpha=1;
+ for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
+ ctx.globalAlpha=1;
+ ctx.fillStyle='#1c1740dc';ctx.fillRect(10,9,940,74);
+ const relicCount=world.relics.filter(r=>r.got).length;
+ const elapsed=(elapsedFrames/60).toFixed(1);
+ ctx.fillStyle='#fff';ctx.font='bold 17px monospace';
+ ctx.fillText('WORLD '+(campaignLevel+1)+'/'+campaignCount+'  PTS '+score+
+  '  RELICS '+relicCount+'/3  CACHES '+world.caches.filter(c=>c.opened).length+'/3'+
+  '  CP '+(checkpointIndex+1)+'/4  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35);
+ ctx.font='14px monospace';
+ ctx.fillStyle='#e4d4ff';
+ ctx.fillText('HERO '+hcfg.label.toUpperCase()+'  HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(hero.maxHealth-hero.health)+
+  '  DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
+  (hero.maxAirJumps?'  AIR JUMP '+(hero.maxAirJumps-hero.airJumps):'')+
+  '  BOSS '+(world.boss.defeated?'DONE':world.boss.health+'/3')+
+  '  TOTAL '+campaignTotals().score,22,59);
+ const progress=Math.max(0,Math.min(1,hero.x/world.finish));
+ ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
+ ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
+ // Secondary contract strip does not overlap the main health/score HUD.
+ const goal=PlatformFactory.contractProgress(world,runStats);
+ ctx.fillStyle='#1b1839d9';ctx.fillRect(13,100,934,27);
+ ctx.font='bold 14px monospace';ctx.fillStyle=goal.completed?'#aaf4b6':'#f6d69c';
+ ctx.fillText('CHALLENGE '+world.contract.label.toUpperCase()+'  '+goal.value+'/'+goal.target+
+  (goal.completed?'  COMPLETE +12':'  BONUS +12')+
+  '    COMBO x'+combo.count+'    BEST x'+combo.best,22,119);
+ if(showMap)drawMinimap();
+ if(won||paused){
+  ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
+  ctx.fillStyle='#fff';ctx.font='bold 31px monospace';
+  const campaignDone=won&&campaignCount===3&&campaignLevel===2;
+  const heading=!won?'PAUSED':campaignDone?'CAMPAIGN CLEARED!':'WORLD COMPLETE!';
+  ctx.fillText(heading,campaignDone?307:won?317:416,209);
+  ctx.font='18px monospace';
+  const instruction=!won?'Press P or Resume to continue':
+   campaignCount===3&&campaignLevel<2?'Press N or Next World to continue':
+   'Press T to retry, or R for a new run';
+  ctx.fillText(instruction,260,250);
+  if(won){
+   ctx.fillStyle=medal==='GOLD'?'#ffde82':medal==='SILVER'?'#dce4ef':'#e9ad83';
+   ctx.fillText(medal+' MEDAL  ·  Time '+elapsed+'s  ·  Relics '+relicCount+'/'+world.relics.length,275,287);
+   const totals=campaignTotals();
+   ctx.fillStyle='#c3f5e5';
+   ctx.fillText('CAMPAIGN  '+totals.score+' PTS   '+totals.relics+'/'+(campaignCount*3)+
+    ' RELICS   '+totals.retries+' RETRIES  CHALLENGES '+totals.contracts,235,320);
+  }
+ }
+}
+
+function tick(timestamp){
+ if(paused||won)clock.reset();
+ else clock.tick(timestamp);
+ draw();requestAnimationFrame(tick);
+}
+window.addEventListener('keydown',e=>{
+ if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+ if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code))e.preventDefault();
+ if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'||e.code==='KeyM'))return;
+ if(e.code==='KeyR')reset();
+ else if(e.code==='KeyT')retryStage();
+ else if(e.code==='KeyN')nextStage();
+ else if(e.code==='KeyM')toggleMap();
+ else if(e.code==='KeyP')togglePause();
+ else {keyboardCodes.add(e.code);keys.add(e.code);}
+});
+window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
+window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&!won)togglePause(true);});
+document.querySelector('#generate').addEventListener('click',()=>reset());
+document.querySelector('#play-seed').addEventListener('click',playSeed);
+nextButton.addEventListener('click',nextStage);
+mapButton.addEventListener('click',toggleMap);
+resumeButton.addEventListener('click',resumeCampaign);
+modeSelect.addEventListener('change',()=>reset(rootSeed));
+classSelect.addEventListener('change',()=>reset(rootSeed));
+pauseButton.addEventListener('click',()=>togglePause());
+profileSelect.addEventListener('change',()=>reset(rootSeed));
+themeSelect.addEventListener('change',()=>reset(rootSeed));
+// Modern touch controls share the existing pointer ownership system.
+const mobileMode=document.querySelector('#mobile-control-mode');
+const modernControls=document.querySelector('#modern-touch-controls');
+const legacyControls=document.querySelector('.touch-controls.legacy');
+const stick=document.querySelector('#mobile-stick');
+const stickBase=document.querySelector('#stick-base');
+const stickKnob=document.querySelector('#stick-knob');
+const action=document.querySelector('#mobile-action');
+let stickPointer=null,actionPointer=null,actionStart=null,actionDashed=false,pendingSwipe=0,pendingTap=false;
+function modernHold(id,code){
+ const old=pointerCodes.get(id);pointerCodes.delete(id);
+ if(old)releaseCode(old);
+ if(code){pointerCodes.set(id,code);keys.add(code);}
+}
+function resetModern(){
+ if(stickPointer)modernHold(stickPointer.id,null);
+ if(actionPointer!==null)modernHold(actionPointer,null);
+ stickPointer=null;actionPointer=null;actionStart=null;actionDashed=false;
+ stickBase.style.left='50%';stickBase.style.top='50%';stickKnob.style.left='50%';
+}
+function setTouchMode(){
+ resetModern();pendingSwipe=0;pendingTap=false;
+ const modern=mobileMode.value==='modern';
+ modernControls.classList.toggle('selected',modern);
+ legacyControls.classList.toggle('selected',!modern);
+}
+mobileMode.addEventListener('change',setTouchMode);setTouchMode();
+stick.addEventListener('pointerdown',e=>{
+ if(stickPointer)return;e.preventDefault();
+ stickPointer={id:e.pointerId,x:e.clientX,y:e.clientY};
+ stick.setPointerCapture?.(e.pointerId);
+ const rect=stick.getBoundingClientRect();
+ stickBase.style.left=e.clientX-rect.left+'px';stickBase.style.top=e.clientY-rect.top+'px';
+});
+stick.addEventListener('pointermove',e=>{
+ if(stickPointer?.id!==e.pointerId)return;
+ const dx=Math.max(-38,Math.min(38,e.clientX-stickPointer.x));
+ stickKnob.style.left='calc(50% + '+dx+'px)';
+ modernHold(e.pointerId,dx<-13?'ArrowLeft':dx>13?'ArrowRight':null);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,e=>{
+ if(stickPointer?.id!==e.pointerId)return;
+ modernHold(e.pointerId,null);stickPointer=null;
+ stickBase.style.left='50%';stickBase.style.top='50%';stickKnob.style.left='50%';
+});
+action.addEventListener('pointerdown',e=>{
+ if(actionPointer!==null)return;e.preventDefault();actionPointer=e.pointerId;
+ actionStart={x:e.clientX,y:e.clientY};actionDashed=false;action.setPointerCapture?.(e.pointerId);
+});
+action.addEventListener('pointermove',e=>{
+ if(actionPointer!==e.pointerId||actionDashed)return;
+ const dx=e.clientX-actionStart.x,dy=e.clientY-actionStart.y;
+ if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)*1.2){
+  actionDashed=true;pendingSwipe=dx<0?-1:1;modernHold(e.pointerId,'ShiftLeft');
+ }
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener(type,e=>{
+ if(actionPointer!==e.pointerId)return;
+ modernHold(e.pointerId,null);
+ if(!actionDashed&&type==='pointerup'){
+  pendingTap=true;
+ }
+ actionPointer=null;actionStart=null;actionDashed=false;
+});
+for(const button of document.querySelectorAll('[data-key]')){
+ const key=button.dataset.key;
+ button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);
+  const old=pointerCodes.get(e.pointerId);
+  pointerCodes.set(e.pointerId,key);
+  if(old)releaseCode(old);
+  keys.add(key);});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])
+  button.addEventListener(type,e=>{e.preventDefault();
+   if(pointerCodes.get(e.pointerId)!==key)return;
+   pointerCodes.delete(e.pointerId);releaseCode(key);});
+}
+// Optional URL parameters make actual Chrome screenshots reproducible for QA.
+// Normal users still get a fresh random campaign when no parameters are set.
+const query=(window.location&&window.location.search)||'';
+const themeMatch=/(?:[?&])theme=(forest|ember|twilight)(?:&|$)/.exec(query);
+const seedMatch=/(?:[?&])seed=(\d{1,10})(?:&|$)/.exec(query);
+const classMatch=/(?:[?&])hero=(strider|skybound|bulwark)(?:&|$)/.exec(query);
+if(themeMatch)themeSelect.value=themeMatch[1];
+if(classMatch)classSelect.value=classMatch[1];
+const qaSeed=seedMatch?Number(seedMatch[1]):NaN;
+if(Number.isInteger(qaSeed)&&qaSeed>=0&&qaSeed<=4294967295)reset(qaSeed);
+else reset();
+requestAnimationFrame(tick);
+
+</script></html>
