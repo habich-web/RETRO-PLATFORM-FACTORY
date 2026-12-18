@@ -1,0 +1,59 @@
+name: Safe PR verification and opt-in merge
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Windows build", "Platform prototype checks"]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+jobs:
+  verify-and-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check PRs and merge only after complete evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          repo=os.environ["GH_REPO"]
+          def api(path,method="GET",fields=()):
+              cmd=["gh","api","-X",method,path]
+              for key,value in fields: cmd+=["-f",f"{key}={value}"]
+              return json.loads(subprocess.check_output(cmd,text=True))
+          prs=api(f"repos/{repo}/pulls?state=open&per_page=100")
+          for pr in prs:
+              number=pr["number"]
+              if pr["draft"] or pr["head"]["repo"]["full_name"]!=repo: continue
+              labels={x["name"] for x in pr["labels"]}
+              if "safe-auto-merge" not in labels: continue
+              fresh=api(f"repos/{repo}/pulls/{number}")
+              if fresh["mergeable"] is not True or fresh["mergeable_state"]!="clean": continue
+              if fresh["base"]["ref"]!="main": continue
+              sha=fresh["head"]["sha"]
+              if fresh["requested_reviewers"] or fresh["requested_teams"]: continue
+              runs=api(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
+              relevant=[r for r in runs if r["event"]=="pull_request" and r["head_sha"]==sha and r["name"]!="Safe PR verification and opt-in merge"]
+              if not relevant or any(r["status"]!="completed" or r["conclusion"]!="success" for r in relevant): continue
+              required="cathedral-evidence" if "FPS" in repo else "platform-factory-browser-visual-evidence"
+              evidence=False
+              for run in relevant:
+                  artifacts=api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"]
+                  if any(a["name"]==required and not a["expired"] for a in artifacts): evidence=True
+              if not evidence: continue
+              checks=api(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")["check_runs"]
+              if not checks or any(c["status"]!="completed" or c["conclusion"]!="success" for c in checks): continue
+              # GitHub enforces branch rules; SHA guard prevents stale-head merging.
+              print(f"Eligible PR #{number}, merging verified head {sha}")
+              try:
+                  api(f"repos/{repo}/pulls/{number}/merge","PUT",(("sha",sha),("merge_method","squash")))
+              except subprocess.CalledProcessError as exc:
+                  print(f"Merge blocked by GitHub for PR #{number}: {exc}",file=sys.stderr)
+          PY
