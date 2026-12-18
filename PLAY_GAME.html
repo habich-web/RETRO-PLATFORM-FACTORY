@@ -189,6 +189,8 @@ function resolveEnemyContact(hero,enemy,previousY){
 function advanceEnemyPatrol(enemy,speed){
  if(!enemy||![enemy.x,enemy.min,enemy.max,enemy.dir,speed].every(Number.isFinite)||
     enemy.max<enemy.min||speed<0)return false;
+ // Preserve established endpoint clamping; recover a stationary direction.
+ if(enemy.dir===0)enemy.dir=1;
  enemy.x=Math.max(enemy.min,Math.min(enemy.max,enemy.x+Math.sign(enemy.dir)*speed));
  if(enemy.x<=enemy.min)enemy.dir=1;
  else if(enemy.x>=enemy.max)enemy.dir=-1;
@@ -200,6 +202,7 @@ function advanceEnemy(enemy,frame,profile='precision'){
  if(!enemy||!Number.isFinite(frame)||!PROFILES[profile])return false;
  const kind=enemy.kind||'runner';
  if(!['runner','hopper','glider'].includes(kind))return false;
+ if(kind!=='runner'&&![enemy.originY,enemy.phase].every(Number.isFinite))return false;
  const speed=kind==='glider'?1.8:kind==='hopper'?1.1:profile==='momentum'?1.9:1.3;
  if(!advanceEnemyPatrol(enemy,speed))return false;
  if(kind==='hopper')enemy.y=enemy.originY-Math.abs(Math.sin(frame*.052+enemy.phase))*34;
@@ -213,8 +216,10 @@ function isVentActive(device,frame){
 // An optional burst of horizontal speed with a cooldown, useful for dodging
 // guardians and reaching optional high ledges. Do not silently auto-repeat.
 function activateDash(hero,direction){
- if(!hero||!Number.isFinite(direction)||direction===0||
-    (hero.dashCooldown||0)>0||(hero.dashFrames||0)>0)return false;
+ if(!hero||!Number.isFinite(direction)||direction===0)return false;
+ if(!Number.isSafeInteger(hero.dashCooldown)||hero.dashCooldown<0)hero.dashCooldown=0;
+ if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0)hero.dashFrames=0;
+ if(hero.dashCooldown>0||hero.dashFrames>0)return false;
  hero.dashDir=Math.sign(direction);
  hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
  hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
@@ -222,11 +227,13 @@ function activateDash(hero,direction){
 }
 function stepDash(hero){
  if(!hero)return false;
- hero.dashCooldown=Math.max(0,(hero.dashCooldown||0)-1);
+ hero.dashCooldown=Math.max(0,Number.isFinite(hero.dashCooldown)?hero.dashCooldown-1:0);
+ if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0){hero.dashFrames=0;return false;}
+ if(hero.dashFrames>0&&(![1,-1].includes(hero.dashDir)||(hero.vy!==undefined&&!Number.isFinite(hero.vy)))){hero.dashFrames=0;return false;}
  if((hero.dashFrames||0)<=0)return false;
  hero.dashFrames--;
  hero.vx=hero.dashDir*11.5;
- hero.vy=Math.min(hero.vy,1.3);
+ hero.vy=Math.min(hero.vy??0,1.3);
  return true;
 }
 // Bonus healing items are consumed only if the player needs health.
@@ -237,7 +244,7 @@ function collectHearts(stage,hero){
  for(const heart of stage.hearts){
   if(heart.got)continue;
   if(touchesHazard(hero,{x:heart.x-12,y:heart.y-14,w:24,h:28})&&hero.health<(hero.maxHealth||3)){
-   heart.got=true;hero.health++;healed++;
+   heart.got=true;hero.health=Math.min(hero.maxHealth||3,hero.health+1);healed++;
   }
  }
  return healed;
@@ -245,7 +252,7 @@ function collectHearts(stage,hero){
 // Optional, seeded secret caches give each route a side objective. They open
 // only after a genuine dash intersects them, not from approaching or hovering.
 function breakCaches(stage,hero){
- if(!stage||!Array.isArray(stage.caches)||!hero||!(hero.dashFrames>0))return 0;
+ if(!stage||!Array.isArray(stage.caches)||!hero||!Number.isInteger(hero.dashFrames)||hero.dashFrames<=0)return 0;
  let n=0;
  for(const cache of stage.caches){
   if(cache.opened)continue;
@@ -285,10 +292,12 @@ function completeContract(stage,stats={}){
 // Combo is capped at x5; the clock counts simulation frames.
 function advanceCombo(chain,frame){
  if(!chain||!Number.isInteger(frame)||frame<0)return 0;
+ const count=Number.isInteger(chain.count)&&chain.count>=0?Math.min(5,chain.count):0;
+ const best=Number.isInteger(chain.best)&&chain.best>=0?Math.min(5,chain.best):0;
  chain.count=Number.isInteger(chain.lastFrame)&&frame>=chain.lastFrame&&
-  frame-chain.lastFrame<=120?Math.min(5,(chain.count||0)+1):1;
+  frame-chain.lastFrame<=120?Math.min(5,count+1):1;
  chain.lastFrame=frame;
- chain.best=Math.max(chain.best||0,chain.count);
+ chain.best=Math.max(best,chain.count);
  return chain.count;
 }
 // Pure seeded ambient particles: visual only, never modify physics.
@@ -358,6 +367,7 @@ function advanceMovingPlatforms(stage,hero,frame){
  const rider=hero.onGround?hero.support:null;
  for(const m of stage.movingPlatforms){
   const next=m.originX+Math.sin(frame*m.speed+m.phase)*m.range;
+  if(!Number.isFinite(next)||!Number.isFinite(m.x))continue;
   const dx=next-m.x;
   if(rider===m&&Math.abs(hero.y+hero.h-m.y)<.01&&hero.x+hero.w>m.x&&hero.x<m.x+m.w)
    hero.x=Math.max(0,Math.min(stage.length-hero.w,hero.x+dx));
@@ -375,13 +385,35 @@ function landOnPlatforms(hero,previousY,platforms){
  if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
  return best;
 }
+// Physics QA must reject damaged geometry before arithmetic/iteration reaches NaN.
+function validLandingSurface(p,length){
+ return !!p&&[p.x,p.y,p.w].every(Number.isFinite)&&p.w>0&&p.x>=0&&p.x+p.w<=length;
+}
+function validLandingList(items,length){
+ if(!Array.isArray(items))return false;
+ for(const p of items)if(!validLandingSurface(p,length))return false;
+ return true;
+}
+function validMovingMotion(items,length){
+ if(!validLandingList(items,length))return false;
+ for(const p of items){
+  if(![p.originX,p.range,p.speed,p.phase].every(Number.isFinite)||p.range<0||p.speed<=0||
+     p.originX-p.range<0||p.originX+p.range+p.w>length)return false;
+ }
+ return true;
+}
 function simulatePlatformTransfer(stage,profile,from,target,options={}){
- const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
- if(!stage||!physics||!from||!target||
+ const heroClass=options.heroClass??'strider';
+ if(!stage||!physics||!Object.hasOwn(HEROES,heroClass)||!Number.isFinite(stage.length)||stage.length<width||
+    !validLandingSurface(from,stage.length)||!validLandingSurface(target,stage.length)||
+    !validLandingList(stage.platforms,stage.length)||!validMovingMotion(stage.movingPlatforms,stage.length)||
+    !validLandingList(stage.skyLedges??[],stage.length)||
+    (options.heroClass!==undefined&&dashFrames>HEROES[heroClass].dashFrames)||
     ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames,dashFrames,dashSpeed].every(Number.isFinite)||
     from.w<width||target.w<width||width<=0||height<=0||
-    !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
+    !Number.isInteger(maxFrames)||maxFrames<1||maxFrames>600||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
   return {ok:false,frames:0,reason:'Invalid platform transfer input'};
  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
  const towardRight=target.x+target.w/2>=from.x+from.w/2;
@@ -393,6 +425,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
  const dashDirection=Math.sign(initialTargetX-hero.x)||1;
  const maxY=Math.max(from.y,target.y)+height+180;
+ const surfaces=[...stage.platforms,...stage.movingPlatforms,...(stage.skyLedges||[]).filter(p=>p.timer>=0)];
+ if(!surfaces.includes(target))surfaces.push(target);
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
   advanceMovingPlatforms(stage,hero,frame);
@@ -416,7 +450,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   const previousY=hero.y;
   hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
   hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
-  landOnPlatforms(hero,previousY,[target]);
+  landOnPlatforms(hero,previousY,surfaces);
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface'};
   if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
@@ -426,10 +460,12 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
 // Exercise boarding and exiting every moving platform at multiple points in
 // its sinusoidal cycle. Phase changes are isolated per attempt for reproducible QA.
 function simulateMovingPlatformTransfers(stage,profile,options={}){
- if(!stage||!Array.isArray(stage.platforms)||!Array.isArray(stage.movingPlatforms)||
-    !PROFILES[profile])return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
+ if(!stage||!Number.isFinite(stage.length)||stage.length<=0||
+    !validLandingList(stage.platforms,stage.length)||!validMovingMotion(stage.movingPlatforms,stage.length)||
+    !validLandingList(stage.skyLedges??[],stage.length)||!Object.hasOwn(PROFILES,profile)||
+    (options.heroClass!==undefined&&!Object.hasOwn(HEROES,options.heroClass)))return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
  const phases=options.phases??[0,Math.PI/2,Math.PI,Math.PI*1.5];
- if(!Array.isArray(phases)||!phases.length||!phases.every(Number.isFinite))
+ if(!Array.isArray(phases)||!phases.length||phases.length>32||!Array.from(phases).every(Number.isFinite))
   return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'phases'}]};
  const failures=[];let checked=0;
  for(let index=0;index<stage.movingPlatforms.length;index++){
@@ -452,7 +488,7 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
    const exitStage=JSON.parse(JSON.stringify(stage));
    const exitMoving=exitStage.movingPlatforms[index];
    exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
-   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??13});
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??HEROES[options.heroClass??'strider'].dashFrames});
    checked++;
    if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
   }
@@ -461,7 +497,7 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
 }
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
- if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
+ if(!Object.hasOwn(PROFILES,profile)||!Object.hasOwn(THEMES,theme))throw Error('Unknown profile or theme');
  const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
@@ -513,8 +549,13 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- return {seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
+ const stage={seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
+ // Never publish a generated mandatory route that fails actual ground-jump
+ // physics. No regeneration with a different seed or invisible geometry edits.
+ const route=simulateJumpReachability(stage,profile);
+ if(!route.ok)throw Error('Unreachable generated route: seed '+seed+', '+profile+'/'+theme+', segment '+route.failures[0].segment);
+ return stage;
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -559,6 +600,9 @@ function collectRelics(stage,hero){
 function validateStage(stage){
  const issues=[];
  if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ if(!Number.isFinite(stage.length)||stage.length<=0||!validLandingList(stage.platforms,stage.length)||
+    !stage.platforms.every(p=>Number.isFinite(p.h)&&p.h>0)||!Number.isFinite(stage.finish))
+  return {ok:false,issues:['Invalid ground geometry or stage bounds']};
  const p=stage.platforms;
  if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
  for(let i=1;i<p.length;i++){
@@ -653,12 +697,14 @@ function validateStage(stage){
 // same per-frame acceleration, gravity, jump assist and one-way landing rules
 // as the browser loop; it is a reachability gate, not a geometric guess.
 function simulateJumpReachability(stage,profile,options={}){
- const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??90;
  if(!stage||!physics||!Array.isArray(stage.platforms)||stage.platforms.length<2||
-    ![width,height,maxFrames].every(Number.isFinite)||width<=0||height<=0||
-    !Number.isInteger(maxFrames)||maxFrames<1)
+    ![width,height,maxFrames,stage.length].every(Number.isFinite)||width<=0||height<=0||stage.length<width||
+    !validLandingList(stage.platforms,stage.length)||stage.platforms.some(p=>p.w<width)||
+    !Number.isInteger(maxFrames)||maxFrames<1||maxFrames>600)
   return {ok:false,checked:0,failures:[{segment:-1,reason:'Invalid simulation input'}]};
+ const maxFallY=stage.platforms.reduce((max,p)=>Math.max(max,p.y),-Infinity)+height+100;
  const failures=[];let checked=0;
  for(let i=0;i<stage.platforms.length-1;i++){
   const from=stage.platforms[i],target=stage.platforms[i+1];
@@ -685,7 +731,7 @@ function simulateJumpReachability(stage,profile,options={}){
     landed=hero.support===target;
     break;
    }
-   if(hero.y>Math.max(...stage.platforms.map(p=>p.y))+height+100)break;
+   if(hero.y>maxFallY)break;
   }
   checked++;
   if(!landed)failures.push({segment:i,from:i,to:i+1,gap:target.x-(from.x+from.w),
@@ -1064,7 +1110,7 @@ function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.
 function drawMinimap(){
  ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
  ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
- ctx.fillText('STAGE ROUTE  -  GOLD: SECRET   RED: SPIKES   CYAN: CHECKPOINT',90,413);
+ ctx.fillText('STAGE ROUTE  -  GOLD: SECRET  RED: SPIKES  CYAN: CHECKPOINT  GREEN: EXIT',90,413);
  const sx=95,scale=768/world.length,baseY=476;
  for(const p of world.platforms){
   ctx.fillStyle='#82789f';
@@ -1080,6 +1126,13 @@ function drawMinimap(){
   if(c.opened)continue;
   ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
  }
+ // Show moving carriers and the exit on the route map.
+ for(const mover of world.movingPlatforms||[]){
+  ctx.fillStyle='#b9e8ff';
+  ctx.fillRect(sx+mover.x*scale,baseY+(mover.y-470)*.23,Math.max(3,mover.w*scale),4);
+ }
+ ctx.fillStyle='#a5efae';
+ ctx.fillRect(sx+world.finish*scale,429,4,44);
  ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
  ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
  ctx.fillStyle='#f9fff0';
@@ -1130,11 +1183,45 @@ function draw(){
   ctx.fillStyle=layer?palette.mountain:palette.stone;
   ctx.globalAlpha=layer?.72:.25;
   ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
+  if(layer){
+   const shoulder=peak+35+backdropSample(i,9)*35;
+   ctx.globalAlpha=.35;
+   ctx.fillStyle=palette.earth;
+   ctx.beginPath();ctx.moveTo(x+65,peak);ctx.lineTo(x+115,shoulder);ctx.lineTo(x+280,ground+20);ctx.lineTo(x+90,ground+20);ctx.fill();
+   ctx.globalAlpha=.48;
+   ctx.fillStyle=world.theme==='twilight'?'#d7eaff':world.theme==='ember'?'#e98b55':palette.grass;
+   ctx.beginPath();ctx.moveTo(x+65,peak);ctx.lineTo(x+39,peak+42);ctx.lineTo(x+63,peak+30);ctx.lineTo(x+88,peak+46);ctx.fill();
+  }
  }}
+ ctx.globalAlpha=1;
+ // Seeded mid-distance landmarks, independent of collision geometry.
+ const ruinOffset=camera*.42,ruinFirst=Math.floor(ruinOffset/280);
+ ctx.globalAlpha=.38;
+ ctx.fillStyle=palette.stone;
+ for(let i=ruinFirst-1;i<=ruinFirst+Math.ceil(W/280)+1;i++){
+  const x=Math.floor(i*280+backdropSample(i,13)*100-ruinOffset);
+  const h=48+Math.floor(backdropSample(i,14)*88),y=ground-h;
+  if(world.theme==='forest'){
+   ctx.fillRect(x,y,12,h);ctx.fillRect(x+48,y+14,12,h-14);
+   ctx.fillRect(x-4,y,68,9);ctx.fillRect(x+12,y+9,36,6);
+  }else if(world.theme==='ember'){
+   ctx.fillRect(x,y,22,h);ctx.fillRect(x+32,y+24,18,h-24);
+   ctx.fillRect(x-4,y+12,30,7);ctx.fillRect(x+28,y+32,26,6);
+  }else{
+   ctx.beginPath();ctx.moveTo(x-15,ground);ctx.lineTo(x+10,y);ctx.lineTo(x+30,ground);ctx.fill();
+   ctx.beginPath();ctx.moveTo(x+25,ground);ctx.lineTo(x+48,y+28);ctx.lineTo(x+68,ground);ctx.fill();
+  }
+ }
  ctx.globalAlpha=1;
  for(const p of world.skyLedges){
   if(p.timer<0)continue;
   rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
+  if(p.w>4&&p.h>2){
+   rect(p.x+2,p.y+1,p.w-4,2,p.fragile?'#ffe1a0':'#c6f5ff');
+   if(p.fragile)for(let k=8;k<p.w-3;k+=16){
+    rect(p.x+k,p.y+3,2,Math.max(0,p.h-3),'#805c55');
+   }
+  }
  }
  for(const p of world.platforms){
   rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
@@ -1265,7 +1352,12 @@ function draw(){
   }
  }
  for(const m of world.movingPlatforms){
-  rect(m.x,m.y,m.w,m.h,'#8cf1de');rect(m.x+7,m.y+4,m.w-14,4,'#3a7895');
+  rect(m.x,m.y,m.w,m.h,'#8cf1de');
+  if(m.w>14&&m.h>4)rect(m.x+7,m.y+4,m.w-14,Math.min(4,m.h-4),'#3a7895');
+  for(let k=4;k<m.w-4;k+=12){
+   rect(m.x+k,m.y+1,3,Math.min(2,m.h),'#e2fff7');
+   if(m.h>9)rect(m.x+k,m.y+m.h-3,3,2,frame%24<12?'#fff1a0':'#4b9ba8');
+  }
  }
  for(const spring of world.springs){
   rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');

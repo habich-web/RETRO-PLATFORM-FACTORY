@@ -280,13 +280,35 @@ function landOnPlatforms(hero,previousY,platforms){
  if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
  return best;
 }
+// Physics QA must reject damaged geometry before arithmetic/iteration reaches NaN.
+function validLandingSurface(p,length){
+ return !!p&&[p.x,p.y,p.w].every(Number.isFinite)&&p.w>0&&p.x>=0&&p.x+p.w<=length;
+}
+function validLandingList(items,length){
+ if(!Array.isArray(items))return false;
+ for(const p of items)if(!validLandingSurface(p,length))return false;
+ return true;
+}
+function validMovingMotion(items,length){
+ if(!validLandingList(items,length))return false;
+ for(const p of items){
+  if(![p.originX,p.range,p.speed,p.phase].every(Number.isFinite)||p.range<0||p.speed<=0||
+     p.originX-p.range<0||p.originX+p.range+p.w>length)return false;
+ }
+ return true;
+}
 function simulatePlatformTransfer(stage,profile,from,target,options={}){
- const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
- if(!stage||!physics||!from||!target||
+ const heroClass=options.heroClass??'strider';
+ if(!stage||!physics||!Object.hasOwn(HEROES,heroClass)||!Number.isFinite(stage.length)||stage.length<width||
+    !validLandingSurface(from,stage.length)||!validLandingSurface(target,stage.length)||
+    !validLandingList(stage.platforms,stage.length)||!validMovingMotion(stage.movingPlatforms,stage.length)||
+    !validLandingList(stage.skyLedges??[],stage.length)||
+    (options.heroClass!==undefined&&dashFrames>HEROES[heroClass].dashFrames)||
     ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames,dashFrames,dashSpeed].every(Number.isFinite)||
     from.w<width||target.w<width||width<=0||height<=0||
-    !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
+    !Number.isInteger(maxFrames)||maxFrames<1||maxFrames>600||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
   return {ok:false,frames:0,reason:'Invalid platform transfer input'};
  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
  const towardRight=target.x+target.w/2>=from.x+from.w/2;
@@ -298,6 +320,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
  const dashDirection=Math.sign(initialTargetX-hero.x)||1;
  const maxY=Math.max(from.y,target.y)+height+180;
+ const surfaces=[...stage.platforms,...stage.movingPlatforms,...(stage.skyLedges||[]).filter(p=>p.timer>=0)];
+ if(!surfaces.includes(target))surfaces.push(target);
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
   advanceMovingPlatforms(stage,hero,frame);
@@ -321,7 +345,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   const previousY=hero.y;
   hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
   hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
-  landOnPlatforms(hero,previousY,[target]);
+  landOnPlatforms(hero,previousY,surfaces);
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface'};
   if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
@@ -331,10 +355,12 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
 // Exercise boarding and exiting every moving platform at multiple points in
 // its sinusoidal cycle. Phase changes are isolated per attempt for reproducible QA.
 function simulateMovingPlatformTransfers(stage,profile,options={}){
- if(!stage||!Array.isArray(stage.platforms)||!Array.isArray(stage.movingPlatforms)||
-    !PROFILES[profile])return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
+ if(!stage||!Number.isFinite(stage.length)||stage.length<=0||
+    !validLandingList(stage.platforms,stage.length)||!validMovingMotion(stage.movingPlatforms,stage.length)||
+    !validLandingList(stage.skyLedges??[],stage.length)||!Object.hasOwn(PROFILES,profile)||
+    (options.heroClass!==undefined&&!Object.hasOwn(HEROES,options.heroClass)))return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
  const phases=options.phases??[0,Math.PI/2,Math.PI,Math.PI*1.5];
- if(!Array.isArray(phases)||!phases.length||!phases.every(Number.isFinite))
+ if(!Array.isArray(phases)||!phases.length||phases.length>32||!Array.from(phases).every(Number.isFinite))
   return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'phases'}]};
  const failures=[];let checked=0;
  for(let index=0;index<stage.movingPlatforms.length;index++){
@@ -357,7 +383,7 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
    const exitStage=JSON.parse(JSON.stringify(stage));
    const exitMoving=exitStage.movingPlatforms[index];
    exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
-   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??13});
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??HEROES[options.heroClass??'strider'].dashFrames});
    checked++;
    if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
   }
@@ -366,7 +392,7 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
 }
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
- if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
+ if(!Object.hasOwn(PROFILES,profile)||!Object.hasOwn(THEMES,theme))throw Error('Unknown profile or theme');
  const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
  let end=540,lastY=ground;
  for(let i=0;i<15;i++){
@@ -418,8 +444,13 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- return {seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
+ const stage={seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
+ // Never publish a generated mandatory route that fails actual ground-jump
+ // physics. No regeneration with a different seed or invisible geometry edits.
+ const route=simulateJumpReachability(stage,profile);
+ if(!route.ok)throw Error('Unreachable generated route: seed '+seed+', '+profile+'/'+theme+', segment '+route.failures[0].segment);
+ return stage;
 }
 // A checkpoint is earned only when the player lands on its platform and
 // crosses the flag. Airborne shortcuts do not unlock progress.
@@ -464,6 +495,9 @@ function collectRelics(stage,hero){
 function validateStage(stage){
  const issues=[];
  if(!stage||!Array.isArray(stage.platforms)||stage.platforms.length<2)return {ok:false,issues:['Missing platforms']};
+ if(!Number.isFinite(stage.length)||stage.length<=0||!validLandingList(stage.platforms,stage.length)||
+    !stage.platforms.every(p=>Number.isFinite(p.h)&&p.h>0)||!Number.isFinite(stage.finish))
+  return {ok:false,issues:['Invalid ground geometry or stage bounds']};
  const p=stage.platforms;
  if(p[0].x!==0||p[0].w<200)issues.push('Invalid starting platform');
  for(let i=1;i<p.length;i++){
@@ -558,12 +592,14 @@ function validateStage(stage){
 // same per-frame acceleration, gravity, jump assist and one-way landing rules
 // as the browser loop; it is a reachability gate, not a geometric guess.
 function simulateJumpReachability(stage,profile,options={}){
- const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??90;
  if(!stage||!physics||!Array.isArray(stage.platforms)||stage.platforms.length<2||
-    ![width,height,maxFrames].every(Number.isFinite)||width<=0||height<=0||
-    !Number.isInteger(maxFrames)||maxFrames<1)
+    ![width,height,maxFrames,stage.length].every(Number.isFinite)||width<=0||height<=0||stage.length<width||
+    !validLandingList(stage.platforms,stage.length)||stage.platforms.some(p=>p.w<width)||
+    !Number.isInteger(maxFrames)||maxFrames<1||maxFrames>600)
   return {ok:false,checked:0,failures:[{segment:-1,reason:'Invalid simulation input'}]};
+ const maxFallY=stage.platforms.reduce((max,p)=>Math.max(max,p.y),-Infinity)+height+100;
  const failures=[];let checked=0;
  for(let i=0;i<stage.platforms.length-1;i++){
   const from=stage.platforms[i],target=stage.platforms[i+1];
@@ -590,7 +626,7 @@ function simulateJumpReachability(stage,profile,options={}){
     landed=hero.support===target;
     break;
    }
-   if(hero.y>Math.max(...stage.platforms.map(p=>p.y))+height+100)break;
+   if(hero.y>maxFallY)break;
   }
   checked++;
   if(!landed)failures.push({segment:i,from:i,to:i+1,gap:target.x-(from.x+from.w),

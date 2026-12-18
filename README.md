@@ -75,6 +75,10 @@ Press **M** or click **Map (M)** to display a map of the currently generated sta
 | Touch buttons | Move / jump / dash |
 | Standard gamepad A / B and stick/D-pad | Jump / dash and movement |
 
+### Physics-aware generation safety
+
+Every generated stage now runs the mandatory ground-route jump simulation before it can be played. Invalid or unreachable routes are reported with the original seed rather than silently replaced. Moving-platform QA uses the first crossed real surface (ground, moving platforms and active sky ledges) and can select the dash duration of each hero archetype. These checks cover geometric traversal, not complete combat or optional reward collection.
+
 ### Existing gameplay retained
 
 - Three biomes, three distinct biome-specific Sentinel bosses with gravitational seed-pods, skimming cinder bolts and oscillating electric bolts.
