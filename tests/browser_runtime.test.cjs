@@ -409,3 +409,7 @@ assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:2};con
 assert.equal(cacheGuard.read("(()=>{const c={count:Infinity,best:NaN,lastFrame:1};return PlatformFactory.advanceCombo(c,2)===1&&c.best===1})()"),true);
 assert.equal(cacheGuard.read("(()=>{const c={count:5,best:9,lastFrame:1};return PlatformFactory.advanceCombo(c,2)===5&&c.best===5})()"),true);
 assert.equal(cacheGuard.read("(()=>{const c={count:3,best:4,lastFrame:1};return PlatformFactory.advanceCombo(c,122)===1&&c.best===4})()"),true);
+
+const landmarkArt=boot();
+for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
+assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
