@@ -400,3 +400,7 @@ assert.equal(dashGuard.read("(()=>{const h={dashFrames:0,dashCooldown:5};return 
 
 const healingCap=boot();
 assert.equal(healingCap.read("(()=>{const h={x:0,y:0,w:20,h:20,health:2.5,maxHealth:3};const s={hearts:[{x:10,y:10},{x:10,y:10}]};return PlatformFactory.collectHearts(s,h)===1&&h.health===3&&!s.hearts[1].got})()"),true);
+
+const carrierGuard=boot();
+assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1,phase:NaN,range:20};const h={x:15,y:0,w:10,h:20,onGround:true,support:m};PlatformFactory.advanceMovingPlatforms({length:200,movingPlatforms:[m]},h,1);return h.x===15&&m.x===10})()"),true);
+assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1,phase:0,range:20};const h={x:15,y:0,w:10,h:20,onGround:true,support:m};PlatformFactory.advanceMovingPlatforms({length:200,movingPlatforms:[m]},h,1);return m.x>10&&Math.abs(h.x-m.x-5)<1e-8})()"),true);
