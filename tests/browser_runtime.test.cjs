@@ -272,3 +272,24 @@ comboGame.read('hero.invuln=0;hero.health=3;');
 comboGame.read("hurt('test damage',false)");
 assert.equal(comboGame.read('combo.count'),0,'Taking damage breaks combo');
 console.log('PASS: simulated browser campaign, three heroes, challenge completion, combo scoring and controls');
+
+const multi=boot(),rightButton=multi.touch[1];
+const heldRight=()=>multi.read("keys.has('ArrowRight')");
+rightButton.fire('pointerdown',{pointerId:1});
+rightButton.fire('pointerdown',{pointerId:2});
+rightButton.fire('pointerup',{pointerId:1});
+assert.ok(heldRight(),'second finger retains movement');
+multi.key('ArrowRight');
+rightButton.fire('lostpointercapture',{pointerId:2});
+assert.ok(heldRight(),'keyboard retains movement');
+rightButton.fire('pointerdown',{pointerId:3});
+multi.events.get('keyup')({code:'ArrowRight'});
+assert.ok(heldRight(),'releasing keyboard preserves touch');
+rightButton.fire('pointercancel',{pointerId:3});
+assert.equal(heldRight(),false);
+for(const action of ['togglePause(true)','reset(42)','blur']){
+ multi.key('ArrowRight');rightButton.fire('pointerdown');
+ if(action==='blur')multi.events.get('blur')();else multi.read(action);
+ assert.equal(multi.read('keys.size+pointerCodes.size+keyboardCodes.size'),0);
+}
+console.log('PASS: independent keyboard and multitouch ownership');

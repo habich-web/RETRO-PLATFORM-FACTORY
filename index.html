@@ -58,6 +58,15 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 'use strict';
 const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),status=document.querySelector('#status');
 const W=960,H=540,keys=new Set(),ground=470;
+const keyboardCodes=new Set(),pointerCodes=new Map();
+function clearInput(){
+ keyboardCodes.clear();pointerCodes.clear();keys.clear();
+}
+function releaseCode(code){
+ if(keyboardCodes.has(code))return;
+ for(const held of pointerCodes.values())if(held===code)return;
+ keys.delete(code);
+}
 const profileSelect=document.querySelector('#profile'),themeSelect=document.querySelector('#theme');
 const seedInput=document.querySelector('#seed'),pauseButton=document.querySelector('#pause');
 const modeSelect=document.querySelector('#mode'),nextButton=document.querySelector('#next'),resumeButton=document.querySelector('#resume');
@@ -94,7 +103,7 @@ function loadLevel(index,carryHealth=null){
   health:Math.max(1,Math.min(loadout.maxHealth,carryHealth===null?loadout.maxHealth:carryHealth)),
   invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
  won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;
- deaths=0;elapsedFrames=0;particles=[];clock.reset();medal=null;keys.clear();
+ deaths=0;elapsedFrames=0;particles=[];clock.reset();medal=null;clearInput();
  combo={count:0,lastFrame:-10000,best:0};runStats={stomps:0,parries:0};
  bestTime=loadBest();seedInput.value=String(rootSeed);pauseButton.textContent='Pause';
  nextButton.disabled=true;nextButton.textContent='Next world (N)';
@@ -161,7 +170,7 @@ function toggleMap(){
 }
 function togglePause(force){
  if(won)return;
- paused=force===undefined?!paused:Boolean(force);keys.clear();clock.reset();
+ paused=force===undefined?!paused:Boolean(force);clearInput();clock.reset();
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
@@ -624,10 +633,10 @@ window.addEventListener('keydown',e=>{
  else if(e.code==='KeyN')nextStage();
  else if(e.code==='KeyM')toggleMap();
  else if(e.code==='KeyP')togglePause();
- else keys.add(e.code);
+ else {keyboardCodes.add(e.code);keys.add(e.code);}
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{keys.clear();if(!paused&&!won)togglePause(true);});
+window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
+window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&!won)togglePause(true);});
 document.querySelector('#generate').addEventListener('click',()=>reset());
 document.querySelector('#play-seed').addEventListener('click',playSeed);
@@ -641,9 +650,15 @@ profileSelect.addEventListener('change',()=>reset(rootSeed));
 themeSelect.addEventListener('change',()=>reset(rootSeed));
 for(const button of document.querySelectorAll('[data-key]')){
  const key=button.dataset.key;
- button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);keys.add(key);});
+ button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);
+  const old=pointerCodes.get(e.pointerId);
+  pointerCodes.set(e.pointerId,key);
+  if(old)releaseCode(old);
+  keys.add(key);});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])
-  button.addEventListener(type,e=>{e.preventDefault();keys.delete(key);});
+  button.addEventListener(type,e=>{e.preventDefault();
+   if(pointerCodes.get(e.pointerId)!==key)return;
+   pointerCodes.delete(e.pointerId);releaseCode(key);});
 }
 // Optional URL parameters make actual Chrome screenshots reproducible for QA.
 // Normal users still get a fresh random campaign when no parameters are set.
