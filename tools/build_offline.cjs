@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const generator=fs.readFileSync(path.join(root,'generator.js'),'utf8');
+const tag=/<script\s+src=["']generator\.js["']\s*><\/script>/g;
+if((html.match(tag)||[]).length!==1)throw Error('Expected exactly one local generator.js script tag');
+if(/<\/script/i.test(generator))throw Error('generator.js contains closing script token; cannot embed safely');
+const bundled=html.replace(tag,()=>'<script>\n'+generator+'\n</script>');
+if(/<script[^>]+src=/.test(bundled))throw Error('Offline HTML still depends on external script');
+const dir=path.join(root,'dist');
+fs.mkdirSync(dir,{recursive:true});
+const output=path.join(dir,'retro-platform-factory-offline.html');
+fs.writeFileSync(output,bundled);
+console.log('Created '+output+' ('+Buffer.byteLength(bundled)+' bytes)');
