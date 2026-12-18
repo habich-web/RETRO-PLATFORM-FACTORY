@@ -105,6 +105,7 @@ const modeSelect=document.querySelector('#mode'),nextButton=document.querySelect
 const classSelect=document.querySelector('#hero-class'),mapButton=document.querySelector('#map-toggle');
 let world,hero,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
+let stageStartHealth=null;
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
 const clock=PlatformFactory.createFixedClock(update);
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
@@ -134,6 +135,7 @@ function loadLevel(index,carryHealth=null){
   jumpHeld:false,coyoteFrames:0,jumpBufferFrames:0,...loadout,
   health:Math.max(1,Math.min(loadout.maxHealth,carryHealth===null?loadout.maxHealth:carryHealth)),
   invuln:0,dashFrames:0,dashCooldown:0,dashDir:1,dashHeld:false,facing:1};
+ stageStartHealth=hero.health;
  won=false;paused=false;camera=0;score=0;frame=0;checkpointIndex=0;
  deaths=0;elapsedFrames=0;particles=[];clock.reset();medal=null;clearInput();
  combo={count:0,lastFrame:-10000,best:0};runStats={stomps:0,parries:0};
@@ -150,7 +152,7 @@ function reset(customSeed){
  campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
  loadLevel(0);
 }
-function retryStage(){loadLevel(campaignLevel,hero.health);}
+function retryStage(){loadLevel(campaignLevel,stageStartHealth);}
 function readCampaignSave(){
  try{
   const saved=JSON.parse(localStorage.getItem(CAMPAIGN_SAVE)||'null');

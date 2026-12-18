@@ -309,3 +309,14 @@ impact.read("die('fall during dash',false)");
 assert.equal(impact.read('hero.dashFrames'),0,'Respawn must not continue an old dash');
 assert.equal(impact.read('hero.vx'),0);
 console.log('PASS: damage and respawn interrupt dash momentum');
+
+// Retrying a stage restores its entry health, not damage or healing from the discarded attempt.
+const retryHealth=boot();
+retryHealth.read('hero.health=1');retryHealth.key('KeyT');
+assert.equal(retryHealth.read('hero.health'),3,'Retry restores initial stage health');
+retryHealth.read('loadLevel(1,2);hero.health=3');retryHealth.key('KeyT');
+assert.equal(retryHealth.read('hero.health'),2,'Retry cannot farm healing across attempts');
+assert.equal(retryHealth.read('campaignLevel'),1);
+retryHealth.read('hero.health=1');retryHealth.key('KeyT');
+assert.equal(retryHealth.read('hero.health'),2,'Repeated retry retains stage entry health');
+console.log('PASS: stage retry restores entry health');
