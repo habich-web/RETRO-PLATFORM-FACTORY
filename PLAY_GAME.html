@@ -162,8 +162,8 @@ function sampleHeroPose(style,hero,frame){
  return pose;
 }
 function heroLoadout(heroId){
+ if(!Object.hasOwn(HEROES,heroId))throw Error('Unknown hero class');
  const cfg=HEROES[heroId];
- if(!cfg)throw Error('Unknown hero class');
  return {heroClass:heroId,health:cfg.health,maxHealth:cfg.health,
   maxAirJumps:cfg.airJumps,airJumps:0,dashDuration:cfg.dashFrames,
   dashRecovery:cfg.dashCooldown};
