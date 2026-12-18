@@ -174,3 +174,59 @@ with tempfile.TemporaryDirectory() as tmp:
             sys.exit(f"FAIL: standalone file startup: {theme}")
     (OUT / "standalone-startup.json").write_text(json.dumps({"file_url": True, "external_generator": False, "themes_passed": 3}), encoding="utf-8")
     print("PASS: isolated standalone HTML startup across all three biomes")
+
+# Actual Canvas rendering of all generated sprite poses; this gallery is
+# explicitly a QA contact sheet, not a gameplay screenshot or playthrough.
+animation_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='animation-result';document.body.append(report);
+ try {
+  paused=true;camera=0;
+  const classes=['strider','skybound','bulwark'];
+  const variants=[['idle',{vx:0}],['run',{vx:3}],['rise',{onGround:false,vy:-6}],
+   ['fall',{onGround:false,vy:6}],['land',{landTicks:5}],['dash',{dashFrames:4,dashDir:1}],['hurt',{invuln:85}]];
+  const rows=[];
+  draw=()=>{
+   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#191932';ctx.fillRect(0,0,W,H);
+   ctx.font='bold 18px monospace';ctx.fillStyle='#e2def3';ctx.fillText('SEEDED HERO ANIMATION | QA POSE CONTACT SHEET',20,30);
+   for(let r=0;r<classes.length;r++){
+    const id=classes[r],style=PlatformFactory.generateHeroAnimation(18484,id);
+    ctx.font='13px monospace';ctx.fillStyle='#d5cfed';ctx.fillText(id.toUpperCase(),18,82+r*145);
+    for(let c=0;c<variants.length;c++){
+     const [label,data]=variants[c];
+     const sample={x:0,y:0,w:28,h:42,heroClass:id,maxAirJumps:PlatformFactory.HEROES[id].airJumps,
+      airJumps:0,vx:0,vy:0,onGround:true,dashFrames:0,dashDir:1,invuln:0,landTicks:0,
+      facing:c%2?1:-1,gait:style.stepPixels*2,...data};
+     const pose=PlatformFactory.sampleHeroPose(style,sample,20);
+     if(pose.state!==label)throw Error(id+' '+label+' returned '+pose.state);
+     const x=140+c*115,y=85+r*145;
+     ctx.fillStyle='#292949';ctx.fillRect(x-30,y-15,103,112);
+     ctx.save();ctx.translate(x,y);ctx.scale(2,2);drawHeroSprite(sample,style,20);ctx.restore();
+     ctx.fillStyle='#d5cfed';ctx.font='12px monospace';ctx.fillText(label,x-8,y+96);
+    }
+   }
+  };
+  for(const id of classes)for(const [state] of variants)rows.push({hero:id,state});
+  draw();report.textContent=JSON.stringify(rows);
+ }catch(error){report.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "animation-gallery.html"
+    shutil.copyfile(ROOT / "generator.js", page.parent / "generator.js")
+    page.write_text((ROOT / "index.html").read_text(encoding="utf-8").replace("</html>", animation_probe+"</html>"), encoding="utf-8")
+    dom = run(["--dump-dom"], page.as_uri()).stdout
+    match = re.search(r'<pre id="animation-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith("["):
+        sys.exit("FAIL: animation matrix: "+(match[1] if match else "missing result"))
+    poses = json.loads(match[1])
+    if len({(p["hero"],p["state"]) for p in poses}) != 21:
+        sys.exit("FAIL: incomplete character animation matrix")
+    screenshot=OUT / "hero-animation-gallery.png"
+    run([f"--screenshot={screenshot}"],page.as_uri())
+    if not screenshot.is_file() or screenshot.stat().st_size<12000 or screenshot.read_bytes()[:8]!=b"\x89PNG\r\n\x1a\n":
+        sys.exit("FAIL: animation gallery screenshot")
+    (OUT / "hero-animation-matrix.json").write_text(json.dumps(poses,indent=2),encoding="utf-8")
+    print("PASS: real Chrome Canvas gallery of 21 generated hero poses")

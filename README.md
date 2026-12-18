@@ -112,3 +112,7 @@ This is a growing original 2D game-generation prototype; it is **not yet** the f
 
 ## Windows offline play
 Download the `platform-factory-browser-prototype` artifact from the latest successful main-branch Platform prototype checks run. Extract it and open `PLAY_GAME.html`. CI regenerates this standalone file from the current source; the checked-in snapshot may be older. No separate JavaScript file is required.
+
+### Seeded procedural hero motion
+
+Each stage seed and hero class now generates a reproducible animation recipe independent of the level RNG. Strider has rapid cloth/scarf motion, Skybound animated wings, and Bulwark slower armored strides. The fixed simulation supports idle, run, rising/falling, landing, dash and hurt poses; facing mirrors the sprite, footsteps use actual travel, and respawn resets animation motion. The original 28×42 collision box and all movement/combat values are unchanged. The Chrome smoke captures a labeled pose gallery separately from gameplay screenshots.

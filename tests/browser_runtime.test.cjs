@@ -349,10 +349,30 @@ assert.ok(enemyArt.read('enemyAnimationPhase(0,-32)>=0'));
 enemyArt.read('draw()');
 
 const poses=boot();
-assert.equal(poses.read('heroFootPose(6,0,true,0,false).join(",")'),'0,0');
-assert.equal(poses.read('heroFootPose(6,2,true,0,false).join(",")'),'-5,5');
-assert.equal(poses.read('heroFootPose(6,2,false,-3,false).join(",")'),'-4,-2');
-assert.equal(poses.read('heroFootPose(6,2,false,3,true).join(",")'),'-3,2');
+for(const id of ['strider','skybound','bulwark']){
+ poses.nodes.get('#hero-class').value=id;poses.nodes.get('#hero-class').fire('change');
+ assert.equal(poses.read('heroAnimation.heroId'),id);
+ assert.equal(poses.read('hero.w+","+hero.h'),'28,42');
+ const variants=[
+  ['hero.onGround=true;hero.vx=0;hero.invuln=0;hero.dashFrames=0;hero.landTicks=0','idle'],
+  ['hero.vx=2;hero.gait=heroAnimation.stepPixels*2','run'],
+  ['hero.onGround=false;hero.vy=-3','rise'],['hero.vy=4','fall'],
+  ['hero.onGround=true;hero.landTicks=4','land'],
+  ['hero.dashFrames=4;hero.dashDir=-1','dash'],
+  ['hero.dashFrames=0;hero.invuln=85;hero.landTicks=0','hurt']
+ ];
+ for(const [setup,expected] of variants){
+  poses.read(setup);
+  assert.equal(poses.read('PlatformFactory.sampleHeroPose(heroAnimation,hero,frame).state'),expected);
+  const snapshot=poses.read('JSON.stringify(hero)');
+  poses.read('drawHeroSprite(hero,heroAnimation,frame)');
+  assert.equal(poses.read('JSON.stringify(hero)'),snapshot,'Painting must not mutate physics');
+  assert.equal(poses.read('ctx.globalAlpha'),1);
+ }
+ poses.read("die('test',false)");
+ assert.equal(poses.read('hero.gait+hero.landTicks'),0,'Respawn resets visual motion');
+}
+console.log('PASS: actual gameplay renderer draws seven visual poses for all three classes');
 
 // Terrain decoration must render in every biome, including narrow platforms and distant cameras.
 const terrainArt=boot();
