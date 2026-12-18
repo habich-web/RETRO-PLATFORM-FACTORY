@@ -109,6 +109,7 @@ const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),status=
 const W=960,H=540,keys=new Set(),ground=470;
 const keyboardCodes=new Set(),pointerCodes=new Map();
 function clearInput(){
+ resetModern();pendingSwipe=0;pendingTap=false;
  keyboardCodes.clear();pointerCodes.clear();keys.clear();
 }
 function releaseCode(code){
@@ -275,13 +276,13 @@ function update(){
  const pad=padState();
  const left=keys.has('ArrowLeft')||keys.has('KeyA')||pad.axis<0;
  const right=keys.has('ArrowRight')||keys.has('KeyD')||pad.axis>0;
- const jump=keys.has('Space')||keys.has('ArrowUp')||keys.has('KeyW')||pad.jump;
- const dash=keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('KeyK')||pad.dash;
+ const jump=pendingTap||keys.has('Space')||keys.has('ArrowUp')||keys.has('KeyW')||pad.jump;
+ const dash=!!pendingSwipe||keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('KeyK')||pad.dash;
  const physics=PlatformFactory.PROFILES[world.profile],axis=(right?1:0)-(left?1:0);
  if(axis!==0)hero.facing=axis;
- if(dash&&!hero.dashHeld&&PlatformFactory.activateDash(hero,axis||hero.facing))
+ if(dash&&!hero.dashHeld&&PlatformFactory.activateDash(hero,pendingSwipe||axis||hero.facing))
   burst(hero.x+14,hero.y+25,'#b3f6ff',13);
- hero.dashHeld=dash;
+ hero.dashHeld=dash;pendingSwipe=0;pendingTap=false;
  const dashing=PlatformFactory.stepDash(hero);
  if(!dashing)hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
  if(Math.abs(hero.vx)<.08)hero.vx=0;
@@ -713,7 +714,7 @@ const stick=document.querySelector('#mobile-stick');
 const stickBase=document.querySelector('#stick-base');
 const stickKnob=document.querySelector('#stick-knob');
 const action=document.querySelector('#mobile-action');
-let stickPointer=null,actionPointer=null,actionStart=null,actionDashed=false;
+let stickPointer=null,actionPointer=null,actionStart=null,actionDashed=false,pendingSwipe=0,pendingTap=false;
 function modernHold(id,code){
  const old=pointerCodes.get(id);pointerCodes.delete(id);
  if(old)releaseCode(old);
@@ -726,7 +727,7 @@ function resetModern(){
  stickBase.style.left='50%';stickBase.style.top='50%';stickKnob.style.left='50%';
 }
 function setTouchMode(){
- resetModern();
+ resetModern();pendingSwipe=0;pendingTap=false;
  const modern=mobileMode.value==='modern';
  modernControls.classList.toggle('selected',modern);
  legacyControls.classList.toggle('selected',!modern);
@@ -758,14 +759,14 @@ action.addEventListener('pointermove',e=>{
  if(actionPointer!==e.pointerId||actionDashed)return;
  const dx=e.clientX-actionStart.x,dy=e.clientY-actionStart.y;
  if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)*1.2){
-  actionDashed=true;modernHold(e.pointerId,'ShiftLeft');
+  actionDashed=true;pendingSwipe=dx<0?-1:1;modernHold(e.pointerId,'ShiftLeft');
  }
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener(type,e=>{
  if(actionPointer!==e.pointerId)return;
  modernHold(e.pointerId,null);
  if(!actionDashed&&type==='pointerup'){
-  const tap=Symbol('tap');modernHold(tap,'Space');window.setTimeout(()=>modernHold(tap,null),90);
+  pendingTap=true;
  }
  actionPointer=null;actionStart=null;actionDashed=false;
 });
