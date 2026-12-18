@@ -1,16 +1,16 @@
-name: Game error / regression
-description: Report a reproducible gameplay, build, crash, or integrity-gate failure
-title: "P1: Game error — "
+name: Critical game bug (startup, crash, unplayable)
+description: Report a game that won't start, crashes, or becomes unplayable
+title: "P1: Game-breaking bug — "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: "Priority policy: P0 = autonomous-agent blockers; P1 = confirmed game/build/test failures; P2 = nonblocking improvements. Do not downgrade required checks or disable antivirus."
+      value: "Priority policy: P0 = autonomous-agent blockers; P1 = startup failures, crashes and unplayable regressions; P2 = other defects and improvements. Do not downgrade required checks or disable antivirus."
   - type: textarea
     id: observed
     attributes:
-      label: Observed failure and expected behavior
-      description: Include exact error text, game version, and whether this blocks gameplay, build, or integrity checks.
+      label: Game-breaking failure and expected behavior
+      description: Include exact error text, game version, and whether the game fails to start, crashes, or becomes unplayable.
     validations:
       required: true
   - type: textarea
@@ -19,7 +19,7 @@ body:
       label: Evidence / reports
       description: Attach sanitized logs or a reports ZIP, reproduction steps, Windows/browser version, and relevant screenshots. Never include secrets or personal paths.
     validations:
-      required: false
+      required: true
   - type: textarea
     id: acceptance
     attributes:
