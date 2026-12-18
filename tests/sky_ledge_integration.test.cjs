@@ -21,7 +21,7 @@ for(const profile of Object.keys(P.PROFILES))for(const theme of Object.keys(P.TH
  for(let i=0;i<160;i++)P.stepLedges(stage.skyLedges,null);
  assert.equal(ledge.timer,0,'Fragile ledge returns');
 }
-assert.match(html,/PlatformFactory\\.stepLedges\\(world\\.skyLedges,hero\\.support\\)/,'Game loop advances fragile ledges');
-assert.match(html,/world\\.skyLedges\\.filter\\(p=>p\\.timer>=0\\)/,'Collision excludes disappeared ledges');
-assert.match(html,/for\\(const p of world\\.skyLedges\\)/,'Renderer draws sky ledges');
+assert.ok(html.includes('PlatformFactory.stepLedges(world.skyLedges,hero.support)'), 'Game loop advances fragile ledges');
+assert.ok(html.includes('world.skyLedges.filter(p=>p.timer>=0)'), 'Collision excludes disappeared ledges');
+assert.ok(html.includes('for(const p of world.skyLedges)'), 'Renderer draws sky ledges');
 console.log('Sky ledge integration: generated, deterministic, collision, collapse, respawn and browser wiring verified');
