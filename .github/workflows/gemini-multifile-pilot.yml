@@ -47,7 +47,7 @@ jobs:
               prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
               prefix = 'multi-agent/issue-'
               # Pause automatic proposals until the previous agent PR is reviewed.
-              active = any(p['state'] == 'open' and (p['head']['ref'].startswith(prefix) or 'gemini' in p['head']['ref']) for p in prs)
+              active = any(p['state'] == 'open' and p['head']['ref'].startswith(('gemini/issue-', 'multi-agent/issue-')) for p in prs)
               if not active:
                   # Prioritize agent-blocker P0 issues, then P1/P2, without bypassing eligibility gates.
                   def priority(issue):
@@ -67,7 +67,7 @@ jobs:
                           continue
                       if not any(line.startswith('Agent allowed files:') for line in body.splitlines()):
                           continue
-                      if any(p['head']['ref'].startswith(f'{prefix}{number}-') for p in prs):
+                      if any(p['head']['ref'].startswith((f'multi-agent/issue-{number}-', f'gemini/issue-{number}-')) for p in prs):
                           continue
                       selected = str(number)
                       break
