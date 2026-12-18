@@ -382,3 +382,5 @@ assert.equal(patrolEdges.read("(()=>{const e={x:10,min:10,max:10,dir:-1};Platfor
 const dashGuard=boot();
 assert.equal(dashGuard.read("(()=>{const h={dashFrames:5,dashDir:NaN,vx:2,vy:0};return !PlatformFactory.stepDash(h)&&h.vx===2&&h.dashFrames===0})()"),true);
 assert.equal(dashGuard.read("(()=>{const h={dashFrames:2,dashDir:-1,vx:0,vy:2,dashCooldown:NaN};return PlatformFactory.stepDash(h)&&h.vx===-11.5&&h.dashCooldown===0})()"),true);
+
+assert.equal(dashGuard.read("(()=>{const h={dashFrames:2,dashDir:1};return PlatformFactory.stepDash(h)&&h.vy===0})()"),true);
