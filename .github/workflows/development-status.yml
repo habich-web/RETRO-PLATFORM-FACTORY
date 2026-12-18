@@ -1,0 +1,30 @@
+name: Autonomous development status
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7 */6 * * *'
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  actions: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summarize queued work and PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "## Development status — $GH_REPO" >> "$GITHUB_STEP_SUMMARY"
+          echo "Generated: $(date -u +'%Y-%m-%d %H:%M UTC')" >> "$GITHUB_STEP_SUMMARY"
+          echo '### Agent-ready issues' >> "$GITHUB_STEP_SUMMARY"
+          gh issue list --repo "$GH_REPO" --state open --label agent-ready --limit 50 --json number,title,url --jq '.[] | "- [#\\(.number)](\\(.url)) \\(.title)"' >> "$GITHUB_STEP_SUMMARY" || echo 'Issue list unavailable' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Open PRs' >> "$GITHUB_STEP_SUMMARY"
+          gh pr list --repo "$GH_REPO" --state open --limit 50 --json number,title,url,mergeStateStatus --jq '.[] | "- [#\\(.number)](\\(.url)) \\(.title) — \\(.mergeStateStatus)"' >> "$GITHUB_STEP_SUMMARY" || echo 'PR list unavailable' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Important' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This workflow reports status; it does not start an AI agent or merge changes.' >> "$GITHUB_STEP_SUMMARY"
