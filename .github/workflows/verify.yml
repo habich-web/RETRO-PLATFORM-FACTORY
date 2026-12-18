@@ -31,6 +31,10 @@ jobs:
           node tests/v07_campaign.test.cjs
           node tests/v08_heroes_secrets.test.cjs
           node tests/v09_contracts_combo.test.cjs
+      - name: Verify standalone local game matches source
+        run: |
+          node tests/offline_bundle.test.cjs
+          cmp PLAY_GAME.html dist/retro-platform-factory-offline.html
       - name: Actual headless Chrome gameplay smoke
         run: python tests/chrome_smoke.py
       - name: Upload real browser screenshot evidence
@@ -47,4 +51,5 @@ jobs:
             index.html
             generator.js
             README.md
+            PLAY_GAME.html
           if-no-files-found: error
