@@ -72,8 +72,11 @@ def main():
             time.sleep(delay)
     proposal = json.loads(response_data["candidates"][0]["content"]["parts"][0]["text"])
     changes = proposal.get("changes")
+    if changes == []:
+        print("Gemini proposed no safe changes; skipping without creating a PR")
+        return
     if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_CHANGES:
-        raise ValueError("No bounded changes proposed")
+        raise ValueError("Invalid bounded change proposal")
     edited = dict(originals)
     for change in changes:
         if not isinstance(change, dict):
