@@ -1,7 +1,7 @@
-name: Gemini coding agent experiment (manual, one issue)
+name: Gemini coding agent experiment (scheduled and manual)
 on:
   schedule:
-    - cron: '17 */2 * * *' # every two hours UTC; GitHub schedules may be delayed
+    - cron: '7,37 * * * *' # twice hourly UTC; GitHub schedules may be delayed
   workflow_dispatch:
     inputs:
       issue_number:
