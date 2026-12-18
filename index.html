@@ -483,6 +483,25 @@ function draw(){
   }
  }}
  ctx.globalAlpha=1;
+ // Seeded mid-distance landmarks, independent of collision geometry.
+ const ruinOffset=camera*.42,ruinFirst=Math.floor(ruinOffset/280);
+ ctx.globalAlpha=.38;
+ ctx.fillStyle=palette.stone;
+ for(let i=ruinFirst-1;i<=ruinFirst+Math.ceil(W/280)+1;i++){
+  const x=Math.floor(i*280+backdropSample(i,13)*100-ruinOffset);
+  const h=48+Math.floor(backdropSample(i,14)*88),y=ground-h;
+  if(world.theme==='forest'){
+   ctx.fillRect(x,y,12,h);ctx.fillRect(x+48,y+14,12,h-14);
+   ctx.fillRect(x-4,y,68,9);ctx.fillRect(x+12,y+9,36,6);
+  }else if(world.theme==='ember'){
+   ctx.fillRect(x,y,22,h);ctx.fillRect(x+32,y+24,18,h-24);
+   ctx.fillRect(x-4,y+12,30,7);ctx.fillRect(x+28,y+32,26,6);
+  }else{
+   ctx.beginPath();ctx.moveTo(x-15,ground);ctx.lineTo(x+10,y);ctx.lineTo(x+30,ground);ctx.fill();
+   ctx.beginPath();ctx.moveTo(x+25,ground);ctx.lineTo(x+48,y+28);ctx.lineTo(x+68,ground);ctx.fill();
+  }
+ }
+ ctx.globalAlpha=1;
  for(const p of world.skyLedges){
   if(p.timer<0)continue;
   rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
