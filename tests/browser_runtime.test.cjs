@@ -405,3 +405,7 @@ const cacheGuard=boot();
 assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:Infinity};const s={caches:[{x:0,y:0,w:20,h:20}]};return PlatformFactory.breakCaches(s,h)===0&&!s.caches[0].opened})()"),true);
 assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:1.5};const s={caches:[{x:0,y:0,w:20,h:20}]};return PlatformFactory.breakCaches(s,h)===0&&!s.caches[0].opened})()"),true);
 assert.equal(cacheGuard.read("(()=>{const h={x:0,y:0,w:20,h:20,dashFrames:2};const s={caches:[{x:0,y:0,w:20,h:20}]};return PlatformFactory.breakCaches(s,h)===1&&PlatformFactory.breakCaches(s,h)===0})()"),true);
+
+assert.equal(cacheGuard.read("(()=>{const c={count:Infinity,best:NaN,lastFrame:1};return PlatformFactory.advanceCombo(c,2)===1&&c.best===1})()"),true);
+assert.equal(cacheGuard.read("(()=>{const c={count:5,best:9,lastFrame:1};return PlatformFactory.advanceCombo(c,2)===5&&c.best===5})()"),true);
+assert.equal(cacheGuard.read("(()=>{const c={count:3,best:4,lastFrame:1};return PlatformFactory.advanceCombo(c,122)===1&&c.best===4})()"),true);
