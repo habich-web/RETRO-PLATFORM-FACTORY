@@ -13,11 +13,11 @@ permissions:
   pull-requests: write
   issues: read
 concurrency:
-  group: scoped-gemini-multifile
+  group: platform-gemini-agent
   cancel-in-progress: false
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -37,13 +37,17 @@ jobs:
               return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
           repo = os.environ['GITHUB_REPOSITORY']
           manual = os.environ.get('MANUAL_ISSUE', '')
-          selected = manual
-          if not manual:
+          selected = ''
+          if manual and not manual.isdecimal():
+              raise ValueError('Invalid issue number')
+          if True:
               issues = api(f'repos/{repo}/issues?state=open&labels=agent-ready&per_page=100')
+              if manual:
+                  issues = [api(f'repos/{repo}/issues/{manual}')]
               prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
               prefix = 'multi-agent/issue-'
               # Pause automatic proposals until the previous agent PR is reviewed.
-              active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
+              active = any(p['state'] == 'open' and p['head']['ref'].startswith(('gemini/issue-', 'multi-agent/issue-')) for p in prs)
               if not active:
                   # Prioritize agent-blocker P0 issues, then P1/P2, without bypassing eligibility gates.
                   def priority(issue):
@@ -55,13 +59,15 @@ jobs:
                       return 3
                   for issue in sorted(issues, key=lambda x: (priority(x), x['number'])):
                       labels = {x['name'] for x in issue['labels']}
+                      if issue['user']['login'] != repo.split('/')[0] or issue['state'] != 'open' or 'agent-ready' not in labels:
+                          continue
                       body = issue.get('body') or ''
                       number = issue['number']
                       if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
                           continue
                       if not any(line.startswith('Agent allowed files:') for line in body.splitlines()):
                           continue
-                      if any(p['head']['ref'].startswith(f'{prefix}{number}-') for p in prs):
+                      if any(p['head']['ref'].startswith((f'multi-agent/issue-{number}-', f'gemini/issue-{number}-')) for p in prs):
                           continue
                       selected = str(number)
                       break
