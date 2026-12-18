@@ -13,11 +13,11 @@ permissions:
   pull-requests: write
   issues: read
 concurrency:
-  group: gemini-coding-agent-experiment
+  group: platform-gemini-agent
   cancel-in-progress: false
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -35,10 +35,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "${MANUAL_ISSUE}" ]]; then
-            echo "issue=${MANUAL_ISSUE}" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           # Select only pre-approved issues, skip any with an existing agent PR.
           python3 - <<'PY'
           import json, os, subprocess
@@ -47,8 +43,14 @@ jobs:
           repo=os.environ["GITHUB_REPOSITORY"]
           issues=api(f"repos/{repo}/issues?state=open&labels=agent-ready&per_page=100")
           prs=api(f"repos/{repo}/pulls?state=all&per_page=100")
+          manual=os.environ.get("MANUAL_ISSUE","")
+          if manual and not manual.isdecimal(): raise ValueError("Invalid issue number")
+          if manual: issues=[api(f"repos/{repo}/issues/{manual}")]
           selected=""
           for issue in issues:
+              if issue["user"]["login"]!=repo.split("/")[0] or issue["state"]!="open": continue
+              if not any(x["name"]=="agent-ready" for x in issue["labels"]): continue
+              if any(p["state"]=="open" and ("agent/issue-" in p["head"]["ref"] or "gemini" in p["head"]["ref"]) for p in prs): break
               if "pull_request" in issue: continue
               labels={x["name"] for x in issue["labels"]}
               if labels & {"blocked","needs-human","do-not-merge"}: continue
