@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -56,8 +57,19 @@ def main():
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=payload, headers={"Content-Type": "application/json",
                                "x-goog-api-key": os.environ["GEMINI_API_KEY"]})
-    with urllib.request.urlopen(request, timeout=50) as response:
-        response_data = json.load(response)
+    # Retry only transient upstream errors. Never retry invalid credentials or quota failures.
+    response_data = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=50) as response:
+                response_data = json.load(response)
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (500, 502, 503, 504) or attempt == 2:
+                raise
+            delay = (5, 15)[attempt]
+            print(f"Transient Gemini HTTP {exc.code}; retrying in {delay}s", flush=True)
+            time.sleep(delay)
     proposal = json.loads(response_data["candidates"][0]["content"]["parts"][0]["text"])
     changes = proposal.get("changes")
     if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_CHANGES:
