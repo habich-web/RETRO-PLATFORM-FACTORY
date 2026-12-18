@@ -1,5 +1,7 @@
 name: Scoped Gemini multi-file coding pilot
 on:
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       issue_number:
@@ -23,10 +25,48 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select next approved issue without duplicate agent PRs
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_ISSUE: ${{ inputs.issue_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
+          repo = os.environ['GITHUB_REPOSITORY']
+          manual = os.environ.get('MANUAL_ISSUE', '')
+          selected = manual
+          if not manual:
+              issues = api(f'repos/{repo}/issues?state=open&labels=agent-ready&per_page=100')
+              prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
+              prefix = 'multi-agent/issue-'
+              # Pause automatic proposals until the previous agent PR is reviewed.
+              active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
+              if not active:
+                  for issue in sorted(issues, key=lambda x: x['number']):
+                      labels = {x['name'] for x in issue['labels']}
+                      body = issue.get('body') or ''
+                      number = issue['number']
+                      if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
+                          continue
+                      if not any(line.startswith('Agent allowed files:') for line in body.splitlines()):
+                          continue
+                      if any(p['head']['ref'].startswith(f'{prefix}{number}-') for p in prs):
+                          continue
+                      selected = str(number)
+                      break
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'issue_number={selected}\n')
+              out.write(f'run_agent={str(bool(selected)).lower()}\n')
+          print(f'Selected issue: {selected or "none; no Gemini call"}')
+          PY
       - name: Propose scoped multi-file change
+        if: steps.select.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
-          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ISSUE_NUMBER: ${{ steps.select.outputs.issue_number }}
         run: python3 tools/gemini_multifile_pilot.py
