@@ -120,7 +120,9 @@ function activateDash(hero,direction){
 }
 function stepDash(hero){
  if(!hero)return false;
- hero.dashCooldown=Math.max(0,(hero.dashCooldown||0)-1);
+ hero.dashCooldown=Math.max(0,Number.isFinite(hero.dashCooldown)?hero.dashCooldown-1:0);
+ if(!Number.isFinite(hero.dashFrames)||hero.dashFrames<0){hero.dashFrames=0;return false;}
+ if(hero.dashFrames>0&&(![1,-1].includes(hero.dashDir)||!Number.isFinite(hero.vy))){hero.dashFrames=0;return false;}
  if((hero.dashFrames||0)<=0)return false;
  hero.dashFrames--;
  hero.vx=hero.dashDir*11.5;
