@@ -6,6 +6,7 @@ on:
       - 'index.html'
       - 'generator.js'
       - 'tests/**'
+      - 'tools/build_offline.cjs'
       - '.github/workflows/pages-game.yml'
   workflow_dispatch:
 permissions:
@@ -35,7 +36,9 @@ jobs:
       - name: Prepare minimal site
         run: |
           mkdir -p _site
-          cp index.html generator.js _site/
+          node tests/offline_bundle.test.cjs
+          cp dist/retro-platform-factory-offline.html _site/index.html
+          cp generator.js _site/
           touch _site/.nojekyll
       - name: Diagnose GitHub Pages configuration
         env:
