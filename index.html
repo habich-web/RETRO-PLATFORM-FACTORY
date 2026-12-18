@@ -53,6 +53,38 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 <p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
 </main>
 
+<div id="startup-diagnostic" role="alert" style="display:none;margin:10px 0;padding:12px;border:2px solid #ffb86c;border-radius:8px;background:#302139;color:#fff;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+<script>
+(function(){
+ 'use strict';
+ var panel=document.getElementById('startup-diagnostic');
+ var failures=[];
+ function report(message){
+  if(failures.indexOf(message)<0)failures.push(message);
+  panel.style.display='block';
+  panel.textContent='Game startup diagnostic\n'+failures.join('\n')+
+   '\n\nKeep index.html and generator.js together in the extracted folder. If this persists, share the message above.';
+ }
+ window.addEventListener('error',function(e){
+  var target=e.target;
+  if(target&&target.tagName==='SCRIPT'){
+   report('Could not load script: '+(target.getAttribute('src')||'unknown'));
+  }else if(e.message){
+   report('JavaScript error: '+e.message+(e.filename?' ('+e.filename.split('/').pop()+':'+e.lineno+')':''));
+  }
+ },true);
+ window.addEventListener('unhandledrejection',function(e){
+  report('Unhandled promise rejection: '+String(e.reason&&e.reason.message||e.reason||'unknown'));
+ });
+ window.setTimeout(function(){
+  if(typeof window.PlatformFactory==='undefined'){
+   report('PlatformFactory is unavailable. generator.js may be missing or blocked.');
+  }
+  var canvas=document.getElementById('game');
+  if(!canvas||!canvas.getContext('2d'))report('2D canvas is unavailable in this browser.');
+ },1500);
+})();
+</script>
 <script src="generator.js"></script>
 <script>
 'use strict';
