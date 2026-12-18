@@ -120,3 +120,8 @@ assert.throws(()=>generateHeroAnimation(-1,'strider'),/Invalid/);
 assert.throws(()=>generateHeroAnimation(9,'constructor'),/Invalid/);
 assert.throws(()=>generateHeroAnimation(2**32,'strider'),/Invalid/);
 console.log('PASS: 192 seeded class recipes, deterministic visual-only seven-state poses and bounded foot cycles');
+
+// Prototype properties are not playable classes.
+for(const id of ['constructor','toString','__proto__','unknown']){
+ assert.throws(()=>require('../generator.js').heroLoadout(id),/Unknown hero class/);
+}
