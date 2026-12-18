@@ -1,0 +1,47 @@
+name: Prioritized development queue
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */2 * * *'
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: prioritized-development-queue
+  cancel-in-progress: true
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rank safe, bounded agent-ready tasks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          repo=os.environ["GH_REPO"]
+          def get(path):
+              return json.loads(subprocess.check_output(["gh","api",path],text=True))
+          issues=get(f"repos/{repo}/issues?state=open&labels=agent-ready&per_page=100")
+          candidates=[]
+          for issue in issues:
+              if "pull_request" in issue: continue
+              labels={x["name"] for x in issue["labels"]}
+              if labels & {"blocked","needs-human","do-not-merge"}: continue
+              priority=0 if "priority:critical" in labels else 1 if "priority:high" in labels else 2 if "priority:medium" in labels else 3
+              candidates.append((priority,issue["number"],issue))
+          candidates.sort(key=lambda x:(x[0],x[1]))
+          names=["critical","high","medium","normal"]
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
+              f.write(f"## Prioritized development queue — {repo}\n\n")
+              f.write(f"Eligible tasks: {len(candidates)}. This is read-only: no AI agent, code edits, or merges.\n\n")
+              for priority,number,issue in candidates[:20]:
+                  f.write(f"- **{names[priority]}** [#{number}]({issue['html_url']}) {issue['title']}\n")
+              if not candidates:f.write("No eligible tasks. Add the agent-ready label to a bounded issue.\n")
+          print(f"PASS: ranked {len(candidates)} eligible tasks without modifying the repository")
+          PY
