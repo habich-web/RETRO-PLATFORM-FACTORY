@@ -1,0 +1,34 @@
+name: Gemini coding agent experiment (manual, one issue)
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Existing issue with agent-ready label"
+        required: true
+        type: string
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+concurrency:
+  group: gemini-coding-agent-experiment
+  cancel-in-progress: false
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Make one bounded source edit and open review PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          GEMINI_MODEL: gemini-2.5-flash
+        run: python3 tools/gemini_agent_experiment.py
