@@ -393,3 +393,7 @@ for(const theme of ['forest','ember','twilight']){ridgeArt.read('world.theme='+J
 
 const carrierArt=boot();
 carrierArt.read('world.skyLedges=[{x:100,y:200,w:32,h:8,timer:1,fragile:true},{x:140,y:200,w:4,h:2,timer:1,fragile:false}];world.movingPlatforms=[{x:200,y:300,w:60,h:14},{x:280,y:300,w:8,h:4}];frame=0;draw();frame=12;draw()');
+
+assert.equal(dashGuard.read("(()=>{const h={dashFrames:Infinity,dashCooldown:Infinity};return PlatformFactory.activateDash(h,1)&&h.dashFrames===11})()"),true);
+assert.equal(dashGuard.read("(()=>{const h={dashFrames:1.5,dashDir:1,vy:0};return !PlatformFactory.stepDash(h)&&h.dashFrames===0})()"),true);
+assert.equal(dashGuard.read("(()=>{const h={dashFrames:0,dashCooldown:5};return !PlatformFactory.activateDash(h,1)&&h.dashCooldown===5})()"),true);
