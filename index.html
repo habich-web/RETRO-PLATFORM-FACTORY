@@ -422,14 +422,20 @@ function drawMinimap(){
  ctx.fillStyle='#ddd0ed';ctx.font='13px monospace';
  ctx.fillText('POSITION '+Math.round(hero.x/world.finish*100)+'%  -  '+stageTitle(),94,517);
 }
+function backdropSample(index,layer){
+ let n=(seed^Math.imul(index,0x9e3779b1)^Math.imul(layer+1,0x85ebca6b))>>>0;
+ n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
+ return ((n^(n>>>16))>>>0)/4294967296;
+}
 function draw(){
  const palette=PlatformFactory.THEMES[world.theme];
  const sky=ctx.createLinearGradient(0,0,0,H);
  sky.addColorStop(0,palette.sky[0]);sky.addColorStop(.55,palette.sky[1]);sky.addColorStop(1,palette.sky[2]);
  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
  // Three parallax layers: sky flecks, distant mountain silhouettes and ruins.
- for(let i=0;i<45;i++){
-  const x=(i*211+seed%121)-camera*.08,y=24+(i*53)%190;
+ const starOffset=camera*.08,starFirst=Math.floor(starOffset/53);
+ for(let i=starFirst-1;i<=starFirst+Math.ceil(W/53)+1;i++){
+  const x=i*53+backdropSample(i,0)*45-starOffset,y=24+backdropSample(i,1)*190;
   ctx.fillStyle=world.theme==='twilight'?'#d0d6ed':'#e9d8bd';
   ctx.globalAlpha=world.theme==='twilight'?.65:.28;
   ctx.fillRect(x,y,2+(i%3),2+(i%3));
@@ -443,13 +449,15 @@ function draw(){
   ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.w,p.h);
  }
  ctx.globalAlpha=1;
- for(let layer=0;layer<2;layer++)for(let i=0;i<28;i++){
-  const x=i*205-camera*(layer?.28:.12)-220;
-  const peak=165+(i*29+layer*67)%145;
+ for(let layer=0;layer<2;layer++){
+ const offset=camera*(layer?.28:.12),first=Math.floor(offset/205);
+ for(let i=first-2;i<=first+Math.ceil(W/205)+2;i++){
+  const x=i*205-offset;
+  const peak=150+backdropSample(i,layer+2)*155;
   ctx.fillStyle=layer?palette.mountain:palette.stone;
   ctx.globalAlpha=layer?.72:.25;
   ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
- }
+ }}
  ctx.globalAlpha=1;
  for(const p of world.skyLedges){
   if(p.timer<0)continue;
