@@ -270,6 +270,90 @@ function landOnPlatforms(hero,previousY,platforms){
  if(best){hero.y=best.y-hero.h;hero.vy=0;hero.onGround=true;hero.support=best;}
  return best;
 }
+function simulatePlatformTransfer(stage,profile,from,target,options={}){
+ const physics=PROFILES[profile],width=options.playerWidth??28,height=options.playerHeight??42;
+ const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
+ if(!stage||!physics||!from||!target||
+    ![from.x,from.y,from.w,target.x,target.y,target.w,width,height,maxFrames,dashFrames,dashSpeed].every(Number.isFinite)||
+    from.w<width||target.w<width||width<=0||height<=0||
+    !Number.isInteger(maxFrames)||maxFrames<1||!Number.isInteger(dashFrames)||dashFrames<0||dashFrames>20||dashSpeed<=0)
+  return {ok:false,frames:0,reason:'Invalid transfer input'};
+ const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
+ const towardRight=target.x+target.w/2>=from.x+from.w/2;
+ const centredStart=target.x+target.w/2-width/2;
+ const startX=overlapsSource?Math.max(from.x+2,Math.min(from.x+from.w-width-2,centredStart)):
+  towardRight?from.x+from.w-width-2:from.x+2;
+ const hero={x:startX,y:from.y-height,w:width,h:height,
+  vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
+ const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
+ const dashDirection=Math.sign(initialTargetX-hero.x)||1;
+ const maxY=Math.max(from.y,target.y)+height+180;
+ for(let frame=1;frame<=maxFrames;frame++){
+  // Reuse the production carrier path, including the sinusoidal turning point.
+  advanceMovingPlatforms(stage,hero,frame);
+  const sourceCentre=from.x+from.w/2;
+  // Centre on overlapping movers; otherwise aim for the near landing edge.
+  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
+  const targetLandingX=overlapsSource?target.x+target.w/2-width/2:
+   target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
+  if(frame<=dashFrames){
+   // Match the production dash impulse; every hero archetype can use it.
+   hero.vx=dashDirection*dashSpeed;
+   hero.vy=Math.min(hero.vy,1.3);
+  }else{
+   const desiredVelocity=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,
+    (targetLandingX-hero.x)*.12));
+   const axis=hero.vx<desiredVelocity-.15?1:hero.vx>desiredVelocity+.15?-1:0;
+   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+  }
+  if(Math.abs(hero.vx)<.08)hero.vx=0;
+  advanceJumpAssist(hero,frame===1,physics.jump);
+  const previousY=hero.y;
+  hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
+  hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
+  landOnPlatforms(hero,previousY,[target]);
+  if(hero.onGround)return {ok:hero.support===target,frames:frame,
+   reason:hero.support===target?'Landed on target':'Landed on another surface'};
+  if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
+ }
+ return {ok:false,frames:maxFrames,reason:'Transfer timed out',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
+}
+// Exercise boarding and exiting every moving platform at multiple points in
+// its sinusoidal cycle. Phase changes are isolated per attempt for reproducible QA.
+function simulateMovingPlatformTransfers(stage,profile,options={}){
+ if(!stage||!Array.isArray(stage.platforms)||!Array.isArray(stage.movingPlatforms)||
+    !PROFILES[profile])return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'input'}]};
+ const phases=options.phases??[0,Math.PI/2,Math.PI,Math.PI*1.5];
+ if(!Array.isArray(phases)||!phases.length||!phases.every(Number.isFinite))
+  return {ok:false,checked:0,failures:[{index:-1,phase:0,kind:'phases'}]};
+ const failures=[];let checked=0;
+ for(let index=0;index<stage.movingPlatforms.length;index++){
+  const original=stage.movingPlatforms[index];
+  const platformIndex=original.platformIndex;
+  const base=stage.platforms[platformIndex];
+  const next=stage.platforms[platformIndex+1];
+  if(!base||!next){failures.push({index,phase:0,kind:'geometry',reason:'Missing adjacent ground platform'});continue;}
+  for(const phase of phases){
+   const working=JSON.parse(JSON.stringify(stage));
+   const moving=working.movingPlatforms[index];
+   moving.phase=phase;
+   moving.x=moving.originX+Math.sin(phase)*moving.range;
+   const source=working.platforms[platformIndex];
+   const landing=working.platforms[platformIndex+1];
+   const board=simulatePlatformTransfer(working,profile,source,moving,options);
+   checked++;
+   if(!board.ok)failures.push({index,phase,kind:'board',...board});
+   // Start the return transfer from the actual moving platform position.
+   const exitStage=JSON.parse(JSON.stringify(stage));
+   const exitMoving=exitStage.movingPlatforms[index];
+   exitMoving.phase=phase;exitMoving.x=exitMoving.originX+Math.sin(phase)*exitMoving.range;
+   const exit=simulatePlatformTransfer(exitStage,profile,exitMoving,exitStage.platforms[platformIndex+1],{...options,dashFrames:options.exitDashFrames??13});
+   checked++;
+   if(!exit.ok)failures.push({index,phase,kind:'exit',...exit});
+  }
+ }
+ return {ok:failures.length===0,checked,failures};
+}
 function generate(seed,profile='precision',theme='forest'){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
  if(!PROFILES[profile]||!THEMES[theme])throw Error('Unknown profile or theme');
@@ -288,7 +372,7 @@ function generate(seed,profile='precision',theme='forest'){
       phase:rand()*Math.PI*2,min:x+50,max:x+width-65,dir:1});
    }
    if(i%4===3)springs.push({x:x+width-68,y:y-14,w:28,h:14});
-   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
+   if(i%5===2)movingPlatforms.push({x:x+width/2-32,y:y-95,w:64,h:14,platformIndex:i+1,originX:x+width/2-32,range:42,phase:rand()*Math.PI*2,speed:.018});
    // Spike islands have no patrolling enemies; a running jump clears the hazard.
    if(i%3===0)hazards.push({x:x+width-104,y:y-13,w:44,h:13,platformIndex:i+1});
    // Rare sky relics are optional; the main path and its portal remain reachable.
@@ -524,7 +608,7 @@ function portalBounds(stage){
 function touchesPortal(stage,hero){
  return touchesHazard(hero,portalBounds(stage));
 }
-const api={createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -40,3 +40,6 @@ Agent roles: 2D engine/physics, procedural level generation, gameplay/exports/te
 ## Integration with 0.9
 - Preserved campaigns, contracts, combat, and the real-browser evidence job. Ported shared fixed-step timing, actual portal contact, and seeded reachability.
 - GitHub PR checks must verify the combined branch before a merge to main.
+
+## 2026-12-18 — moving platform transfer simulation
+- Ported targeted donor transfer simulation and seeded regression matrix; preserved fixed clock and portal collision. CI pending. Next: verify current PR and add full browser boarding/riding/exiting regression if not yet covered.
