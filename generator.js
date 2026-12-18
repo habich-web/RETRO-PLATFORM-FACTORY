@@ -95,6 +95,7 @@ function advanceEnemy(enemy,frame,profile='precision'){
  if(!enemy||!Number.isFinite(frame)||!PROFILES[profile])return false;
  const kind=enemy.kind||'runner';
  if(!['runner','hopper','glider'].includes(kind))return false;
+ if(kind!=='runner'&&![enemy.originY,enemy.phase].every(Number.isFinite))return false;
  const speed=kind==='glider'?1.8:kind==='hopper'?1.1:profile==='momentum'?1.9:1.3;
  if(!advanceEnemyPatrol(enemy,speed))return false;
  if(kind==='hopper')enemy.y=enemy.originY-Math.abs(Math.sin(frame*.052+enemy.phase))*34;
