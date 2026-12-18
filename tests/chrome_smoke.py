@@ -5,6 +5,8 @@ playthrough or aesthetic QA. No Python packages or screenshots from a mock.
 """
 from pathlib import Path
 import json
+import base64
+import struct
 import re
 import shutil
 import subprocess
@@ -197,7 +199,7 @@ animation_probe = r"""
      const [label,data]=variants[c];
      const sample={x:0,y:0,w:28,h:42,heroClass:id,maxAirJumps:PlatformFactory.HEROES[id].airJumps,
       airJumps:0,vx:0,vy:0,onGround:true,dashFrames:0,dashDir:1,invuln:0,landTicks:0,
-      facing:c%2?1:-1,gait:style.stepPixels*2,...data};
+      facing:1,gait:style.stepPixels*2,...data};
      const pose=PlatformFactory.sampleHeroPose(style,sample,20);
      if(pose.state!==label)throw Error(id+' '+label+' returned '+pose.state);
      const x=140+c*115,y=85+r*145;
@@ -207,8 +209,25 @@ animation_probe = r"""
     }
    }
   };
-  for(const id of classes)for(const [state] of variants)rows.push({hero:id,state});
-  draw();report.textContent=JSON.stringify(rows);
+  draw();
+  for(let r=0;r<classes.length;r++){
+   const distinct=new Set();
+   for(let c=0;c<variants.length;c++){
+    const x=140+c*115,y=85+r*145;
+    // Analyze the actual pixels in the sprite region (not the label).
+    const rgba=ctx.getImageData(x-25,y-10,94,94).data;
+    let colored=0,hash=2166136261;const colors=new Set();
+    for(let i=0;i<rgba.length;i+=4){
+     const red=rgba[i],green=rgba[i+1],blue=rgba[i+2];
+     if(red!==41||green!==41||blue!==73){colored++;colors.add((red<<16)|(green<<8)|blue);}
+     hash=Math.imul(hash^red,16777619);hash=Math.imul(hash^green,16777619);hash=Math.imul(hash^blue,16777619);
+    }
+    if(colored<350||colors.size<4)throw Error(classes[r]+' '+variants[c][0]+' blank or incomplete sprite');
+    distinct.add(hash>>>0);rows.push({hero:classes[r],state:variants[c][0],coloredPixels:colored,colors:colors.size,signature:hash>>>0});
+   }
+   if(distinct.size!==variants.length)throw Error(classes[r]+' repeated visual poses');
+  }
+  report.textContent=JSON.stringify({poses:rows,png:canvas.toDataURL('image/png').split(',')[1]});
  }catch(error){report.textContent=String(error);}
 })();
 </script>
@@ -219,14 +238,20 @@ with tempfile.TemporaryDirectory() as tmp:
     page.write_text((ROOT / "index.html").read_text(encoding="utf-8").replace("</html>", animation_probe+"</html>"), encoding="utf-8")
     dom = run(["--dump-dom"], page.as_uri()).stdout
     match = re.search(r'<pre id="animation-result">([^<]+)</pre>', dom)
-    if not match or not match[1].startswith("["):
+    if not match or not match[1].startswith("{"):
         sys.exit("FAIL: animation matrix: "+(match[1] if match else "missing result"))
-    poses = json.loads(match[1])
-    if len({(p["hero"],p["state"]) for p in poses}) != 21:
-        sys.exit("FAIL: incomplete character animation matrix")
-    screenshot=OUT / "hero-animation-gallery.png"
-    run([f"--screenshot={screenshot}"],page.as_uri())
-    if not screenshot.is_file() or screenshot.stat().st_size<12000 or screenshot.read_bytes()[:8]!=b"\x89PNG\r\n\x1a\n":
-        sys.exit("FAIL: animation gallery screenshot")
+    result = json.loads(match[1])
+    poses = result["poses"]
+    if len({(p["hero"],p["state"]) for p in poses}) != 21 or any(p["coloredPixels"]<350 or p["colors"]<4 for p in poses):
+        sys.exit("FAIL: incomplete character animation pixel matrix")
+    for hero in ("strider","skybound","bulwark"):
+        if len({p["signature"] for p in poses if p["hero"]==hero})!=7:
+            sys.exit("FAIL: duplicate rendered character poses")
+    # Export the exact Canvas pixels verified in this browser process. A
+    # compact pixel-art PNG can be smaller than a normal gameplay screenshot.
+    png=base64.b64decode(result["png"],validate=True)
+    if len(png)<33 or png[:8]!=b"\x89PNG\r\n\x1a\n" or png[12:16]!=b"IHDR" or struct.unpack(">II",png[16:24])!=(960,540):
+        sys.exit("FAIL: verified Canvas gallery PNG encoding/dimensions")
+    (OUT / "hero-animation-gallery.png").write_bytes(png)
     (OUT / "hero-animation-matrix.json").write_text(json.dumps(poses,indent=2),encoding="utf-8")
-    print("PASS: real Chrome Canvas gallery of 21 generated hero poses")
+    print(f"PASS: real Chrome Canvas pixel gallery of 21 distinct hero poses ({len(png)} bytes)")
