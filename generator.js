@@ -344,7 +344,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
  const heroClass=options.heroClass??'strider';
- const aim=options.landingAim??'near',skyHops=options.skyHops??0;
+ const aim=options.landingAim??'near',skyHops=options.skyHops??0,startOffset=options.startOffset??0;
+ if(!Number.isInteger(startOffset)||startOffset<0||startOffset>96)return {ok:false,frames:0,reason:'Invalid platform transfer input'};
  if(!Number.isInteger(skyHops)||skyHops<0||skyHops>4)return {ok:false,frames:0,reason:'Invalid platform transfer input'};
  if(!['near','center','far'].includes(aim)||!stage||!physics||!Object.hasOwn(HEROES,heroClass)||!Number.isFinite(stage.length)||stage.length<width||
     !validLandingSurface(from,stage.length)||!validLandingSurface(target,stage.length)||
@@ -360,7 +361,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const centredStart=target.x+target.w/2-width/2;
  const startX=overlapsSource?Math.max(from.x+2,Math.min(from.x+from.w-width-2,centredStart)):
   towardRight?from.x+from.w-width-2:from.x+2;
- const hero={x:startX,y:from.y-height,w:width,h:height,
+ const adjustedStart=Math.max(from.x+2,Math.min(from.x+from.w-width-2,startX+(towardRight?-startOffset:startOffset)));
+ const hero={x:startOffset===0?startX:adjustedStart,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
  const dashDirection=Math.sign(initialTargetX-hero.x)||1;

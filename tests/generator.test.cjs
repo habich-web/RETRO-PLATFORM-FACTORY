@@ -150,3 +150,5 @@ require('./agqe_entry_rise.test.cjs');
 require('./agqe_continuous_transfer.test.cjs');
 
 require('./agqe_continuous_witness.test.cjs');
+
+require('./agqe_start_offset.test.cjs');
