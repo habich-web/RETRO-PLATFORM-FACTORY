@@ -29,6 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SOLO_MAINTAINER_MODE: ${{ vars.SOLO_MAINTAINER_MODE }}
+          STANDING_OWNER_OPT_IN: ${{ vars.STANDING_OWNER_OPT_IN }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -95,13 +96,13 @@ jobs:
                               for _, name, job, _, _ in required))
 
 
-          def ready(pr, repo):
+          def ready(pr, repo, standing=False):
               labels = {item["name"] for item in pr["labels"]}
               return (pr["state"] == "open" and not pr["draft"] and
                       pr["head"]["repo"] is not None and pr["head"]["repo"]["full_name"] == repo
                       and pr["base"]["ref"] == "main" and pr["mergeable"] is True
                       and pr["mergeable_state"] == "clean"
-                      and "safe-auto-merge" in labels and not labels & BLOCKING
+                      and ("safe-auto-merge" in labels or standing) and not labels & BLOCKING
                       and not pr["requested_reviewers"] and not pr["requested_teams"])
 
 
@@ -283,11 +284,12 @@ jobs:
               return True
 
 
-          def evaluate(get, repo, number, solo=False):
+          def evaluate(get, repo, number, solo=False, standing=False):
+              standing = standing and solo
               root = f"repos/{repo}"
               required = REQUIRED[repo.split("/")[1]]
               pr = get(f"{root}/pulls/{number}")
-              if not ready(pr, repo):
+              if not ready(pr, repo, standing):
                   return None, "not opted in, blocked, draft or not clean"
               branch = get(f"{root}/branches/main")
               if not protected_main(branch, required) or (solo and not source_bound_checks(branch, required)):
@@ -323,7 +325,7 @@ jobs:
               # Re-read both objects after evidence collection; GitHub also receives the SHA lease.
               fresh = get(f"{root}/pulls/{number}")
               current = get(f"{root}/branches/main")
-              if (not ready(fresh, repo) or fresh["head"]["sha"] != sha or fresh["base"]["sha"] != base_sha
+              if (not ready(fresh, repo, standing) or fresh["head"]["sha"] != sha or fresh["base"]["sha"] != base_sha
                       or current["commit"]["sha"] != base_sha or not protected_main(current, required)
                       or (solo and not source_bound_checks(current, required))):
                   return None, "PR or main changed during verification"
@@ -344,16 +346,17 @@ jobs:
               # Default to the original independent-review policy. The owner
               # must explicitly configure the repository variable after migration.
               solo = os.environ.get("SOLO_MAINTAINER_MODE") == "true"
+              standing = solo and repo == "habich-web/RETRO-PLATFORM-FACTORY" and os.environ.get("STANDING_OWNER_OPT_IN") == "true"
               print("Solo automated review enabled" if solo else "Independent review required")
               root = f"repos/{repo}"
               for pr in pages(api, f"{root}/pulls?state=open"):
                   number = pr["number"]
                   # The detailed checks always use a fresh PR; no need to query unopted-in PRs.
                   labels = {label["name"] for label in pr["labels"]}
-                  if "safe-auto-merge" not in labels or labels & BLOCKING:
+                  if ("safe-auto-merge" not in labels and not standing) or labels & BLOCKING:
                       continue
                   try:
-                      sha, reason = evaluate(api, repo, number, solo=solo)
+                      sha, reason = evaluate(api, repo, number, solo=solo, standing=standing)
                       print(f"PR #{number}: {reason}")
                       if sha is not None:
                           result = api(f"{root}/pulls/{number}/merge", "PUT",
