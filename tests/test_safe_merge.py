@@ -252,6 +252,8 @@ class GateTests(unittest.TestCase):
             repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
             pr = routes[f"{root}/pulls/42"]
             pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/issue-192-test"
             if mode == "blocked":
                 pr["labels"] = [{"name": "do-not-merge"}]
             elif mode == "review":
@@ -276,11 +278,22 @@ class GateTests(unittest.TestCase):
         routes[f"{root}/pulls/42"]["labels"] = []
         self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
 
+    def test_standing_opt_in_rejects_untrusted_author_or_branch(self):
+        for author, branch in (("other-user", "agent/test"), ("habich-web", "random/test")):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": author}
+            pr["head"]["ref"] = branch
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
+
     def test_standing_opt_in_main_requires_exact_activation(self):
         for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
             repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
             pr = routes[f"{root}/pulls/42"]
             pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/issue-192-test"
             routes[f"{root}/pulls"] = [pr]
             writes = []
             def mock_api(path, method="GET", fields=()):
