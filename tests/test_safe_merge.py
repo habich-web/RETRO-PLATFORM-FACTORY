@@ -236,6 +236,17 @@ class GateTests(unittest.TestCase):
             self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], mode)
 
 
+    def test_permanent_owner_opt_in_never_waives_blocking_labels(self):
+        for label in ("do-not-merge", "blocked", "needs-human"):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            routes[f"{root}/pulls/42"]["labels"].append({"name": label})
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], label)
+
+    def test_permanent_owner_opt_in_never_waives_requested_review(self):
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+        routes[f"{root}/pulls/42"]["requested_reviewers"] = [{"login": "maintainer"}]
+        self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0])
+
     def test_solo_exact_sha_merge_call_only_after_explicit_mode_and_full_gate(self):
         for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
             repo, root, routes, get, calls = self.solo_fixture()
