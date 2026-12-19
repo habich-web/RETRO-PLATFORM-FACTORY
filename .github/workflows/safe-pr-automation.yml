@@ -102,7 +102,9 @@ jobs:
                       pr["head"]["repo"] is not None and pr["head"]["repo"]["full_name"] == repo
                       and pr["base"]["ref"] == "main" and pr["mergeable"] is True
                       and pr["mergeable_state"] == "clean"
-                      and ("safe-auto-merge" in labels or standing) and not labels & BLOCKING
+                      and ("safe-auto-merge" in labels or (standing and
+                           pr.get("user", {}).get("login", "").casefold() == repo.split("/")[0].casefold()
+                           and pr["head"].get("ref", "").startswith("agent/"))) and not labels & BLOCKING
                       and not pr["requested_reviewers"] and not pr["requested_teams"])
 
 
