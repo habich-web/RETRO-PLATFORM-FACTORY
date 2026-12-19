@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
+const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy}=require('../generator.js');
 for(const profile of Object.keys(PROFILES)){
  for(const theme of Object.keys(THEMES)){
   const a=generate(12345,profile,theme),b=generate(12345,profile,theme);
@@ -95,6 +95,13 @@ assert.equal(advanceEnemyPatrol(patrol,-1),false,'Negative patrol speed rejected
 assert.deepEqual(patrol,frozen,'Invalid speed never mutates the enemy');
 assert.equal(advanceEnemyPatrol({x:0,min:9,max:1,dir:1},2),false,
  'Inverted patrol corridor rejected');
+
+const runner={x:120,min:100,max:200,dir:1,kind:'runner'};
+const runnerSnapshot=JSON.stringify(runner);
+assert.equal(advanceEnemy(runner,-1,'precision'),false);
+assert.equal(JSON.stringify(runner),runnerSnapshot);
+assert.equal(advanceEnemy(runner,0,'precision'),true);
+
 console.log('Bounded enemy patrol turning behavior: PASS');
 console.log('Enemy stomp and side-contact classification: PASS');
 console.log('Generator determinism, bounds, profile/theme matrix: PASS');
