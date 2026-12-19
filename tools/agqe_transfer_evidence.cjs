@@ -71,4 +71,23 @@ function strategyEvidence(stage,revision){
  }
  return {...baseline,trials};
 }
-module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence};
+function aimEvidence(stage,revision){
+ const baseline=strategyEvidence(stage,revision),aimTrials=[];
+ for(const route of baseline.routes.filter(r=>!r.reached&&!baseline.trials.some(t=>t.from===r.from&&t.to===r.to&&t.reached))){
+  for(const landingAim of ['near','center','far']){
+   const copy=structuredClone(stage),target=copy.platforms[route.to],seen=new Set(),via=[];
+   let source=copy.platforms[route.from],reached=false,frames=0;
+   for(let hop=0;hop<5;hop++){
+    const result=simulatePlatformTransfer(copy,copy.profile,source,target,{landingDiagnostics:true,landingAim});
+    frames+=result.frames;
+    if(result.ok){reached=true;break;}
+    const land=result.landingSurface;
+    if(land?.kind!=='sky'||seen.has(land.index)||hop===4)break;
+    seen.add(land.index);via.push(land.index);source=copy.skyLedges[land.index];
+   }
+   aimTrials.push({from:route.from,to:route.to,landingAim,via,reached,frames});
+  }
+ }
+ return {...baseline,aimTrials};
+}
+module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence};

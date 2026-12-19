@@ -344,7 +344,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
  const heroClass=options.heroClass??'strider';
- if(!stage||!physics||!Object.hasOwn(HEROES,heroClass)||!Number.isFinite(stage.length)||stage.length<width||
+ const aim=options.landingAim??'near';
+ if(!['near','center','far'].includes(aim)||!stage||!physics||!Object.hasOwn(HEROES,heroClass)||!Number.isFinite(stage.length)||stage.length<width||
     !validLandingSurface(from,stage.length)||!validLandingSurface(target,stage.length)||
     !validLandingList(stage.platforms,stage.length)||!validMovingMotion(stage.movingPlatforms,stage.length)||
     !validLandingList(stage.skyLedges??[],stage.length)||
@@ -371,8 +372,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   const sourceCentre=from.x+from.w/2;
   // Centre on overlapping movers; otherwise aim for the near landing edge.
   const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
-  const targetLandingX=overlapsSource?target.x+target.w/2-width/2:
-   target.x+(target.x+target.w/2>=sourceCentre?10:target.w-width-10);
+  const targetLandingX=overlapsSource||aim==='center'?target.x+target.w/2-width/2:
+   target.x+((target.x+target.w/2>=sourceCentre)===(aim==='near')?10:target.w-width-10);
   if(frame<=dashFrames){
    // Match the production dash impulse; every hero archetype can use it.
    hero.vx=dashDirection*dashSpeed;
