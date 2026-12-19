@@ -93,3 +93,18 @@ candidate/baseline comparisons, pin policy version, exact source revision,
 seed, theme, hero, movement profile, budgets and browser; do not compare
 this policy against the controlled standing-jump probe. No external service,
 private engine code, paid API, new package or workflow change is involved.
+
+### Fresh-spawn Chrome scheduling repair
+
+The first Chrome playtester run (GitHub Actions 50486328159) completed
+forest/18484 in 1,629 simulated frames, but failed the next context because
+the probe reported inconsistent evidence. No successful full matrix is
+claimed. Loading a separate external QA script after startup allowed a
+rendering opportunity before the probe began. The temporary QA page now
+embeds the same policy and probe synchronously **inside the final gameplay
+script**, immediately before its initial animation-frame scheduling. A
+nonzero start frame is an explicit test error. The ordinary game HTML,
+policy, physics, frame limits, portal conditions and evidence requirements
+are unchanged. Regression checks enforce the injection position and
+preservation of the original source; errors now identify the failing context
+and diagnostic counters. The real browser workflow must confirm the repair.

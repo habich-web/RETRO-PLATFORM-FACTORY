@@ -473,12 +473,15 @@ with tempfile.TemporaryDirectory() as tmp:
 # A separate bounded bot exercises the full stage from a fresh spawn, without
 # any position, velocity, health, boss or world writes. Outcomes are retained,
 # including hard seeds that the initial policy cannot yet solve.
+from playtester_page import inject_before_animation
+
 bot_probe = r"""
-<script>
 (() => {
  const report=document.createElement('pre');report.id='playtester-result';document.body.append(report);
  try{
   const recorder=window.PlatformAttemptEvidence,bot=window.PlatformPlaytester;
+  const startFrame=frame;
+  if(startFrame!==0)throw Error('Fresh-spawn probe began at frame '+startFrame);
   const held=new Set();
   const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
   const result=bot.runAttempt({
@@ -493,20 +496,22 @@ bot_probe = r"""
   if(held.size||snapshot.overflow||snapshot.active||rows.length!==1||
      rows[0].completed!==Number(result.completed)||rows[0].frames!==result.steps||
      result.completed!==won||rows[0].reason!==(won?'portal':'stopped')||
-     (won&&!world.boss.defeated))throw Error('Inconsistent actual gameplay evidence');
+     (won&&!world.boss.defeated))throw Error('Inconsistent actual gameplay evidence '+JSON.stringify({
+      startFrame,endFrame:frame,held:held.size,overflow:snapshot.overflow,active:!!snapshot.active,
+      rows:rows.length,rowFrames:rows[0]?.frames,rowCompleted:rows[0]?.completed,
+      rowReason:rows[0]?.reason,status:result.status,steps:result.steps,won,bossDefeated:world.boss.defeated}));
   draw();
   report.textContent=JSON.stringify({result,snapshot,csv:recorder.csv(rows[0].context),
     image:canvas.toDataURL('image/png').split(',')[1]});
  }catch(error){report.textContent=String(error);}
 })();
-</script>
 """
 with tempfile.TemporaryDirectory() as tmp:
     page = Path(tmp) / 'playtester.html'
     shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
-    shutil.copyfile(ROOT / 'tools/platform_playtester.js', page.parent / 'platform_playtester.js')
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
-    page.write_text(source.replace('</html>', '<script src="platform_playtester.js"></script>' + bot_probe + '</html>'), encoding='utf-8')
+    policy = (ROOT / 'tools/platform_playtester.js').read_text(encoding='utf-8')
+    page.write_text(inject_before_animation(source, policy, bot_probe), encoding='utf-8')
     summaries = []
     for seed, theme, expected_win in [(18484, 'forest', True), (42, 'ember', True), (42, 'forest', False)]:
         label = f'{theme}-{seed}'
@@ -514,7 +519,7 @@ with tempfile.TemporaryDirectory() as tmp:
         match = re.search(r'<pre id="playtester-result">([^<]+)</pre>', dom)
         if not match or not match[1].startswith('{'):
             (OUT / f'playtester-failure-{label}.html').write_text(dom, encoding='utf-8')
-            sys.exit('FAIL: Chrome input-only playtester: ' + (match[1][:500] if match else 'missing result'))
+            sys.exit('FAIL: Chrome input-only playtester '+label+': ' + (match[1][:1000] if match else 'missing result'))
         evidence = json.loads(match[1])
         result = evidence['result']
         row = evidence['snapshot']['attempts'][0]
