@@ -18,3 +18,5 @@ for(let seed=1;seed<=256;seed++){
  if(seed<=32)assert.ok(report.witnesses.every(a=>a.witness));
 }
 console.log('AGQE continuous witness batch',JSON.stringify({attempted,covered,unresolved}));
+
+assert.equal(covered,3840,'Full 256-seed witness coverage regressed');
