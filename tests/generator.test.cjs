@@ -154,3 +154,5 @@ require('./agqe_continuous_witness.test.cjs');
 require('./agqe_start_offset.test.cjs');
 
 require('./agqe_state_handoff.test.cjs');
+
+require('./playtester_diagnostics.test.cjs');
