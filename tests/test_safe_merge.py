@@ -266,6 +266,24 @@ class GateTests(unittest.TestCase):
                                       standing=mode != "disabled")
             self.assertIsNone(sha, mode)
 
+    def test_standing_requires_trusted_current_head_review(self):
+        for state, commit, permission, expected in (
+                ("APPROVED", "candidate", "write", "candidate"),
+                ("APPROVED", "old", "write", None),
+                ("APPROVED", "candidate", "read", None),
+                ("CHANGES_REQUESTED", "candidate", "write", None)):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/review-test"
+            routes[f"{root}/pulls/42/reviews"] = [
+                {"id": 1, "user": {"login": "reviewer"}, "state": state,
+                 "commit_id": commit, "author_association": "COLLABORATOR"}]
+            routes[f"{root}/collaborators/reviewer/permission"] = {"permission": permission}
+            self.assertEqual(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0],
+                             expected, (state, commit, permission))
+
     def test_standing_opt_in_rejects_docs_only_and_other_factory(self):
         repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
         routes[f"{root}/pulls/42"]["labels"] = []
