@@ -513,7 +513,7 @@ with tempfile.TemporaryDirectory() as tmp:
     policy = (ROOT / 'tools/platform_playtester.js').read_text(encoding='utf-8')
     page.write_text(inject_before_animation(source, policy, bot_probe), encoding='utf-8')
     summaries = []
-    for seed, theme, expected_win in [(18484, 'forest', True), (42, 'ember', True), (42, 'forest', True)]:
+    for seed, theme, expected_win in [(18484, 'forest', True), (42, 'ember', True), (42, 'forest', True), (1, 'forest', True), (12345, 'ember', True)]:
         label = f'{theme}-{seed}'
         dom = run(['--dump-dom'], page.as_uri() + f'?qa-evidence=1&seed={seed}&theme={theme}&hero=strider').stdout
         match = re.search(r'<pre id="playtester-result">([^<]+)</pre>', dom)
