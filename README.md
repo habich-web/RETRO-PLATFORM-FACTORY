@@ -37,6 +37,8 @@ The existing simulated browser and actual Chrome render checks remain.
 
 ## Play 0.9
 
+**[Play online on GitHub Pages](https://habich-web.github.io/RETRO-PLATFORM-FACTORY/)** — open the published game directly in a modern browser, without downloading or installing anything. Use **New run** to generate another world. If online play is unavailable or you prefer offline play, download the verified browser artifact using the instructions below.
+
 Download the current **platform-factory-browser-prototype** GitHub Actions artifact or its direct-release ZIP, extract both `index.html` and `generator.js` into the same folder and open `index.html` in a recent browser. The direct-release single-file HTML available from the release chat combines both scripts and needs no unzipping.
 
 Choose **Movement** (Precision, Momentum or Explorer), **Hero** (Strider, Skybound or Bulwark), **World**, **Mode** (three-world campaign or single stage), and optional **Seed**. Different stage seeds recreate the same geometry for reproducible challenges.
