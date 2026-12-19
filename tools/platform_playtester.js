@@ -128,7 +128,10 @@ function runAttempt(adapter,options={}){
   }
   return {policy:POLICY_VERSION,status,steps,completed:status==='COMPLETED',
     furthestX:Math.round(furthestX),checkpoint:bestCheckpoint,
-    bossHealth:Number.isFinite(bestBossHealth)?bestBossHealth:null,deaths:lastValid?.deaths??null};
+    bossHealth:Number.isFinite(bestBossHealth)?bestBossHealth:null,deaths:lastValid?.deaths??null,
+    diagnostics:lastValid?{lastProgressFrame:lastProgress,framesWithoutProgress:steps-lastProgress,
+      hero:{x:lastValid.hero.x,y:lastValid.hero.y,vx:lastValid.hero.vx,vy:lastValid.hero.vy,onGround:lastValid.hero.onGround,supportIndex:lastValid.hero.supportIndex},
+      boss:{x:lastValid.boss.x,y:lastValid.boss.y,health:lastValid.boss.health},checkpoint:lastValid.checkpointIndex}:null};
  }finally{
   adapter.applyInputs([]);
   if(started&&status!=='COMPLETED')adapter.finishIncomplete();
