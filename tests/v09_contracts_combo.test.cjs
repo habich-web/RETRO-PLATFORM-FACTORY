@@ -72,3 +72,19 @@ assert.equal(advanceCombo(chain,310),1,'Expired streak resets');
 assert.equal(chain.best,5,'Best combo survives streak reset');
 assert.equal(advanceCombo(chain,-1),0);
 console.log('PASS: '+worlds+' deterministic challenge worlds; once-only rewards; seeded weather; five-hit combo bounds');
+
+for(const theme of ['forest','ember','twilight']){
+ const at=(frame,index)=>weatherParticle(987,theme,frame,index,320,180);
+ const delta=(frame,index)=>(at(frame+1,index).x-at(frame,index).x+480)%320-160;
+ assert.ok(Math.abs(delta(0,0)-delta(120,0))>.01,'Wind changes over time');
+ assert.ok(Math.abs(delta(0,0)-delta(0,1))>.01,'Particles drift independently');
+ for(let i=0;i<42;i++){
+  const initial=at(123,i);
+  for(let f=0;f<720;f+=7){
+   const q=at(f,i);
+   assert.ok(q.x>=0&&q.x<320&&q.y>=0&&q.y<180);
+   assert.ok(Math.abs(delta(f,i))<2,'No sudden gust jumps across wraps');
+  }
+  assert.deepEqual(at(123,i),initial,'Redrawing an earlier frame is deterministic');
+ }
+}
