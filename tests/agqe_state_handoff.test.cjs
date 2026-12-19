@@ -81,4 +81,7 @@ for(const seed of [1,24,32]){
  }
 }
 
-const beamProgress=[];for(let seed=1;seed<=32;seed++){const report=chainedEvidence(generate(seed),'a'.repeat(40));beamProgress.push({seed,passed:report.steps.length,completed:report.completed});}console.log('AGQE chained beam baseline',JSON.stringify({completed:beamProgress.filter(p=>p.completed).length,progress:beamProgress}));
+const beamProgress=[];for(let seed=1;seed<=256;seed++){const report=chainedEvidence(generate(seed),'a'.repeat(40));beamProgress.push({seed,passed:report.steps.length,completed:report.completed});}console.log('AGQE chained beam baseline',JSON.stringify({completed:beamProgress.filter(p=>p.completed).length,progress:beamProgress}));
+
+assert.equal(beamProgress.filter(p=>p.completed).length,256);
+assert.equal(beamProgress.length,256);
