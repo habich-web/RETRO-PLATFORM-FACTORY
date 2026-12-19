@@ -2,6 +2,8 @@ name: Scoped Gemini multi-file coding pilot
 on:
   schedule:
     - cron: '*/5 * * * *'
+  pull_request:
+    types: [closed]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -17,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) || (github.event_name == 'pull_request' && github.actor == github.repository_owner && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
