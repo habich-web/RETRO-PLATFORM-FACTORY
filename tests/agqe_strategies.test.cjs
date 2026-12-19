@@ -15,3 +15,13 @@ for(const seed of [1,42,12345]){
  }
  console.log('AGQE strategies',JSON.stringify({seed,trials:report.trials}));
 }
+
+// Ensure every unresolved route has exactly one trial per strategy.
+for(const seed of [1,42,12345]){
+ const report=strategyEvidence(generate(seed),'a'.repeat(40));
+ for(const route of report.routes.filter(r=>!r.reached)){
+  const trials=report.trials.filter(t=>t.from===route.from&&t.to===route.to);
+  assert.deepEqual(trials.map(t=>t.dashFrames),[0,4,8,12]);
+  assert.ok(trials.every(t=>Number.isSafeInteger(t.frames)&&t.frames>0));
+ }
+}
