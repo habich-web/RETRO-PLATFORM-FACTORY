@@ -65,3 +65,18 @@ for(let seed=1;seed<=32;seed++){
  strategyProgress.push({seed,passed});
 }
 console.log('AGQE chained strategy baseline',JSON.stringify({completed:strategyCompleted,progress:strategyProgress}));
+
+const {chainedEvidence}=require('../tools/agqe_transfer_evidence.cjs');
+for(const seed of [1,24,32]){
+ const original=generate(seed),before=structuredClone(original);
+ const report=chainedEvidence(original,'a'.repeat(40));
+ assert.deepEqual(original,before);
+ assert.equal(report.promotion_authorized,false);
+ assert.equal(report.steps.length,strategyProgress.find(p=>p.seed===seed).passed);
+ const copy=structuredClone(original);let state;
+ for(const step of report.steps){
+  const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[step.from],copy.platforms[step.to],{...step.options,initialState:state,frameOffset:state?.frame??0,stateDiagnostics:true});
+  assert.equal(result.ok,true);assert.equal(result.frames,step.frames);assert.deepEqual(result.landingState,step.landingState);
+  state=result.landingState;
+ }
+}

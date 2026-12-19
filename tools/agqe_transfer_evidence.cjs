@@ -137,4 +137,22 @@ function continuousEvidence(stage,revision){
  }
  return {...direct,witnesses,routeMethod:'bounded continuous strategy witnesses'};
 }
-module.exports={continuousEvidence,transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence,surfaceRouteEvidence};
+// Greedy bounded route search; preserves accepted horizontal state and clock.
+function chainedEvidence(stage,revision){
+ const direct=transferEvidence(stage,revision);
+ let working=structuredClone(stage),state,steps=[];
+ for(const a of direct.attempts){
+  let win=null;
+  search:for(const startOffset of [0,8,16,24,32,48,64,96])for(const landingAim of ['near','center','far'])for(const dashFrames of [0,4,8,12,1,2,3,5,6,7,9,10,11]){
+   const copy=structuredClone(working);
+   const options={maxFrames:300,skyHops:4,approachFrames:300,startOffset,landingAim,dashFrames};
+   const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[a.from],copy.platforms[a.to],{...options,initialState:state,frameOffset:state?.frame??0,stateDiagnostics:true});
+   if(result.ok){win={copy,result,options};break search;}
+  }
+  if(!win)break;
+  working=win.copy;state=win.result.landingState;
+  steps.push({from:a.from,to:a.to,options:win.options,frames:win.result.frames,landingState:state});
+ }
+ return {...direct,steps,completed:steps.length===direct.attempts.length,routeMethod:'bounded chained horizontal state search'};
+}
+module.exports={chainedEvidence,continuousEvidence,transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence,surfaceRouteEvidence};
