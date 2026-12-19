@@ -371,6 +371,23 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   if(!initial||![initial.x,initial.vx].every(Number.isFinite)||initial.x<from.x||initial.x+width>from.x+from.w||Math.abs(initial.vx)>Math.max(physics.maxSpeed,dashSpeed))return {ok:false,frames:0,reason:'Invalid platform transfer state'};
   hero.x=initial.x;hero.vx=initial.vx;
  }
+ const approachFrames=options.approachFrames??0;
+ if(!Number.isInteger(approachFrames)||approachFrames<0||approachFrames>300)return {ok:false,frames:0,reason:'Invalid approach duration'};
+ let walked=0;
+ if(initial!==undefined&&approachFrames>0){
+  const destination=startOffset===0?startX:adjustedStart;
+  for(let i=1;i<=approachFrames;i++){
+   if(Math.abs(destination-hero.x)<=2&&Math.abs(hero.vx)<=.5)break;
+   advanceMovingPlatforms(stage,hero,frameOffset+i);
+   const desired=Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,(destination-hero.x)*.12));
+   const axis=hero.vx<desired-.15?1:hero.vx>desired+.15?-1:0;
+   hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
+   const next=hero.x+hero.vx;
+   walked++;
+   if(next<from.x||next+width>from.x+from.w)return {ok:false,frames:walked,reason:'Approach left source'};
+   hero.x=next;
+  }
+ }
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
  const dashDirection=Math.sign(initialTargetX-hero.x)||1;
  const maxY=Math.max(from.y,target.y)+height+180;
@@ -379,7 +396,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const visitedSky=[];let nextJump=1;
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
-  advanceMovingPlatforms(stage,hero,frameOffset+frame);
+  advanceMovingPlatforms(stage,hero,frameOffset+walked+frame);
   const currentSource=visitedSky.at(-1)??from;
   const sourceCentre=currentSource.x+currentSource.w/2;
   // Centre on overlapping movers; otherwise aim for the near landing edge.
@@ -405,9 +422,9 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   if(hero.onGround&&hero.support!==target&&visitedSky.length<skyHops&&(stage.skyLedges??[]).includes(hero.support)&&!visitedSky.includes(hero.support)&&!hero.jumpHeld){
    visitedSky.push(hero.support);nextJump=frame+1;continue;
   }
-  if(hero.onGround)return {ok:hero.support===target,frames:frame,
+  if(hero.onGround)return {ok:hero.support===target,frames:walked+frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface',
-   ...(options.stateDiagnostics===true?{landingState:{x:hero.x,vx:hero.vx,y:hero.y,vy:hero.vy,frame:frameOffset+frame}}:{}),
+   ...(options.stateDiagnostics===true?{landingState:{x:hero.x,vx:hero.vx,y:hero.y,vy:hero.vy,frame:frameOffset+walked+frame}}:{}),
    ...(options.landingDiagnostics===true?{landingSurface:hero.support===target?{kind:'target'}:
     stage.platforms.includes(hero.support)?{kind:'static',index:stage.platforms.indexOf(hero.support)}:
     stage.movingPlatforms.includes(hero.support)?{kind:'moving',index:stage.movingPlatforms.indexOf(hero.support)}:

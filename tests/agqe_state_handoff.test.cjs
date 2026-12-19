@@ -32,3 +32,17 @@ for(let seed=1;seed<=32;seed++){
  progress.push({seed,passed});
 }
 console.log('AGQE chained transfer baseline',JSON.stringify({completed,progress}));
+
+let approachCompleted=0;const approachProgress=[];
+for(let seed=1;seed<=32;seed++){
+ const stage=generate(seed);let state,passed=0;
+ for(let i=1;i<stage.platforms.length;i++){
+  const result=simulatePlatformTransfer(stage,stage.profile,stage.platforms[i-1],stage.platforms[i],{initialState:state,frameOffset:state?.frame??0,stateDiagnostics:true,maxFrames:300,skyHops:4,approachFrames:300});
+  if(!result.ok)break;
+  if(state)assert.equal(result.landingState.frame,state.frame+result.frames);
+  state=result.landingState;passed++;
+ }
+ if(passed===stage.platforms.length-1)approachCompleted++;
+ approachProgress.push({seed,passed});
+}
+console.log('AGQE chained approach baseline',JSON.stringify({completed:approachCompleted,progress:approachProgress}));
