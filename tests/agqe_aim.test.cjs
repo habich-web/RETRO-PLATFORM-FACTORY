@@ -14,3 +14,12 @@ for(const seed of [1,42,12345]){
  assert.deepEqual(simulatePlatformTransfer(a,a.profile,a.platforms[0],a.platforms[1]),simulatePlatformTransfer(b,b.profile,b.platforms[0],b.platforms[1],{landingAim:'near'}));
  console.log('AGQE aim trials',JSON.stringify({seed,trials:report.aimTrials}));
 }
+
+// Reject unknown aim modes without mutating the stage.
+{
+ const stage=generate(1),before=structuredClone(stage);
+ const result=simulatePlatformTransfer(stage,stage.profile,stage.platforms[0],stage.platforms[1],{landingAim:'invalid'});
+ assert.equal(result.ok,false);
+ assert.equal(result.frames,0);
+ assert.deepEqual(stage,before);
+}
