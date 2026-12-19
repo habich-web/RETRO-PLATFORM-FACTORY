@@ -777,6 +777,7 @@ function followCamera(current,hero,worldLength,viewportWidth,options={}){
  if(!hero||![hero.x,hero.w].every(Number.isFinite)||hero.w<=0)return current;
  const center=hero.x+hero.w/2;
  const velocity=Number.isFinite(hero.vx)?hero.vx:0;
+ options=options&&typeof options==='object'?options:{};
  const lead=options.reducedMotion?0:clamp(velocity*22,-viewportWidth*.18,viewportWidth*.18);
  const target=clamp(center-viewportWidth/2+lead,0,limit);
  if(options.snap)return target;
