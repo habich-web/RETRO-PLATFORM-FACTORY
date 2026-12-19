@@ -58,10 +58,19 @@ function boot(reducedMotion=false,query=''){
 {
  const game=boot();
  const hero={x:420,w:32,vx:8};
+ // The simulated browser runs in a separate VM. Set its hero explicitly.
+ game.read('Object.assign(hero,'+JSON.stringify(hero)+')');
  const normal=game.read('PlatformFactory.followCamera(200,hero,2400,800)');
  const repeated=game.read('PlatformFactory.followCamera(200,hero,2400,800)');
  const reduced=game.read('PlatformFactory.followCamera(200,hero,2400,800,{reducedMotion:true})');
  const snapped=game.read('PlatformFactory.followCamera(200,hero,2400,800,{snap:true})');
+ assert.ok(normal>reduced,'Rightward motion must lead the reduced-motion camera');
+ assert.equal(snapped,180,'Snap uses the centered target plus capped lookahead');
+ game.read('hero.vx=-8');
+ assert.equal(game.read('PlatformFactory.followCamera(200,hero,2400,800,{reducedMotion:true})'),reduced,
+  'Reversing velocity must not shift the reduced-motion target');
+ assert.ok(game.read('PlatformFactory.followCamera(200,hero,2400,800)')<reduced,
+  'Leftward motion must lead in the opposite direction');
  assert.equal(normal,repeated,'Camera output must be deterministic for identical inputs');
  assert.ok(normal>=0&&normal<=1600,'Camera must stay inside world bounds');
  assert.ok(reduced>=0&&reduced<=1600,'Reduced-motion camera must stay inside world bounds');
