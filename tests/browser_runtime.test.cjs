@@ -576,3 +576,41 @@ const calmCamera=boot(true);
 calmCamera.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
 assert.equal(calmCamera.read('camera'),calmCamera.read('hero.x+hero.w/2-480'),'runtime honors reduced-motion preference');
 console.log('PASS: responsive directional camera, bounded viewport, reduced motion and checkpoint snap');
+
+// Campaign checkpoint schema: old saves remain readable, corrupt or future
+// schemas must not mutate a running game or destroy the previous checkpoint.
+const saveKey='platform-v07-campaign-checkpoint';
+const validSave=JSON.parse(checkpointV08);
+assert.equal(validSave.version,1,'New saves declare their schema version');
+const legacySave={...validSave,health:3,stats:{...validSave.stats}};
+delete legacySave.version;delete legacySave.heroClass;delete legacySave.stats.caches;delete legacySave.stats.contracts;
+const legacyRun=boot();
+legacyRun.storage.set(saveKey,JSON.stringify(legacySave));
+assert.equal(legacyRun.read('resumeCampaign()'),true,'Unversioned campaign remains playable');
+assert.equal(legacyRun.read('hero.heroClass'),'strider');
+assert.equal(legacyRun.read('campaignStats.caches'),0);
+assert.equal(legacyRun.read('campaignStats.contracts'),0);
+assert.equal(legacyRun.storage.get(saveKey),JSON.stringify(legacySave),'Read migration does not overwrite legacy checkpoint');
+legacyRun.read('saveCampaignCheckpoint()');
+assert.equal(JSON.parse(legacyRun.storage.get(saveKey)).version,1,'Next checkpoint is written in current schema');
+
+const badSaves=[
+ null,[],{}, {...validSave,version:2},{...validSave,version:'1'},
+ {...validSave,heroClass:'constructor'},{...validSave,heroClass:['bulwark']},
+ {...validSave,profile:['precision']},{...validSave,rootTheme:['forest']},
+ {...validSave,heroClass:'strider',health:5},{...validSave,stats:[]},
+ {...validSave,stats:{...validSave.stats,caches:'5'}},
+ {...validSave,stats:{...validSave.stats,contracts:null}},
+ {...validSave,stats:{...validSave.stats,score:1.5}},
+ {...validSave,stats:{...validSave.stats,relics:-1}},
+ {...validSave,stats:{score:1,relics:0,retries:0,frames:0}}
+];
+const corruptRun=boot();
+const beforeCorrupt=corruptRun.read('JSON.stringify({seed,rootSeed,campaignLevel,hero,campaignStats,world})');
+for(const invalid of [...badSaves.map(value=>JSON.stringify(value)),'{not json']){
+ corruptRun.storage.set(saveKey,invalid);
+ assert.equal(corruptRun.read('resumeCampaign()'),false,'Reject invalid checkpoint');
+ assert.equal(corruptRun.read('JSON.stringify({seed,rootSeed,campaignLevel,hero,campaignStats,world})'),beforeCorrupt,'Invalid save cannot replace active run');
+ assert.equal(corruptRun.storage.get(saveKey),invalid,'Never silently overwrite a rejected checkpoint');
+}
+console.log('PASS: versioned campaign saves, legacy migration and corrupt/future schema isolation');

@@ -51,7 +51,7 @@ Choose **Movement** (Precision, Momentum or Explorer), **Hero** (Strider, Skybou
 | **Skybound** | **Double jump**: press jump a second time in the air | 3 hearts | 11 frames; 100-frame recovery |
 | **Bulwark** | Tough armor, higher health maximum | **5 hearts** | 9 frames; 120-frame recovery |
 
-Each class has original, visually distinct Canvas pixel-art, and its own traversal statistics. Movement profiles are a separate setting from hero classes. The selected hero follows you through all three campaign worlds and is preserved in campaign save data. Older v0.7 saves without a hero choice default to Strider when available in the same browser origin.
+Each class has original, visually distinct Canvas pixel-art, and its own traversal statistics. Movement profiles are a separate setting from hero classes. The selected hero follows you through all three campaign worlds and is preserved in campaign save data. Older v0.7 saves without a hero choice default to Strider when available in the same browser origin. Campaign checkpoints now have a versioned schema; valid unversioned saves are read with legacy defaults. Malformed or unknown future checkpoints are rejected without replacing the active run or overwriting the saved data.
 
 ### Three optional hidden caches per generated world — new in 0.8
 
