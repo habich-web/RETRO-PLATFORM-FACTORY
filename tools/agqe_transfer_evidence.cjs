@@ -140,19 +140,25 @@ function continuousEvidence(stage,revision){
 // Greedy bounded route search; preserves accepted horizontal state and clock.
 function chainedEvidence(stage,revision){
  const direct=transferEvidence(stage,revision);
- let working=structuredClone(stage),state,steps=[];
+ let frontier=[{working:structuredClone(stage),state:undefined,steps:[]}],best=frontier[0];
  for(const a of direct.attempts){
-  let win=null;
-  search:for(const startOffset of [0,8,16,24,32,48,64,96])for(const landingAim of ['near','center','far'])for(const dashFrames of [0,4,8,12,1,2,3,5,6,7,9,10,11]){
-   const copy=structuredClone(working);
-   const options={maxFrames:300,skyHops:4,approachFrames:300,startOffset,landingAim,dashFrames};
-   const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[a.from],copy.platforms[a.to],{...options,initialState:state,frameOffset:state?.frame??0,stateDiagnostics:true});
-   if(result.ok){win={copy,result,options};break search;}
+  const next=[],seen=new Set();
+  for(const node of frontier){
+   search:for(const startOffset of [0,8,16,24,32,48,64,96])for(const landingAim of ['near','center','far'])for(const dashFrames of [0,4,8,12,1,2,3,5,6,7,9,10,11]){
+    const copy=structuredClone(node.working);
+    const options={maxFrames:300,skyHops:4,approachFrames:300,startOffset,landingAim,dashFrames};
+    const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[a.from],copy.platforms[a.to],{...options,initialState:node.state,frameOffset:node.state?.frame??0,stateDiagnostics:true});
+    if(!result.ok)continue;
+    const state=result.landingState,key=[Math.round(state.x/4),Math.round(state.vx),state.frame].join(':');
+    if(seen.has(key))continue;
+    seen.add(key);next.push({working:copy,state,steps:[...node.steps,{from:a.from,to:a.to,options,frames:result.frames,landingState:state}]});
+    if(next.length>=8)break search;
+   }
+   if(next.length>=8)break;
   }
-  if(!win)break;
-  working=win.copy;state=win.result.landingState;
-  steps.push({from:a.from,to:a.to,options:win.options,frames:win.result.frames,landingState:state});
+  if(!next.length)break;
+  frontier=next;best=next[0];
  }
- return {...direct,steps,completed:steps.length===direct.attempts.length,routeMethod:'bounded chained horizontal state search'};
+ return {...direct,steps:best.steps,completed:best.steps.length===direct.attempts.length,routeMethod:'bounded chained horizontal state search'};
 }
 module.exports={chainedEvidence,continuousEvidence,transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence,surfaceRouteEvidence};
