@@ -692,3 +692,56 @@ assert.equal(standingRows.length,10);
 assert.ok(standingRows.every(row=>row.reason==='stopped'&&row.completed===0&&row.jumps===3&&
  row.landings===3&&row.falls===0&&row.collisions===0),'Controlled Chrome probe input sequence must finish ten valid incomplete attempts');
 console.log('PASS: controlled input sequence records thirty actual simulation jumps and landings across ten incomplete attempts');
+
+// Full-stage attempts use normal inputs from spawn, not staged actor state.
+const playtester=require('../tools/platform_playtester.js');
+function runBot(seed,theme,options){
+ const game=boot(false,'?qa-evidence=1&seed='+seed+'&theme='+theme+'&hero=strider');
+ const held=new Set();
+ const result=playtester.runAttempt({
+  observe(){
+   const s=game.read('({hero,world,frame,won,checkpointIndex,deaths,physics:PlatformFactory.PROFILES[world.profile]})');
+   return playtester.observation(s.hero,s.world,s.frame,s.won,s.checkpointIndex,s.deaths,s.physics);
+  },
+  applyInputs(inputs){
+   for(const key of [...held])if(!inputs.includes(key)){release(game,key);held.delete(key);}
+   for(const key of inputs)if(!held.has(key)){game.key(key);held.add(key);}
+  },
+  step(){step(game,1);},
+  finishIncomplete(){game.read('window.PlatformAttemptEvidence.finishIncomplete()');}
+ },options);
+ const snapshot=qaSnapshot(game);
+ assert.equal(held.size,0,'The bot must release all held keys');
+ assert.equal(snapshot.active,null);
+ assert.equal(snapshot.attempts.length,1);
+ const row=snapshot.attempts[0];
+ assert.equal(row.completed,Number(result.completed));
+ assert.equal(result.completed,game.read('won'));
+ assert.equal(row.reason,result.completed?'portal':'stopped');
+ assert.equal(row.frames,result.steps);
+ if(result.completed){
+  assert.equal(game.read('world.boss.defeated'),true);
+  assert.equal(result.bossHealth,0);
+  assert.ok(row.jumps>0&&row.landings>0);
+ }
+ const csv=game.read('window.PlatformAttemptEvidence.csv('+JSON.stringify(row.context)+')');
+ assert.equal(csv.trim().split('\n').length,2);
+ return {result,row,csv};
+}
+const forestBot=runBot(18484,'forest');
+assert.equal(forestBot.result.status,'COMPLETED');
+assert.deepEqual(runBot(18484,'forest'),forestBot,'Identical seed, context and policy must replay exactly');
+const emberBot=runBot(42,'ember');
+assert.equal(emberBot.result.status,'COMPLETED');
+const earlyBot=runBot(18484,'forest',{maxFrames:10,stuckFrames:10,maxDeaths:8});
+assert.equal(earlyBot.result.status,'FRAME_LIMIT');
+assert.equal(earlyBot.result.steps,10);
+assert.equal(earlyBot.row.completed,0);
+const hardBot=runBot(42,'forest');
+assert.ok(['STUCK','FRAME_LIMIT','DEATH_LIMIT','COMPLETED'].includes(hardBot.result.status));
+assert.ok(hardBot.result.steps<=5000);
+assert.throws(()=>playtester.runAttempt({}, {maxFrames:12001}),/budget/);
+const invalidStart=playtester.runAttempt({observe:()=>null,applyInputs:()=>{},step:()=>assert.fail('invalid start must not step'),finishIncomplete:()=>assert.fail('invalid start must not finalize')});
+assert.equal(invalidStart.status,'INVALID_START');
+console.log('PASS: input-only bot defeats bosses and reaches actual portals in two stages; deterministic replay, incomplete timeout and bounded harder seed');
+console.log('Playtester outcomes:',JSON.stringify([forestBot.result,emberBot.result,hardBot.result,earlyBot.result]));

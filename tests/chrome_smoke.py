@@ -469,3 +469,69 @@ with tempfile.TemporaryDirectory() as tmp:
         json.dumps({'kind': 'controlled-jump-probe', 'full_playthrough_verified': False,
                     'snapshot': evidence['snapshot']}, indent=2), encoding='utf-8')
     print('PASS: actual Chrome records ten bounded attempts, 30 jumps/landings and zero false completions')
+
+# A separate bounded bot exercises the full stage from a fresh spawn, without
+# any position, velocity, health, boss or world writes. Outcomes are retained,
+# including hard seeds that the initial policy cannot yet solve.
+bot_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='playtester-result';document.body.append(report);
+ try{
+  const recorder=window.PlatformAttemptEvidence,bot=window.PlatformPlaytester;
+  const held=new Set();
+  const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
+  const result=bot.runAttempt({
+   observe:()=>bot.observation(hero,world,frame,won,checkpointIndex,deaths,PlatformFactory.PROFILES[world.profile]),
+   applyInputs(inputs){
+    for(const code of [...held])if(!inputs.includes(code)){key(code,false);held.delete(code);}
+    for(const code of inputs)if(!held.has(code)){key(code,true);held.add(code);}
+   },
+   step:()=>update(),finishIncomplete:()=>recorder.finishIncomplete()
+  });
+  const snapshot=recorder.snapshot(),rows=snapshot.attempts;
+  if(held.size||snapshot.overflow||snapshot.active||rows.length!==1||
+     rows[0].completed!==Number(result.completed)||rows[0].frames!==result.steps||
+     result.completed!==won||rows[0].reason!==(won?'portal':'stopped')||
+     (won&&!world.boss.defeated))throw Error('Inconsistent actual gameplay evidence');
+  draw();
+  report.textContent=JSON.stringify({result,snapshot,csv:recorder.csv(rows[0].context),
+    image:canvas.toDataURL('image/png').split(',')[1]});
+ }catch(error){report.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'playtester.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    shutil.copyfile(ROOT / 'tools/platform_playtester.js', page.parent / 'platform_playtester.js')
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    page.write_text(source.replace('</html>', '<script src="platform_playtester.js"></script>' + bot_probe + '</html>'), encoding='utf-8')
+    summaries = []
+    for seed, theme, expected_win in [(18484, 'forest', True), (42, 'ember', True), (42, 'forest', False)]:
+        label = f'{theme}-{seed}'
+        dom = run(['--dump-dom'], page.as_uri() + f'?qa-evidence=1&seed={seed}&theme={theme}&hero=strider').stdout
+        match = re.search(r'<pre id="playtester-result">([^<]+)</pre>', dom)
+        if not match or not match[1].startswith('{'):
+            (OUT / f'playtester-failure-{label}.html').write_text(dom, encoding='utf-8')
+            sys.exit('FAIL: Chrome input-only playtester: ' + (match[1][:500] if match else 'missing result'))
+        evidence = json.loads(match[1])
+        result = evidence['result']
+        row = evidence['snapshot']['attempts'][0]
+        if (result['status'] not in ('COMPLETED', 'STUCK', 'FRAME_LIMIT', 'DEATH_LIMIT') or not 1 <= result['steps'] <= 5000 or
+                row['completed'] != int(result['completed'])):
+            sys.exit(f'FAIL: invalid playtester outcome for {label}')
+        png = base64.b64decode(evidence['image'], validate=True)
+        if not png.startswith(b'\x89PNG\r\n\x1a\n') or struct.unpack('>II', png[16:24]) != (960, 540):
+            sys.exit('FAIL: playtester image format/dimensions')
+        (OUT / f'playtester-{label}.png').write_bytes(png)
+        (OUT / f'playtester-{label}.csv').write_text(evidence['csv'], encoding='utf-8')
+        summary = {'kind': 'bounded-input-only-stage-attempt', 'full_stage_verified': result['completed'],
+                   'full_campaign_verified': False, 'result': result, 'snapshot': evidence['snapshot']}
+        (OUT / f'playtester-{label}.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
+        summaries.append(summary)
+        print(f"Chrome playtester {label}: {result['status']} in {result['steps']} simulated frames")
+        if expected_win and not result['completed']:
+            sys.exit(f'FAIL: previously solved stage {label} did not complete')
+    (OUT / 'playtester-summary.json').write_text(json.dumps(summaries, indent=2), encoding='utf-8')
+    print('PASS: Chrome bounded input-only bot with real portal completions and preserved hard-seed outcomes')
