@@ -830,6 +830,7 @@ function resetModern(){
 }
 function setTouchMode(){
  resetModern();pendingSwipe=0;pendingTap=false;
+ for(const [id,code] of pointerCodes){pointerCodes.delete(id);releaseCode(code);}
  const modern=mobileMode.value==='modern';
  modernControls.classList.toggle('selected',modern);
  legacyControls.classList.toggle('selected',!modern);
@@ -867,6 +868,7 @@ action.addEventListener('pointermove',e=>{
 for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener(type,e=>{
  if(actionPointer!==e.pointerId)return;
  modernHold(e.pointerId,null);
+ if(type!=='pointerup'&&actionDashed)pendingSwipe=0;
  if(!actionDashed&&type==='pointerup'){
   pendingTap=true;
  }

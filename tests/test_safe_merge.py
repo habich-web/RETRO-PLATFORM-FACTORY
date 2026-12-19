@@ -3,6 +3,8 @@ from copy import deepcopy
 from pathlib import Path
 import textwrap
 import unittest
+from unittest.mock import patch
+import os
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,6 +136,127 @@ class GateTests(unittest.TestCase):
                     routes[key][0]["state"] = "DISMISSED"
                 return get(path)
             self.assertIsNone(gate["evaluate"](changing, repo, 42)[0])
+
+
+    def solo_fixture(self, project="RETRO-FPS-FACTORY"):
+        repo, root, routes, get, calls = self.fixture(project)
+        checks = routes[f"{root}/branches/main"]["protection"]["required_status_checks"]
+        checks["checks"] = [{"context": item[2], "app_id": 15368}
+                            for item in gate["REQUIRED"][project]]
+        source = "engine/src/engine.cpp" if project == "RETRO-FPS-FACTORY" else "generator.js"
+        test = "tests/core_tests.cpp" if project == "RETRO-FPS-FACTORY" else "tests/generator.test.cjs"
+        routes[f"{root}/pulls/42"]["changed_files"] = 2
+        routes[f"{root}/pulls/42/reviews"] = []
+        routes[f"{root}/pulls/42/files"] = [
+            {"filename": source, "status": "modified", "additions": 1, "deletions": 1,
+             "patch": "@@ -1 +1 @@\n-old implementation\n+new implementation"},
+            {"filename": test, "status": "modified", "additions": 1, "deletions": 0,
+             "patch": "@@ -0,0 +1 @@\n+assert(true);"},
+        ]
+        return repo, root, routes, get, calls
+
+    def test_solo_opt_in_is_not_fake_approval_and_default_stays_independent(self):
+        for project in gate["REQUIRED"]:
+            repo, root, routes, get, calls = self.solo_fixture(project)
+            self.assertIsNone(gate["evaluate"](get, repo, 42)[0], project)
+            sha, reason = gate["evaluate"](get, repo, 42, solo=True)
+            self.assertEqual(sha, "candidate", project)
+            self.assertIn("no human approval", reason)
+            self.assertEqual(routes[f"{root}/pulls/42/reviews"], [])
+
+    def test_solo_requires_opt_in_and_app_bound_branch_checks(self):
+        for variant in ("label", "missing-app", "any-app", "wrong-app", "stale-base", "behind", "no-artifact"):
+            repo, root, routes, get, _ = self.solo_fixture()
+            if variant == "label":
+                routes[f"{root}/pulls/42"]["labels"] = []
+            elif variant == "missing-app":
+                routes[f"{root}/branches/main"]["protection"]["required_status_checks"].pop("checks")
+            elif variant == "any-app":
+                routes[f"{root}/branches/main"]["protection"]["required_status_checks"]["checks"][0]["app_id"] = -1
+            elif variant == "wrong-app":
+                routes[f"{root}/branches/main"]["protection"]["required_status_checks"]["checks"][0]["app_id"] = 42
+            elif variant == "stale-base":
+                routes[f"{root}/pulls/42"]["base"]["sha"] = "old-base"
+            elif variant == "behind":
+                routes[f"{root}/compare/current-main...candidate"]["behind_by"] = 1
+            else:
+                routes[f"{root}/actions/runs/100/artifacts"]["artifacts"] = []
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], variant)
+
+    def test_solo_scope_review_rejects_risky_incomplete_and_test_weakening_changes(self):
+        for variant in ("workflow", "policy", "tool", "rename", "delete", "binary", "truncated",
+                        "test-delete", "no-regression", "fake-test", "unregistered-test", "too-large", "hidden-path"):
+            repo, root, routes, get, _ = self.solo_fixture()
+            files = routes[f"{root}/pulls/42/files"]
+            f = files[0]
+            if variant == "workflow": f["filename"] = ".github/workflows/windows.yml"
+            elif variant == "policy": f["filename"] = "docs/SAFE_AUTOMERGE.md"
+            elif variant == "tool": f["filename"] = "tools/cathedral_sweep.py"
+            elif variant == "rename": f["previous_filename"] = "engine/src/base.cpp"
+            elif variant == "delete": f["status"] = "removed"
+            elif variant == "binary": f.pop("patch")
+            elif variant == "truncated": f["additions"] = 2
+            elif variant == "test-delete":
+                files[1].update(deletions=1, patch="@@ -1 +1 @@\n-assert(false);\n+assert(true);")
+            elif variant == "no-regression":
+                files.pop(); routes[f"{root}/pulls/42"]["changed_files"] = 1
+            elif variant == "fake-test": files[1]["patch"] = "@@ -0,0 +1 @@\n+// no checks"
+            elif variant == "unregistered-test": files[1]["filename"] = "tests/not_run.cpp"
+            elif variant == "too-large":
+                f.update(additions=1501, deletions=0, patch="@@ -0,0 +1,1501 @@\n"+"\n".join(["+line"]*1501))
+            else: f["filename"] = "engine/src/../.github/workflows/escape.cpp"
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], variant)
+
+    def test_solo_does_not_ignore_changes_requested_or_changed_pr(self):
+        for mode in ("existing-change-request", "late-change-request", "late-head", "late-label"):
+            repo, root, routes, get, calls = self.solo_fixture()
+            request = dict(id=1, user={"login": "habich-web"}, state="CHANGES_REQUESTED",
+                           author_association="OWNER", commit_id="candidate")
+            if mode == "existing-change-request":
+                routes[f"{root}/pulls/42/reviews"].append(request)
+            def changing(path):
+                key = urlsplit(path).path
+                if key == f"{root}/pulls/42" and calls.count(key) == 1:
+                    if mode == "late-head": routes[key]["head"]["sha"] = "new-head"
+                    if mode == "late-label": routes[key]["labels"].append({"name": "do-not-merge"})
+                if key == f"{root}/pulls/42/reviews" and calls.count(key) == 1 and mode == "late-change-request":
+                    routes[key].append(request)
+                return get(path)
+            self.assertIsNone(gate["evaluate"](changing, repo, 42, solo=True)[0], mode)
+
+    def test_solo_requires_latest_exact_ci_and_successful_named_steps(self):
+        for mode in ("wrong-base", "wrong-head", "wrong-pr", "skipped-step", "latest-failed"):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            run = routes[f"{root}/actions/runs"]["workflow_runs"][0]
+            if mode == "wrong-base": run["pull_requests"][0]["base"]["sha"] = "old"
+            elif mode == "wrong-head": run["head_sha"] = "wrong"
+            elif mode == "wrong-pr": run["pull_requests"][0]["number"] = 8
+            elif mode == "skipped-step": routes[f"{root}/actions/runs/100/jobs"]["jobs"][0]["steps"][0]["conclusion"] = "skipped"
+            else: routes[f"{root}/actions/runs"]["workflow_runs"].append(dict(run, id=103, conclusion="failure"))
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], mode)
+
+
+    def test_solo_exact_sha_merge_call_only_after_explicit_mode_and_full_gate(self):
+        for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
+            repo, root, routes, get, calls = self.solo_fixture()
+            writes = []
+            routes[f"{root}/pulls"] = [routes[f"{root}/pulls/42"]]
+            def mock_api(path, method="GET", fields=()):
+                if method == "PUT":
+                    writes.append((path, dict(fields)))
+                    return {"merged": True}
+                return get(path)
+            old = gate["api"]
+            try:
+                gate["api"] = mock_api
+                with patch.dict(os.environ, {"GH_REPO": repo, "SOLO_MAINTAINER_MODE": mode}, clear=False):
+                    gate["main"]()
+            finally:
+                gate["api"] = old
+            self.assertEqual(len(writes), expected, mode)
+            if expected:
+                self.assertEqual(writes, [(f"{root}/pulls/42/merge",
+                                         {"sha": "candidate", "merge_method": "squash"})])
 
 
 if __name__ == "__main__":

@@ -417,3 +417,13 @@ assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1
 const landmarkArt=boot();
 for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
 assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
+
+// Cancelled gestures must not trigger a dash; switching layouts releases hidden controls.
+for(const type of ['pointercancel','lostpointercapture']){
+ const g=boot(),zone=g.nodes.get('#mobile-action');
+ zone.fire('pointerdown',{clientX:50,clientY:50});zone.fire('pointermove',{clientX:95,clientY:50});zone.fire(type);
+ assert.equal(g.read('pendingSwipe'),0);g.frames(60,4);assert.equal(g.read('hero.dashCooldown'),0);
+}
+const layout=boot();layout.touch[1].fire('pointerdown',{pointerId:8});layout.key('ArrowLeft');
+layout.nodes.get('#mobile-control-mode').value='modern';layout.nodes.get('#mobile-control-mode').fire('change');
+assert.equal(layout.read("keys.has('ArrowRight')"),false);assert.equal(layout.read("keys.has('ArrowLeft')"),true);

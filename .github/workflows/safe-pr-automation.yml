@@ -28,6 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SOLO_MAINTAINER_MODE: ${{ vars.SOLO_MAINTAINER_MODE }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -41,7 +42,8 @@ jobs:
           REQUIRED = {
               "RETRO-FPS-FACTORY": (
                   (".github/workflows/windows.yml", "Windows build and tests", "windows",
-                   ("Verify local launcher architecture gate", "Build game", "CTest regression suite",
+                   ("Agent regression tests", "Verify local launcher architecture gate", "Configure Windows build",
+                    "Build game", "CTest regression suite",
                     "Package sector game", "Measure cathedral visibility", "Upload cathedral evidence"),
                    "cathedral-evidence"),
               ),
@@ -56,7 +58,8 @@ jobs:
           }
           BLOCKING = {"do-not-merge", "blocked", "needs-human"}
           SENSITIVE = {"AGENTS.md", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
-                       "tools/test_agent_safe_merge.py", "tests/test_safe_merge.py"}
+                       "tools/test_agent_safe_merge.py", "tests/test_safe_merge.py",
+                       "docs/SAFE_AUTOMERGE.md"}
 
 
           def api(path, method="GET", fields=()):
@@ -134,6 +137,122 @@ jobs:
               return approved
 
 
+          def source_bound_checks(branch, required):
+              # A status context alone is not proof of an authorized GitHub App source.
+              checks = branch["protection"]["required_status_checks"].get("checks", [])
+              return all(any(c.get("context") in (job, f"{name} / {job}")
+                             and c.get("app_id") == 15368
+                             for c in checks) for _, name, job, _, _ in required)
+
+
+          def solo_reviews_clear(reviews):
+              # No simulated approval. Preserve actual outstanding change requests.
+              latest = {}
+              for review in sorted(reviews, key=lambda r: r["id"]):
+                  if not review.get("user"):
+                      if review.get("state") == "CHANGES_REQUESTED":
+                          return False
+                      continue
+                  if review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+                      latest[review["user"]["login"].casefold()] = review["state"]
+              return "CHANGES_REQUESTED" not in latest.values()
+
+
+          # Only regressions in test programs executed by the required workflows
+          # satisfy the source-change requirement. Changes in any other test are
+          # conservative/manual-only until the trusted allowlist is updated.
+          REGRESSION_TESTS = {
+              "RETRO-FPS-FACTORY": {
+                  "tests/procedural_material_cache_lifecycle_tests.cpp",
+                  "tests/architectural_visibility_tests.cpp", "tests/cathedral_structural_continuity_tests.cpp",
+                  "tests/cathedral_fast_dev_probe.cpp", "tests/core_tests.cpp", "tests/input_combat_regression.cpp",
+                  "tests/combat_tests.cpp", "tests/enemy_ai_tests.cpp", "tests/enemy_navigation_tests.cpp",
+                  "tests/enemy_attack_tests.cpp", "tests/weapon_pickup_tests.cpp", "tests/objective_tests.cpp",
+                  "tests/enemy_tactics_tests.cpp", "tests/encounter_tests.cpp", "tests/profile_config_tests.cpp",
+                  "tests/tactical_roles_tests.cpp", "tests/enemy_navigation_awareness_tests.cpp",
+                  "tests/precision_geometry_v0983.cpp", "tests/diagonal_collision_v0982.cpp",
+                  "tests/unified_collision_v0984.cpp", "tests/sector_geometry_tests.cpp",
+                  "tests/sector_game_tests.cpp", "tests/cathedral_door_animation_tests.cpp",
+                  "tests/cathedral_portal_geometry_tests.cpp", "tests/portal_opening_regression.cpp",
+                  "tests/sector_controls_tests.cpp", "tests/sector_v0109_tests.cpp",
+                  "tests/sector_v0110_tests.cpp", "tests/sector_factory_tests.cpp",
+                  "tests/sector_v0130_tests.cpp", "tests/v014_gameplay_tests.cpp",
+                  "tests/test_v094_architecture.cpp", "tests/cathedral_material_tests.cpp",
+              },
+              "RETRO-PLATFORM-FACTORY": {
+                  "tests/generator.test.cjs", "tests/moving_platforms.test.js",
+                  "tests/checkpoints.test.cjs", "tests/gameplay_clock.test.cjs",
+                  "tests/reachability_simulation.test.cjs", "tests/v011_moving_platform_transfers.test.cjs",
+                  "tests/v04_gameplay.test.cjs", "tests/browser_runtime.test.cjs",
+                  "tests/sky_ledge_integration.test.cjs", "tests/v05_biomes_boss.test.cjs",
+                  "tests/v06_dash_boss.test.cjs", "tests/v07_campaign.test.cjs",
+                  "tests/v08_heroes_secrets.test.cjs", "tests/v09_contracts_combo.test.cjs",
+                  "tests/offline_bundle.test.cjs", "tests/test_project.py",
+              },
+          }
+
+
+          def full_text_patch(file):
+              # Missing/binary/truncated patches cannot be automatically reviewed.
+              patch = file.get("patch")
+              additions, deletions = file.get("additions"), file.get("deletions")
+              if not isinstance(patch, str) or not patch or not all(
+                      type(n) is int and n >= 0 for n in (additions, deletions)):
+                  return False
+              lines = patch.split("\n")
+              if not lines[0].startswith("@@ "):
+                  return False
+              added = sum(line.startswith("+") for line in lines)
+              removed = sum(line.startswith("-") for line in lines)
+              return (added, removed) == (additions, deletions) and added + removed > 0
+
+
+          def solo_scope_review(repo, files):
+              """Deterministic bounded scope review; no PR code runs with merge credentials.
+
+              This is not a substitute for human security review. Uncertain changes
+              are directed to the owner rather than automatically allowing them.
+              """
+              if not 1 <= len(files) <= 20:
+                  return False
+              source_changed = regression_added = False
+              total = 0
+              seen = set()
+              for file in files:
+                  path = file.get("filename")
+                  if (not isinstance(path, str) or path in seen or "\\" in path
+                          or any(part in ("", ".", "..") or part.startswith(".")
+                                 for part in path.split("/")) or path in SENSITIVE
+                          or file.get("previous_filename") or file.get("status") not in ("added", "modified")
+                          or not full_text_patch(file)):
+                      return False
+                  seen.add(path)
+                  additions, deletions = file["additions"], file["deletions"]
+                  total += additions + deletions
+                  if total > 2500 or additions + deletions > 1500:
+                      return False
+                  project = repo.split("/")[1]
+                  is_test = path in REGRESSION_TESTS[project] and file["status"] == "modified"
+                  is_doc = path == "README.md" or (path.startswith("docs/") and path.endswith(".md"))
+                  if project == "RETRO-FPS-FACTORY":
+                      is_source = path.startswith(("engine/src/", "engine/include/")) and path.endswith(
+                          (".cpp", ".hpp", ".c", ".h"))
+                  else:
+                      is_source = path in ("generator.js", "index.html", "PLAY_GAME.html")
+                  if not (is_source or is_test or is_doc):
+                      return False
+                  if is_test:
+                      # Tests may be appended, but deletion/rewrite requires owner
+                      # review; never automatically remove existing assertions.
+                      if deletions:
+                          return False
+                      regression_added |= additions > 0 and any(
+                          any(token in line for token in ("assert", "check(", "EXPECT_", "ASSERT_"))
+                          for line in file["patch"].splitlines() if line.startswith("+"))
+                  source_changed |= is_source
+              return not source_changed or regression_added
+
+
           def workflow_evidence(get, root, repo, number, sha, base_sha, required, runs):
               for path, name, job_name, steps, artifact in required:
                   # Select the latest real run of the expected workflow for THIS PR/base/head.
@@ -164,14 +283,14 @@ jobs:
               return True
 
 
-          def evaluate(get, repo, number):
+          def evaluate(get, repo, number, solo=False):
               root = f"repos/{repo}"
               required = REQUIRED[repo.split("/")[1]]
               pr = get(f"{root}/pulls/{number}")
               if not ready(pr, repo):
                   return None, "not opted in, blocked, draft or not clean"
               branch = get(f"{root}/branches/main")
-              if not protected_main(branch, required):
+              if not protected_main(branch, required) or (solo and not source_bound_checks(branch, required)):
                   return None, "main protection or required status checks not verified"
               sha, base_sha = pr["head"]["sha"], branch["commit"]["sha"]
               if pr["base"]["sha"] != base_sha:
@@ -186,8 +305,13 @@ jobs:
                   paths = (file["filename"], file.get("previous_filename") or "")
                   if any(p.startswith((".github/workflows/", ".github/actions/")) or p in SENSITIVE for p in paths):
                       return None, "workflow or merge policy changes require manual merge"
+              if solo and not solo_scope_review(repo, files):
+                  return None, "solo automated scope review failed; owner review required"
               reviews = pages(get, f"{root}/pulls/{number}/reviews")
-              if not independent_review(get, root, pr, reviews, repo):
+              if solo:
+                  if not solo_reviews_clear(reviews):
+                      return None, "outstanding requested changes"
+              elif not independent_review(get, root, pr, reviews, repo):
                   return None, "no independent current-head maintainer approval"
               runs = pages(get, f"{root}/actions/runs?head_sha={sha}", "workflow_runs")
               if not workflow_evidence(get, root, repo, number, sha, base_sha, required, runs):
@@ -200,9 +324,15 @@ jobs:
               fresh = get(f"{root}/pulls/{number}")
               current = get(f"{root}/branches/main")
               if (not ready(fresh, repo) or fresh["head"]["sha"] != sha or fresh["base"]["sha"] != base_sha
-                      or current["commit"]["sha"] != base_sha or not protected_main(current, required)):
+                      or current["commit"]["sha"] != base_sha or not protected_main(current, required)
+                      or (solo and not source_bound_checks(current, required))):
                   return None, "PR or main changed during verification"
-              if not independent_review(get, root, fresh, pages(get, f"{root}/pulls/{number}/reviews"), repo):
+              fresh_reviews = pages(get, f"{root}/pulls/{number}/reviews")
+              if solo:
+                  if not solo_reviews_clear(fresh_reviews):
+                      return None, "review status changed during verification"
+                  return sha, "verified: solo automated scope and exact CI evidence (no human approval)"
+              if not independent_review(get, root, fresh, fresh_reviews, repo):
                   return None, "approval changed during verification"
               return sha, "verified"
 
@@ -211,6 +341,10 @@ jobs:
               repo = os.environ["GH_REPO"]
               if repo.split("/")[-1] not in REQUIRED:
                   raise ValueError("unknown repository; no merge")
+              # Default to the original independent-review policy. The owner
+              # must explicitly configure the repository variable after migration.
+              solo = os.environ.get("SOLO_MAINTAINER_MODE") == "true"
+              print("Solo automated review enabled" if solo else "Independent review required")
               root = f"repos/{repo}"
               for pr in pages(api, f"{root}/pulls?state=open"):
                   number = pr["number"]
@@ -219,7 +353,7 @@ jobs:
                   if "safe-auto-merge" not in labels or labels & BLOCKING:
                       continue
                   try:
-                      sha, reason = evaluate(api, repo, number)
+                      sha, reason = evaluate(api, repo, number, solo=solo)
                       print(f"PR #{number}: {reason}")
                       if sha is not None:
                           result = api(f"{root}/pulls/{number}/merge", "PUT",
