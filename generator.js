@@ -257,7 +257,12 @@ function weatherParticle(seed,theme,frame,index,width=960,height=540){
  const vx=type==='embers'?.4:type==='snow'?.6:-.9;
  const vy=type==='embers'?-1.35:type==='snow'?.65:3.7;
  const mod=(a,n)=>((a%n)+n)%n;
- return {x:mod(x0+frame*vx,width),y:mod(y0+frame*vy,height),
+ // A shared wind cycle plus individual drift breaks up parallel particle rows.
+ // Sample absolute simulation time so pauses and redraws never accumulate drift.
+ const phase=(seed%360)*Math.PI/180;
+ const gust=Math.sin(frame*.016+phase)*(type==='rain'?24:36);
+ const drift=Math.sin(frame*.037+index*2.4+phase)*(type==='rain'?3:11);
+ return {x:mod(x0+frame*vx+gust+drift,width),y:mod(y0+frame*vy,height),
   w:type==='rain'?2:3,h:type==='rain'?12:3,
   color:type==='rain'?'#9ae6fc':type==='embers'?'#ffd18d':'#dbe9ff',
   alpha:type==='embers'?.62:type==='snow'?.58:.36,type};
