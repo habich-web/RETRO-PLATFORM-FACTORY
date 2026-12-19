@@ -126,6 +126,13 @@ function continuousEvidence(stage,revision){
     }
    }
   }
+  if(!witness){
+   search:for(const startOffset of [8,16,24,32,48,64,96])for(const landingAim of ['near','center','far'])for(let dashFrames=0;dashFrames<=12;dashFrames++){
+    const s=structuredClone(stage);
+    const result=simulatePlatformTransfer(s,s.profile,s.platforms[a.from],s.platforms[a.to],{maxFrames:300,skyHops:4,landingAim,dashFrames,startOffset});
+    if(result.ok){witness={skyHops:4,landingAim,dashFrames,startOffset,frames:result.frames};break search;}
+   }
+  }
   witnesses.push({from:a.from,to:a.to,witness});
  }
  return {...direct,witnesses,routeMethod:'bounded continuous strategy witnesses'};
