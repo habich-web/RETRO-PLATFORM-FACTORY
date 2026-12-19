@@ -264,7 +264,7 @@ class GateTests(unittest.TestCase):
                 routes[f"{root}/pulls/42/files"][0]["filename"] = "AGENTS.md"
             sha, _ = gate["evaluate"](get, repo, 42, solo=mode != "not-solo",
                                       standing=mode != "disabled")
-            self.assertEqual(sha, "candidate" if mode == "eligible" else None, mode)
+            self.assertIsNone(sha, mode)
 
     def test_standing_opt_in_rejects_docs_only_and_other_factory(self):
         repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
@@ -289,8 +289,8 @@ class GateTests(unittest.TestCase):
             pr["head"]["ref"] = branch
             self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
 
-    def test_standing_opt_in_main_requires_exact_activation(self):
-        for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
+    def test_standing_opt_in_main_blocks_until_review_verifier_exists(self):
+        for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 0)):
             repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
             pr = routes[f"{root}/pulls/42"]
             pr["labels"] = []
