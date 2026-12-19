@@ -525,8 +525,13 @@ function generate(seed,profile='precision',theme='forest'){
  // never consume the gameplay RNG or move platforms, pickups, hazards or enemies.
  const themeSalt={forest:0x13579bdf,ember:0x2468ace1,twilight:0x6a09e667}[theme];
  const decorRand=random((seed^themeSalt^0xd3c0a71)>>>0);
- const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(decorRand()*Math.max(1,p.w-95)),
-  y:p.y,type:Math.floor(decorRand()*3),height:32+Math.floor(decorRand()*40)}));
+ const decorations=platforms.map((p,i)=>{
+  // Preserve the legacy gameplay RNG call count so later gameplay rolls remain
+  // byte-for-byte stable; only visual coordinates use the isolated stream.
+  rand();rand();
+  return {x:p.x+25+Math.floor(decorRand()*Math.max(1,p.w-95)),
+   y:p.y,type:i%3,height:32+Math.floor(decorRand()*40)};
+ });
  const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
  const biomeDevices=[1,7,10].map(platformIndex=>{
   const p=platforms[platformIndex];
