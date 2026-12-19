@@ -70,9 +70,38 @@ def main():
             delay = (5, 15)[attempt]
             print(f"Transient Gemini HTTP {exc.code}; retrying in {delay}s", flush=True)
             time.sleep(delay)
-    proposal = json.loads(response_data["candidates"][0]["content"]["parts"][0]["text"])
+    # Gemini may wrap JSON in Markdown fences or return a top-level change list.
+    # Normalize these harmless response variations, but fail closed on all other shapes.
+    candidates = response_data.get("candidates") or []
+    if not candidates:
+        feedback = response_data.get("promptFeedback") or {}
+        block_reason = feedback.get("blockReason", "no_candidate")
+        raise ValueError(f"Gemini returned no candidate (reason={block_reason})")
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    text_parts = [part.get("text", "") for part in parts if isinstance(part, dict)]
+    raw_text = "\n".join(part for part in text_parts if part).strip()
+    if not raw_text:
+        finish = candidates[0].get("finishReason", "unknown")
+        raise ValueError(f"Gemini candidate contained no text (finishReason={finish})")
+    cleaned = raw_text
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.rstrip().endswith("```"):
+            cleaned = cleaned.rstrip()[:-3].rstrip()
+    try:
+        proposal = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"Gemini response was not valid JSON (line={exc.lineno}, column={exc.colno}); "
+            "no files were changed"
+        ) from exc
+    if isinstance(proposal, list):
+        proposal = {"changes": proposal}
     if not isinstance(proposal, dict):
-        raise ValueError(f"Invalid bounded change proposal: expected object, got {type(proposal).__name__}")
+        raise ValueError(
+            f"Invalid bounded change proposal: expected object/list, got {type(proposal).__name__}; "
+            "no files were changed"
+        )
     changes = proposal.get("changes")
     if changes == []:
         print("Gemini proposed no safe changes; skipping without creating a PR")
