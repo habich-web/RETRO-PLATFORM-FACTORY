@@ -264,6 +264,18 @@ class GateTests(unittest.TestCase):
                                       standing=mode != "disabled")
             self.assertEqual(sha, "candidate" if mode == "eligible" else None, mode)
 
+    def test_standing_opt_in_rejects_docs_only_and_other_factory(self):
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+        routes[f"{root}/pulls/42"]["labels"] = []
+        routes[f"{root}/pulls/42"]["changed_files"] = 1
+        routes[f"{root}/pulls/42/files"] = [
+            {"filename": "README.md", "status": "modified", "additions": 1,
+             "deletions": 0, "patch": "@@ -0,0 +1 @@\n+Documentation"}]
+        self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-FPS-FACTORY")
+        routes[f"{root}/pulls/42"]["labels"] = []
+        self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
+
     def test_standing_opt_in_main_requires_exact_activation(self):
         for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
             repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
