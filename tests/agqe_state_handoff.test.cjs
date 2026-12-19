@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {generate,simulatePlatformTransfer}=require('../generator.js');
+let reached=0,attempted=0;
+for(let seed=1;seed<=32;seed++){
+ const stage=generate(seed);
+ const a=simulatePlatformTransfer(stage,stage.profile,stage.platforms[0],stage.platforms[1],{stateDiagnostics:true,maxFrames:300,skyHops:4});
+ if(!a.ok)continue;
+ assert.ok(Number.isFinite(a.landingState.x)&&Number.isFinite(a.landingState.vx));
+ const source=stage.platforms[1];
+ if(a.landingState.x<source.x||a.landingState.x+28>source.x+source.w)continue;
+ const b=simulatePlatformTransfer(stage,stage.profile,source,stage.platforms[2],{initialState:a.landingState,stateDiagnostics:true,maxFrames:300,skyHops:4});
+ attempted++;if(b.ok)reached++;
+ assert.notEqual(b.reason,'Invalid platform transfer state');
+}
+assert.ok(attempted>0);
+console.log('AGQE state handoff diagnostic',JSON.stringify({attempted,reached}));
+const s=generate(1);
+assert.equal(simulatePlatformTransfer(s,s.profile,s.platforms[0],s.platforms[1],{initialState:{x:-1,vx:0}}).reason,'Invalid platform transfer state');

@@ -364,6 +364,11 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const adjustedStart=Math.max(from.x+2,Math.min(from.x+from.w-width-2,startX+(towardRight?-startOffset:startOffset)));
  const hero={x:startOffset===0?startX:adjustedStart,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
+ const initial=options.initialState;
+ if(initial!==undefined){
+  if(!initial||![initial.x,initial.vx].every(Number.isFinite)||initial.x<from.x||initial.x+width>from.x+from.w||Math.abs(initial.vx)>Math.max(physics.maxSpeed,dashSpeed))return {ok:false,frames:0,reason:'Invalid platform transfer state'};
+  hero.x=initial.x;hero.vx=initial.vx;
+ }
  const initialTargetX=target.x+(target.x+target.w/2>=from.x+from.w/2?10:target.w-width-10);
  const dashDirection=Math.sign(initialTargetX-hero.x)||1;
  const maxY=Math.max(from.y,target.y)+height+180;
@@ -400,6 +405,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   }
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface',
+   ...(options.stateDiagnostics===true?{landingState:{x:hero.x,vx:hero.vx,y:hero.y,vy:hero.vy}}:{}),
    ...(options.landingDiagnostics===true?{landingSurface:hero.support===target?{kind:'target'}:
     stage.platforms.includes(hero.support)?{kind:'static',index:stage.platforms.indexOf(hero.support)}:
     stage.movingPlatforms.includes(hero.support)?{kind:'moving',index:stage.movingPlatforms.indexOf(hero.support)}:
