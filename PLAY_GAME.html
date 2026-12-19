@@ -1371,6 +1371,16 @@ function drawHeroSprite(hero,style,t){
   paint(-3,9+top,11,18,ink);paint(-2,10+top,9,15,cfg.trim);
   paint(21,9+top,11,18,ink);paint(22,10+top,9,15,cfg.trim);
  }
+ // Small deterministic landing puffs make impact readable without affecting physics.
+ // Their phase follows the fixed simulation frame, never render-time randomness.
+ if(pose.state==='land'){
+  const phase=((t%8)+8)%8,spread=phase<4?phase:8-phase;
+  ctx.globalAlpha=opacity*.62;
+  paint(-5-spread,39,3,2,'#f3d7a2');
+  paint(29+spread,38,3,2,'#f3d7a2');
+  if(phase<4){paint(-9-spread,36,2,2,accent);paint(34+spread,35,2,2,accent);}
+  ctx.globalAlpha=opacity;
+ }
  // The planted foot stays at the floor; lifted feet cannot sink below it.
  const a=pose.spread,b=-pose.spread;
  paint(4+a,29,8,7+pose.footA,ink);paint(17+b,29,8,7+pose.footB,ink);
