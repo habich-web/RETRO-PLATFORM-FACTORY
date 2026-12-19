@@ -11,6 +11,8 @@ for(const a of report.attempts){
  const expected=simulatePlatformTransfer(copy,copy.profile,copy.platforms[a.from],copy.platforms[a.to]);
  assert.equal(a.landed,expected.ok);
  assert.equal(a.frames,expected.frames);
+ assert.deepEqual(a.landingSurface,expected.landingSurface??null);
+ if(a.landed)assert.equal(a.landingSurface.kind,'target');
 }
 assert.equal(report.promotion_authorized,false);
 assert.throws(()=>transferEvidence(stage,'invalid'));

@@ -390,7 +390,11 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
   landOnPlatforms(hero,previousY,surfaces);
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
-   reason:hero.support===target?'Landed on target':'Landed on another surface'};
+   reason:hero.support===target?'Landed on target':'Landed on another surface',
+   landingSurface:hero.support===target?{kind:'target'}:
+    stage.platforms.includes(hero.support)?{kind:'static',index:stage.platforms.indexOf(hero.support)}:
+    stage.movingPlatforms.includes(hero.support)?{kind:'moving',index:stage.movingPlatforms.indexOf(hero.support)}:
+    {kind:'other'}};
   if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
  }
  return {ok:false,frames:maxFrames,reason:'Transfer timed out',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
