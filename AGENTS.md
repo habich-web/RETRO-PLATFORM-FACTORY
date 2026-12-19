@@ -18,6 +18,7 @@ Project: habich-web/RETRO-PLATFORM-FACTORY. Read this file before every autonomo
 - Run the fastest relevant local tests first, then the full CI workflow. Preserve failing logs and screenshots.
 - If tests fail, make a minimal repair and rerun. Stop after 2 failed repair attempts and request human review.
 - Only a maintainer may add `safe-auto-merge` after reviewing scope. `do-not-merge` always blocks.
+- If the owner explicitly activates `SOLO_MAINTAINER_MODE=true`, the trusted default-branch merge workflow can substitute bounded automated scope review plus all required exact-head/base CI evidence for independent human approval. Never report that as human approval. Keep the maintainer's `safe-auto-merge` opt-in, do not self-label or bypass required checks; security/workflow/tooling changes and edits that remove existing test lines still need owner review and manual merge.
 - Respect GitHub branch protection, review requests, and head-SHA checks. Never bypass gates to speed up a release.
 
 ## Reporting

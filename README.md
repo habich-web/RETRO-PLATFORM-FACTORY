@@ -37,6 +37,8 @@ The existing simulated browser and actual Chrome render checks remain.
 
 ## Play 0.9
 
+**[Play online on GitHub Pages](https://habich-web.github.io/RETRO-PLATFORM-FACTORY/)** — open the published game directly in a modern browser, without downloading or installing anything. Use **New run** to generate another world. If online play is unavailable or you prefer offline play, download the verified browser artifact using the instructions below.
+
 Download the current **platform-factory-browser-prototype** GitHub Actions artifact or its direct-release ZIP, extract both `index.html` and `generator.js` into the same folder and open `index.html` in a recent browser. The direct-release single-file HTML available from the release chat combines both scripts and needs no unzipping.
 
 Choose **Movement** (Precision, Momentum or Explorer), **Hero** (Strider, Skybound or Bulwark), **World**, **Mode** (three-world campaign or single stage), and optional **Seed**. Different stage seeds recreate the same geometry for reproducible challenges.
@@ -74,6 +76,10 @@ Press **M** or click **Map (M)** to display a map of the currently generated sta
 | Resume saved campaign | Continue at the latest completed-world checkpoint |
 | Touch buttons | Move / jump / dash |
 | Standard gamepad A / B and stick/D-pad | Jump / dash and movement |
+
+### Adaptive camera and narrow-screen layout
+
+The camera smoothly anticipates horizontal movement in either direction and stays within the level bounds. Respawning immediately re-centres the view at the checkpoint. The browser's reduced-motion preference disables velocity-based anticipation. The canvas preserves its 16:9 logical playfield, and the Classic and Modern touch layouts fit narrow portrait screens without horizontal overflow. Switching touch schemes cancels held touch pointers while retaining keyboard input, floating joystick visuals track the original touch anchor, and cancelled swipes do not trigger a queued dash.
 
 ### Physics-aware generation safety
 
@@ -116,3 +122,13 @@ This is a growing original 2D game-generation prototype; it is **not yet** the f
 
 ## Windows offline play
 Download the `platform-factory-browser-prototype` artifact from the latest successful main-branch Platform prototype checks run. Extract it and open `PLAY_GAME.html`. CI regenerates this standalone file from the current source; the checked-in snapshot may be older. No separate JavaScript file is required.
+
+### Seeded procedural hero motion
+
+Each stage seed and hero class now generates a reproducible animation recipe independent of the level RNG. Strider has rapid cloth/scarf motion, Skybound animated wings, and Bulwark slower armored strides. The fixed simulation supports idle, run, rising/falling, landing, dash and hurt poses; facing mirrors the sprite, footsteps use actual travel, and respawn resets animation motion. The original 28×42 collision box and all movement/combat values are unchanged. The Chrome smoke captures a labeled pose gallery separately from gameplay screenshots.
+
+### Enemy silhouettes and animation (issue #79)
+Runner patrol gait follows locomotion; hoppers compress near ground contact and gliders flap in seeded phase. Each archetype has a distinct silhouette, directional visor and mirrored pose. Rendering does not change hitboxes, enemy physics or combat. The runtime regression compares geometry without color and verifies deterministic animation, mirrored poses and defeated-enemy visibility.
+
+### Procedural boss appearance (issue #120)
+Original forest, ember and twilight silhouettes are selected deterministically from the level seed without consuming gameplay RNG. Patrol, wind-up, release, hurt and visible damage are derived from the actual enemy state and projectile timing. Arena dimensions, hitboxes, attack frequency and difficulty remain unchanged. The new gallery tests 12 boss poses; this is the visual first slice, not full boss/arena generation.

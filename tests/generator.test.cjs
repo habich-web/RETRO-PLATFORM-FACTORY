@@ -91,3 +91,37 @@ assert.equal(advanceEnemyPatrol({x:0,min:9,max:1,dir:1},2),false,
 console.log('Bounded enemy patrol turning behavior: PASS');
 console.log('Enemy stomp and side-contact classification: PASS');
 console.log('Generator determinism, bounds, profile/theme matrix: PASS');
+
+// Seeded procedural character animations are reproducible and independent of terrain.
+const {generateHeroAnimation,sampleHeroPose,HEROES}=require('../generator.js');
+for(const id of Object.keys(HEROES)){
+ const styles=Array.from({length:64},(_,seed)=>generateHeroAnimation(seed,id));
+ assert.ok(new Set(styles.map(JSON.stringify)).size>8,'Seed must generate distinct recipes');
+ for(let seed=0;seed<styles.length;seed++){
+  const style=styles[seed];assert.deepEqual(style,generateHeroAnimation(seed,id));assert.ok(Object.isFrozen(style));
+  const hero={x:100,y:150,w:28,h:42,vx:2,vy:0,onGround:true,facing:-1,dashFrames:0,invuln:0,gait:0,landTicks:0};
+  const snapshot=JSON.stringify(hero);
+  const expected=['idle','run','rise','fall','land','dash','hurt'];
+  const variants=[{vx:0},{},{onGround:false,vy:-5},{onGround:false,vy:5},{landTicks:4},{dashFrames:4,dashDir:1},{invuln:85}];
+  variants.forEach((v,i)=>{
+   const state={...hero,...v};const before=JSON.stringify(state);
+   const pose=sampleHeroPose(style,state,15);
+   assert.equal(pose.state,expected[i]);assert.equal(pose.facing,i===5?1:-1);
+   assert.ok(pose.footA<=0&&pose.footB<=0,'Feet must not sink below collision floor');
+   assert.deepEqual(pose,sampleHeroPose(style,state,15));assert.equal(JSON.stringify(state),before);
+  });
+  const footsteps=Array.from({length:8},(_,phase)=>sampleHeroPose(style,{...hero,gait:phase*style.stepPixels},18));
+  assert.ok(new Set(footsteps.map(p=>[p.footA,p.footB].join(','))).size>=3);
+  assert.equal(footsteps[0].footA,0);assert.ok(footsteps[2].footA<0&&footsteps[6].footB<0);
+  assert.equal(JSON.stringify(hero),snapshot);
+ }
+}
+assert.throws(()=>generateHeroAnimation(-1,'strider'),/Invalid/);
+assert.throws(()=>generateHeroAnimation(9,'constructor'),/Invalid/);
+assert.throws(()=>generateHeroAnimation(2**32,'strider'),/Invalid/);
+console.log('PASS: 192 seeded class recipes, deterministic visual-only seven-state poses and bounded foot cycles');
+
+// Prototype properties are not playable classes.
+for(const id of ['constructor','toString','__proto__','unknown']){
+ assert.throws(()=>require('../generator.js').heroLoadout(id),/Unknown hero class/);
+}

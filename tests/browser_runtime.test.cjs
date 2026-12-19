@@ -9,12 +9,12 @@ const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
 const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
-function boot(){
+function boot(reducedMotion=false){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
-  const listeners=new Map();
+  const listeners=new Map(),captured=new Set();
   return {value,textContent:'',tagName:'BUTTON',dataset:{},style:{},classList:{toggle(){}},listeners,
-   setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0}},
+   setPointerCapture(id){captured.add(id)},hasPointerCapture(id){return captured.has(id)},releasePointerCapture(id){captured.delete(id)},getBoundingClientRect(){return {left:0,top:0}},
    addEventListener(type,fn){listeners.set(type,fn)},
    fire(type,data={}){listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
  }
@@ -33,10 +33,10 @@ function boot(){
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
-  const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
+  const n=makeNode();n.dataset.key=key;return n;
  });
  let nextFrame=null;
- const window={setTimeout(){},addEventListener:(name,fn)=>events.set(name,fn)};
+ const window={setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
   querySelector:(selector)=>nodes.get(selector),
@@ -334,6 +334,41 @@ assert.equal(swipe.read('pendingSwipe'),-1);swipe.frames(60,4);assert.equal(swip
 const tap=boot(),tapZone=tap.nodes.get('#mobile-action');tapZone.fire('pointerdown',{clientX:50,clientY:50});tapZone.fire('pointerup');assert.equal(tap.read('pendingTap'),true);tap.frames(60,4);assert.equal(tap.read('pendingTap'),false);
 const blur=boot(),blurStick=blur.nodes.get('#mobile-stick');blurStick.fire('pointerdown',{clientX:50,clientY:50});blurStick.fire('pointermove',{clientX:90,clientY:50});blur.events.get('blur')();assert.equal(blur.read('stickPointer'),null);assert.equal(blur.read("keys.has('ArrowRight')"),false);
 
+// Switching either touch layout must cancel every old pointer, not keyboard ownership.
+const switching=boot(),mode=switching.nodes.get('#mobile-control-mode');
+const floating=switching.nodes.get('#mobile-stick'),base=switching.nodes.get('#stick-base'),knob=switching.nodes.get('#stick-knob');
+mode.value='legacy';mode.fire('change');
+switching.touch[1].fire('pointerdown',{pointerId:7});switching.touch[2].fire('pointerdown',{pointerId:8});
+switching.key('ArrowRight');
+mode.value='modern';mode.fire('change');
+assert.equal(switching.read('pointerCodes.size'),0);
+assert.equal(switching.touch[1].hasPointerCapture(7),false);assert.equal(switching.touch[2].hasPointerCapture(8),false);
+assert.equal(switching.read("keys.has('Space')"),false);
+assert.equal(switching.read("keys.has('ArrowRight')"),true,'Mode switch must preserve actual keyboard ownership');
+switching.events.get('keyup')({code:'ArrowRight'});
+assert.equal(switching.read('keys.size'),0);
+floating.getBoundingClientRect=()=>({left:25,top:10});
+floating.fire('pointerdown',{pointerId:9,clientX:75,clientY:45});
+assert.deepEqual([base.style.left,base.style.top,knob.style.left,knob.style.top],['50px','35px','50px','35px']);
+floating.fire('pointermove',{pointerId:9,clientX:100,clientY:70});
+assert.equal(knob.style.left,'75px');assert.equal(knob.style.top,'35px');
+assert.equal(switching.read("keys.has('ArrowRight')"),true);
+mode.value='legacy';mode.fire('change');
+assert.equal(floating.hasPointerCapture(9),false);assert.equal(switching.read('keys.size'),0);
+assert.deepEqual([base.style.left,base.style.top,knob.style.left,knob.style.top],['50%','50%','50%','50%']);
+floating.fire('pointermove',{pointerId:9,clientX:120,clientY:45});assert.equal(switching.read('keys.size'),0,'Stale pointer must not re-enable movement');
+
+for(const cancelType of ['pointercancel','lostpointercapture']){
+ const cancelled=boot(),zone=cancelled.nodes.get('#mobile-action');
+ zone.fire('pointerdown',{clientX:80,clientY:50});zone.fire('pointermove',{clientX:20,clientY:50});
+ assert.equal(cancelled.read('pendingSwipe'),-1);zone.fire(cancelType);
+ assert.equal(cancelled.read('pendingSwipe'),0);assert.equal(cancelled.read('pendingTap'),false);
+ cancelled.frames(60,4);assert.equal(cancelled.read('hero.dashFrames'),0);
+}
+const hidden=boot();hidden.read('togglePause(true)');hidden.key('ArrowRight');hidden.read('document.hidden=true');
+hidden.events.get('document:visibilitychange')();assert.equal(hidden.read('keys.size'),0,'Hidden paused tab must clear input as well');
+console.log('PASS: touch mode handover, floating visual alignment and cancelled gesture cleanup');
+
 const backdrop=boot();
 assert.equal(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(42,2)'));
 assert.notEqual(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(43,2)'));
@@ -342,17 +377,33 @@ assert.ok(backdrop.read('backdropSample(-2,2)>=0 && backdropSample(-2,2)<1'));
 backdrop.read('camera=100000;draw()');
 
 const enemyArt=boot();
-assert.equal(enemyArt.read('enemyAnimationPhase(0,0)'),0);
-assert.equal(enemyArt.read('enemyAnimationPhase(6,0)'),1);
-assert.equal(enemyArt.read('enemyAnimationPhase(24,0)'),0);
-assert.ok(enemyArt.read('enemyAnimationPhase(0,-32)>=0'));
 enemyArt.read('draw()');
 
 const poses=boot();
-assert.equal(poses.read('heroFootPose(6,0,true,0,false).join(",")'),'0,0');
-assert.equal(poses.read('heroFootPose(6,2,true,0,false).join(",")'),'-5,5');
-assert.equal(poses.read('heroFootPose(6,2,false,-3,false).join(",")'),'-4,-2');
-assert.equal(poses.read('heroFootPose(6,2,false,3,true).join(",")'),'-3,2');
+for(const id of ['strider','skybound','bulwark']){
+ poses.nodes.get('#hero-class').value=id;poses.nodes.get('#hero-class').fire('change');
+ assert.equal(poses.read('heroAnimation.heroId'),id);
+ assert.equal(poses.read('hero.w+","+hero.h'),'28,42');
+ const variants=[
+  ['hero.onGround=true;hero.vx=0;hero.invuln=0;hero.dashFrames=0;hero.landTicks=0','idle'],
+  ['hero.vx=2;hero.gait=heroAnimation.stepPixels*2','run'],
+  ['hero.onGround=false;hero.vy=-3','rise'],['hero.vy=4','fall'],
+  ['hero.onGround=true;hero.landTicks=4','land'],
+  ['hero.dashFrames=4;hero.dashDir=-1','dash'],
+  ['hero.dashFrames=0;hero.invuln=85;hero.landTicks=0','hurt']
+ ];
+ for(const [setup,expected] of variants){
+  poses.read(setup);
+  assert.equal(poses.read('PlatformFactory.sampleHeroPose(heroAnimation,hero,frame).state'),expected);
+  const snapshot=poses.read('JSON.stringify(hero)');
+  poses.read('drawHeroSprite(hero,heroAnimation,frame)');
+  assert.equal(poses.read('JSON.stringify(hero)'),snapshot,'Painting must not mutate physics');
+  assert.equal(poses.read('ctx.globalAlpha'),1);
+ }
+ poses.read("die('test',false)");
+ assert.equal(poses.read('hero.gait+hero.landTicks'),0,'Respawn resets visual motion');
+}
+console.log('PASS: actual gameplay renderer draws seven visual poses for all three classes');
 
 // Terrain decoration must render in every biome, including narrow platforms and distant cameras.
 const terrainArt=boot();
@@ -417,3 +468,111 @@ assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1
 const landmarkArt=boot();
 for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
 assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
+
+// Cancelled gestures must not trigger a dash; switching layouts releases hidden controls.
+for(const type of ['pointercancel','lostpointercapture']){
+ const g=boot(),zone=g.nodes.get('#mobile-action');
+ zone.fire('pointerdown',{clientX:50,clientY:50});zone.fire('pointermove',{clientX:95,clientY:50});zone.fire(type);
+ assert.equal(g.read('pendingSwipe'),0);g.frames(60,4);assert.equal(g.read('hero.dashCooldown'),0);
+}
+const layout=boot();layout.touch[1].fire('pointerdown',{pointerId:8});layout.key('ArrowLeft');
+layout.nodes.get('#mobile-control-mode').value='modern';layout.nodes.get('#mobile-control-mode').fire('change');
+assert.equal(layout.read("keys.has('ArrowRight')"),false);assert.equal(layout.read("keys.has('ArrowLeft')"),true);
+
+// Capture the actual game's rectangle stream, not a second implementation.
+for(const theme of ['forest','ember','twilight']){
+ const matrix=enemyArt.read(`(()=>{const original=rect, palette=PlatformFactory.THEMES[${JSON.stringify(theme)}];
+  const capture=(e,t)=>{const painted=[];rect=(x,y,w,h,c)=>painted.push([x-e.x,y-e.y,w,h,c]);
+   try{const before=JSON.stringify(e);drawEnemySprite(e,palette,t);
+    if(JSON.stringify(e)!==before)throw Error('Enemy animation modified physics');
+    return painted;}finally{rect=original;}};
+  return JSON.stringify(['runner','hopper','glider'].map(kind=>{
+   const e={kind,x:100,y:100,originY:100,dir:1,phase:.35};
+   const a=capture(e,0),b=capture({...e,x:115,y:80},14),again=capture(e,0);
+   const mirror=capture({...e,dir:-1},0);
+   return {a,b,again,mirror,dead:capture({...e,defeated:true},0)};
+  }));})()`);
+ const poses=JSON.parse(matrix);
+ const signatures=poses.map(p=>JSON.stringify(p.a.map(r=>r.slice(0,4))));
+ assert.equal(new Set(signatures).size,3,'Enemy silhouette must differ without color');
+ for(const p of poses){
+  assert.deepEqual(p.a,p.again,'Animation must be deterministic');
+  assert.notDeepEqual(p.a,p.b,'Archetype must animate');
+  assert.deepEqual(p.a.map(([x,y,w,h,c])=>[34-x-w,y,w,h,c]),p.mirror,'Facing must mirror exactly');
+  assert.ok(p.a.concat(p.b).every(r=>r.slice(0,4).every(Number.isFinite)&&r[2]>0&&r[3]>0));
+  assert.deepEqual(p.dead,[],'Defeated enemy must stay hidden');
+ }
+}
+console.log('PASS: 3 procedural enemy archetypes across 3 themes, stable hitboxes and mirrored poses');
+
+// Real painter geometry: fixed seed recipe and true attack-state timing.
+const proceduralBoss=boot();
+for(const variant of ['forest','ember','twilight']){
+ const matrix=JSON.parse(proceduralBoss.read(`(()=>{const variant=${JSON.stringify(variant)},style=bossArtRecipe(18484,variant);
+  const original=rect;const base={variant,x:200,y:160,w:56,h:58,health:3,maxHealth:3,hitCooldown:0,attackTimer:0,shots:[]};
+  const states=[['patrol',{}],['windup',{attackTimer:145}],['release',{shots:[{x:193}]}],['hurt',{health:2,hitCooldown:15}]];
+  return JSON.stringify({seedStyle:style,repeat:bossArtRecipe(18484,variant),
+   variations:Array.from({length:64},(_,i)=>bossArtRecipe(i,variant)),
+   boundary:[bossVisualPose({...base,attackTimer:130},0,style).state,bossVisualPose({...base,attackTimer:131},0,style).state,
+    bossVisualPose({...base,health:1,attackTimer:71},0,style).state,bossVisualPose({...base,health:2,hitCooldown:5,attackTimer:115},0,style).state],
+   poses:states.map(([expected,patch])=>{const e={...base,...patch}, before=JSON.stringify(e),painted=[];
+    rect=(x,y,w,h,c)=>painted.push([x-e.x,y-e.y,w,h,c]);try{drawBossSprite(e,20,style);}finally{rect=original;}
+    if(JSON.stringify(e)!==before)throw Error('boss visual mutated state');
+    return {expected,actual:bossVisualPose(e,20,style).state,painted};}),
+   defeated:(()=>{let calls=0;rect=()=>calls++;try{drawBossSprite({...base,defeated:true},20,style);}finally{rect=original;}return calls;})()});})()`));
+ assert.deepEqual(matrix.seedStyle,matrix.repeat);
+ assert.ok(new Set(matrix.variations.map(x=>JSON.stringify(x))).size>16,'many deterministic boss appearance recipes');
+ assert.deepEqual(matrix.boundary,['patrol','windup','windup','windup'],'windup uses actual health-scaled attack period and remains visible during hit recovery');
+ assert.equal(matrix.defeated,0);
+ assert.equal(new Set(matrix.poses.map(x=>JSON.stringify(x.painted.map(r=>r.slice(0,4))))).size,4,'visually distinct boss states');
+ for(const pose of matrix.poses){assert.equal(pose.actual,pose.expected);assert.ok(pose.painted.every(r=>r.slice(0,4).every(Number.isFinite)&&r[2]>0&&r[3]>0));}
+}
+console.log('PASS: seeded boss appearances and four telegraphed poses for all three variants');
+
+// Integrated real draw dispatch: all painters coexist on each generated theme.
+// Drawing cannot change the gameplay state, including active mobile gestures.
+for(const theme of ['forest','ember','twilight']){
+ const g=boot();
+ g.nodes.get('#theme').value=theme;g.nodes.get('#seed').value='18484';g.nodes.get('#play-seed').fire('click');
+ const result=JSON.parse(g.read(`(()=>{const original=[drawHeroSprite,drawEnemySprite,drawBossSprite];
+  let heroCalls=0,enemyCalls=0,bossCalls=0;
+  const before=JSON.stringify({hero,world,frame});
+  drawHeroSprite=(...args)=>{heroCalls++;original[0](...args)};
+  drawEnemySprite=(...args)=>{enemyCalls++;original[1](...args)};
+  drawBossSprite=(...args)=>{bossCalls++;original[2](...args)};
+  try{draw();return JSON.stringify({heroCalls,enemyCalls,bossCalls,expectedEnemies:world.enemies.length,
+   unchanged:before===JSON.stringify({hero,world,frame}),alpha:ctx.globalAlpha});}
+  finally{[drawHeroSprite,drawEnemySprite,drawBossSprite]=original;}
+ })()`));
+ assert.equal(result.heroCalls,1);assert.equal(result.enemyCalls,result.expectedEnemies);
+ assert.equal(result.bossCalls,1);assert.equal(result.unchanged,true);assert.equal(result.alpha,1);
+}
+console.log('PASS: integrated draw dispatch across all three themes, visual-only gameplay state');
+
+
+// Camera follows both travel directions, remains bounded during dash/resize,
+// respects reduced motion and snaps back to the checkpoint after a death.
+const {followCamera}=PlatformFactory;
+for(const width of [320,480,960]){
+ const hero={x:1800,w:28,vx:8};
+ const centered=hero.x+hero.w/2-width/2;
+ const right=followCamera(centered,hero,4000,width);
+ const left=followCamera(centered,{...hero,vx:-8},4000,width);
+ assert.ok(right>centered&&left<centered,'lookahead follows actual velocity');
+ assert.equal(followCamera(centered,hero,4000,width,{reducedMotion:true}),centered,'reduced motion disables lookahead');
+ const teleported=followCamera(0,hero,4000,width);
+ assert.ok(teleported<=hero.x&&teleported+width>=hero.x+hero.w,'hero stays visible after long camera displacement');
+ assert.equal(followCamera(100,{x:0,w:28,vx:-8},4000,width,{snap:true}),0);
+ assert.equal(followCamera(100,{x:3972,w:28,vx:8},4000,width,{snap:true}),4000-width);
+ assert.equal(followCamera(100,hero,200,width),0,'short stage does not scroll');
+ assert.ok(Number.isFinite(followCamera(NaN,{...hero,vx:NaN},4000,width)));
+}
+const cameraRun=boot();
+cameraRun.read('camera=world.length-960;hero.x=world.length-100;checkpointIndex=0;die("test camera respawn",false)');
+assert.equal(cameraRun.read('camera'),0,'checkpoint respawn resets camera immediately');
+cameraRun.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
+assert.ok(cameraRun.read('camera>hero.x+hero.w/2-480'),'gameplay uses velocity lookahead');
+const calmCamera=boot(true);
+calmCamera.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
+assert.equal(calmCamera.read('camera'),calmCamera.read('hero.x+hero.w/2-480'),'runtime honors reduced-motion preference');
+console.log('PASS: responsive directional camera, bounded viewport, reduced motion and checkpoint snap');
