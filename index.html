@@ -4,7 +4,7 @@
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#13112c;color:#f4edff}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at 50% 10%,#1f1c3d 0%,#0b0a1a 100%);color:#f8f4ff}
 body{display:flex;align-items:center;justify-content:center;padding:12px}
 main{width:min(100%,1050px);min-width:0}
 h2{font-size:clamp(18px,3vw,26px);margin:7px 0 12px;letter-spacing:1px}
@@ -48,7 +48,10 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 /* Cabinet-style presentation; keep the game canvas and input behavior unchanged. */
 main{padding:clamp(8px,2vw,20px);background:#1b1933;border:1px solid #62557f;border-radius:10px}
 .toolbar{padding:10px;background:#211e39;border:1px solid #51466e;border-radius:6px}
-h2{color:#fff1c8;text-shadow:2px 2px #513c78}
+h2{color:#fff1c8;letter-spacing:1.5px;text-shadow:2px 2px #513c78}
+button,input,select{border:1.5px solid #a38cd4;background:#322c54;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+canvas{border:4px solid #c8b4fd;border-radius:6px;box-shadow:0 0 0 3px #13112c,0 16px 36px rgba(0,0,0,.5);filter:contrast(1.08) saturate(1.1)}
+p{line-height:1.4;text-shadow:0 1px 2px rgba(0,0,0,.3)}
 button:disabled{opacity:.55;cursor:not-allowed}
 #status{padding:8px 10px;background:#24213b;border-left:3px solid #ffdd97;overflow-wrap:anywhere}
 kbd{border:1px solid #81739e}
