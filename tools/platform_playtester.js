@@ -2,13 +2,14 @@
 (function(root){
 'use strict';
 const INPUTS=['ArrowLeft','ArrowRight','Space','ShiftLeft'];
-const POLICY_VERSION='route-sentinel-v2';
+const POLICY_VERSION='route-sentinel-v3';
 function observation(hero,world,frame,won,checkpointIndex,deaths,physics){
  const p=shape=>({x:shape.x,y:shape.y,w:shape.w,h:shape.h});
  return {frame,won:won===true,checkpointIndex,deaths,finish:world.finish,length:world.length,
   physics:{maxSpeed:physics.maxSpeed,accel:physics.accel,drag:physics.drag,jump:physics.jump,gravity:physics.gravity},
   hero:{...p(hero),vx:hero.vx,vy:hero.vy,onGround:hero.onGround===true,jumpHeld:hero.jumpHeld===true,
    dashCooldown:hero.dashCooldown,dashFrames:hero.dashFrames,supportIndex:world.platforms.indexOf(hero.support),
+   heroClass:hero.heroClass,maxAirJumps:hero.maxAirJumps,airJumps:hero.airJumps,coyoteFrames:hero.coyoteFrames,
    support:hero.support?p(hero.support):null},
   platforms:world.platforms.map(p),hazards:world.hazards.map(p),
   enemies:world.enemies.filter(e=>!e.defeated).map(e=>({...p(e),w:e.w??34,h:e.h??26})),
@@ -24,6 +25,18 @@ function valid(s){
   Number.isSafeInteger(s.frame)&&Number.isSafeInteger(s.deaths)&&
   s.frame>=0&&s.deaths>=0&&s.length>0&&s.hero.w>0&&s.hero.h>0&&
   s.physics.maxSpeed>0&&s.physics.accel>0&&s.physics.gravity>0;
+}
+// A late second jump is useful only when the intended platform is still
+// close enough and its top can be reached by the real air-jump impulse.
+function canRescueLanding(h,target,physics,center,aim){
+ if(!target||h.onGround||h.jumpHeld||h.vy<=0||
+    !Number.isInteger(h.maxAirJumps)||!Number.isInteger(h.airJumps)||
+    h.airJumps<0||h.airJumps>=h.maxAirJumps||h.coyoteFrames!==0||
+    physics.jump<=0)return false;
+ const deficit=h.y+h.h-target.y;
+ const impulse=physics.jump*.84;
+ const rise=impulse*impulse/(2*physics.gravity);
+ return deficit>2&&deficit<rise-4&&Math.abs(aim-center)<=physics.maxSpeed*8;
 }
 function createPolicy(){
  // Aim at the next ground surface, but let actual keyboard input and engine physics
@@ -84,8 +97,10 @@ function createPolicy(){
    }
   }else if(flightTarget!==null&&!recovering){
    axis=steer(flightTarget-center,h.vx,s.physics.maxSpeed,s.physics.accel);
-   // If the target is still ahead and a descent is too low, let physics report
-   // the fall instead of teleporting, rewinding or changing velocity.
+   const target=s.platforms.find(p=>flightTarget>=p.x&&flightTarget<p.x+p.w);
+   // Only spend a real remaining air jump when the intended landing would
+   // otherwise be missed. Never mutate the simulation or reset fall state.
+   wantJump=canRescueLanding(h,target,s.physics,center,flightTarget);
   }
   if(recovering&&!inArena){
    // Abandon a stale airborne target and seek the next surface using real inputs.
