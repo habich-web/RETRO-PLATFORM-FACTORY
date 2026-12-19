@@ -44,3 +44,5 @@ for(const {seed,from,to} of unresolved){
  remaining.push({seed,from,to,wins});
 }
 console.log('AGQE remaining route fine search',JSON.stringify(remaining));
+
+assert.equal(combined+remaining.filter(r=>r.wins.length>0).length,480,'Full matched-seed strategy coverage regressed');
