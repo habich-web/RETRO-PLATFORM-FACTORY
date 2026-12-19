@@ -371,9 +371,10 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
   advanceMovingPlatforms(stage,hero,frame);
-  const sourceCentre=from.x+from.w/2;
+  const currentSource=visitedSky.at(-1)??from;
+  const sourceCentre=currentSource.x+currentSource.w/2;
   // Centre on overlapping movers; otherwise aim for the near landing edge.
-  const overlapsSource=target.x<from.x+from.w&&target.x+target.w>from.x;
+  const overlapsSource=target.x<currentSource.x+currentSource.w&&target.x+target.w>currentSource.x;
   const targetLandingX=overlapsSource||aim==='center'?target.x+target.w/2-width/2:
    target.x+((target.x+target.w/2>=sourceCentre)===(aim==='near')?10:target.w-width-10);
   if(frame<=dashFrames){

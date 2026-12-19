@@ -13,3 +13,19 @@ for(let seed=1;seed<=32;seed++){
  }
 }
 console.log('AGQE continuous transfer',JSON.stringify({attempted,baseline,continuous}));
+
+let combined=0,direct=0,sky=0;const recovered=[];
+for(let seed=1;seed<=32;seed++){
+ const stage=generate(seed);
+ for(let i=1;i<stage.platforms.length;i++){
+  const run=options=>{const s=structuredClone(stage);return simulatePlatformTransfer(s,s.profile,s.platforms[i-1],s.platforms[i],{maxFrames:300,...options});};
+  const base=run({});direct+=Number(base.ok);
+  const trials=['near','center','far'].flatMap(landingAim=>[0,4,8,12].map(dashFrames=>({landingAim,dashFrames})));
+  const independent=base.ok||trials.some(o=>run(o).ok);
+  const continuous=independent||trials.some(o=>run({...o,skyHops:4}).ok);
+  sky+=Number(independent);combined+=Number(continuous);
+  if(continuous&&!independent)recovered.push({seed,from:i-1,to:i});
+ }
+}
+assert.ok(combined>=sky&&sky>=direct);
+console.log('AGQE continuous strategy comparison',JSON.stringify({direct,independent:sky,combined,recovered}));
