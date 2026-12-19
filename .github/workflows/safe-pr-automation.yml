@@ -291,6 +291,10 @@ jobs:
               root = f"repos/{repo}"
               required = REQUIRED[repo.split("/")[1]]
               pr = get(f"{root}/pulls/{number}")
+              # Standing consent cannot substitute for a trusted semantic review.
+              # Until a review-record verifier exists, retain explicit opt-in.
+              if standing and not any(label["name"] == "safe-auto-merge" for label in pr["labels"]):
+                  return None, "standing authorization pending trusted exact-head review verifier"
               if not ready(pr, repo, standing):
                   return None, "not opted in, blocked, draft or not clean"
               branch = get(f"{root}/branches/main")
