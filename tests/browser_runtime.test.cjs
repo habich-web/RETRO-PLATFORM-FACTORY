@@ -54,6 +54,23 @@ function boot(reducedMotion=false,query=''){
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
  return {read,frames,key,events,nodes,touch,storage};
 }
+// Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
+{
+ const game=boot();
+ const hero={x:420,w:32,vx:8};
+ const normal=game.read('PlatformFactory.followCamera(200,hero,2400,800)');
+ const repeated=game.read('PlatformFactory.followCamera(200,hero,2400,800)');
+ const reduced=game.read('PlatformFactory.followCamera(200,hero,2400,800,{reducedMotion:true})');
+ const snapped=game.read('PlatformFactory.followCamera(200,hero,2400,800,{snap:true})');
+ assert.equal(normal,repeated,'Camera output must be deterministic for identical inputs');
+ assert.ok(normal>=0&&normal<=1600,'Camera must stay inside world bounds');
+ assert.ok(reduced>=0&&reduced<=1600,'Reduced-motion camera must stay inside world bounds');
+ assert.ok(Math.abs(reduced-snapped)<=800,'Reduced-motion camera must remain bounded around the hero');
+ assert.equal(game.read('PlatformFactory.followCamera(900,{x:20,w:32,vx:-8},400,800)'),0,
+  'Camera must clamp to zero for a viewport wider than the world');
+ assert.equal(game.read('PlatformFactory.followCamera(100,{x:20,w:0,vx:0},2400,800)'),100,
+  'Invalid hero geometry must not move the camera');
+}
 const a=boot();
 assert.equal(a.read('world.hazards.length'),5);
 assert.equal(a.read('showMap'),false);
