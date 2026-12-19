@@ -116,3 +116,9 @@ Download the `platform-factory-browser-prototype` artifact from the latest succe
 ### Seeded procedural hero motion
 
 Each stage seed and hero class now generates a reproducible animation recipe independent of the level RNG. Strider has rapid cloth/scarf motion, Skybound animated wings, and Bulwark slower armored strides. The fixed simulation supports idle, run, rising/falling, landing, dash and hurt poses; facing mirrors the sprite, footsteps use actual travel, and respawn resets animation motion. The original 28×42 collision box and all movement/combat values are unchanged. The Chrome smoke captures a labeled pose gallery separately from gameplay screenshots.
+
+### Enemy silhouettes and animation (issue #79)
+Runner patrol gait follows locomotion; hoppers compress near ground contact and gliders flap in seeded phase. Each archetype has a distinct silhouette, directional visor and mirrored pose. Rendering does not change hitboxes, enemy physics or combat. The runtime regression compares geometry without color and verifies deterministic animation, mirrored poses and defeated-enemy visibility.
+
+### Procedural boss appearance (issue #120)
+Original forest, ember and twilight silhouettes are selected deterministically from the level seed without consuming gameplay RNG. Patrol, wind-up, release, hurt and visible damage are derived from the actual enemy state and projectile timing. Arena dimensions, hitboxes, attack frequency and difficulty remain unchanged. The new gallery tests 12 boss poses; this is the visual first slice, not full boss/arena generation.
