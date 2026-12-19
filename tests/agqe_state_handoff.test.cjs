@@ -18,3 +18,17 @@ const s=generate(1);
 assert.equal(simulatePlatformTransfer(s,s.profile,s.platforms[0],s.platforms[1],{initialState:{x:-1,vx:0}}).reason,'Invalid platform transfer state');
 
 assert.equal(simulatePlatformTransfer(s,s.profile,s.platforms[0],s.platforms[1],{frameOffset:-1}).reason,'Invalid platform transfer clock');
+
+// Measure consecutive transfers without resetting horizontal state or the clock.
+let completed=0;const progress=[];
+for(let seed=1;seed<=32;seed++){
+ const stage=generate(seed);let state,passed=0;
+ for(let i=1;i<stage.platforms.length;i++){
+  const result=simulatePlatformTransfer(stage,stage.profile,stage.platforms[i-1],stage.platforms[i],{initialState:state,frameOffset:state?.frame??0,stateDiagnostics:true,maxFrames:300,skyHops:4});
+  if(!result.ok)break;
+  state=result.landingState;passed++;
+ }
+ if(passed===stage.platforms.length-1)completed++;
+ progress.push({seed,passed});
+}
+console.log('AGQE chained transfer baseline',JSON.stringify({completed,progress}));
