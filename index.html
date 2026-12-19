@@ -656,7 +656,24 @@ function draw(){
   const peak=150+backdropSample(i,layer+2)*155;
   ctx.fillStyle=layer?palette.mountain:palette.stone;
   ctx.globalAlpha=layer?.72:.25;
-  ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
+  ctx.beginPath();ctx.moveTo(x-180,ground+20);
+  if(world.theme==='forest'){
+   ctx.lineTo(x-120,peak+100);ctx.lineTo(x-72,peak+42);
+   ctx.lineTo(x-20,peak+42);ctx.lineTo(x+20,peak+12);
+   ctx.lineTo(x+65,peak);ctx.lineTo(x+110,peak+18);
+   ctx.lineTo(x+160,peak+58);ctx.lineTo(x+205,peak+58);
+  }else if(world.theme==='ember'){
+   ctx.lineTo(x-95,peak+95);ctx.lineTo(x-28,peak+25);
+   ctx.lineTo(x+32,peak);ctx.lineTo(x+65,peak+18);
+   ctx.lineTo(x+95,peak);ctx.lineTo(x+155,peak+25);
+   ctx.lineTo(x+210,peak+100);
+  }else{
+   ctx.lineTo(x-85,peak+105);ctx.lineTo(x-30,peak+48);
+   ctx.lineTo(x+5,peak+72);ctx.lineTo(x+65,peak);
+   ctx.lineTo(x+120,peak+76);ctx.lineTo(x+158,peak+42);
+   ctx.lineTo(x+210,peak+115);
+  }
+  ctx.lineTo(x+280,ground+20);ctx.closePath();ctx.fill();
   if(layer){
    const shoulder=peak+35+backdropSample(i,9)*35;
    ctx.globalAlpha=.35;
