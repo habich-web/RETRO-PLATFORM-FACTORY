@@ -548,3 +548,88 @@ with tempfile.TemporaryDirectory() as tmp:
             sys.exit(f'FAIL: previously solved stage {label} did not complete')
     (OUT / 'playtester-summary.json').write_text(json.dumps(summaries, indent=2), encoding='utf-8')
     print('PASS: Chrome bounded input-only bot with real portal completions and preserved hard-seed outcomes')
+
+
+# Sequential campaign probe: the next world is entered only by the actual
+# KeyN handler, retaining the original campaign root, health and totals.
+campaign_probe = r"""
+(() => {
+ const report=document.createElement('pre');report.id='campaign-playtester-result';document.body.append(report);
+ try{
+  const recorder=window.PlatformAttemptEvidence,bot=window.PlatformPlaytester;
+  const query=new URLSearchParams(location.search);
+  const root=Number(query.get('seed')),theme=query.get('theme'),classId=query.get('hero');
+  const expected=Array.from({length:3},(_,stage)=>({
+   stage,seed:PlatformFactory.campaignStageSeed(root,stage),theme:PlatformFactory.campaignStageTheme(theme,stage),
+   heroClass:classId,rootSeed:root,rootTheme:theme,count:3}));
+  const held=new Set();
+  const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
+  const result=bot.runCampaign({
+   stageIdentity:()=>({stage:campaignLevel,seed,theme:world.theme,heroClass:hero.heroClass,rootSeed,rootTheme,count:campaignCount}),
+   observe:()=>bot.observation(hero,world,frame,won,checkpointIndex,deaths,PlatformFactory.PROFILES[world.profile]),
+   applyInputs(inputs){
+    for(const code of [...held])if(!inputs.includes(code)){key(code,false);held.delete(code);}
+    for(const code of inputs)if(!held.has(code)){key(code,true);held.add(code);}
+   },
+   step:()=>update(),finishIncomplete:()=>recorder.finishIncomplete(),
+   advanceStage(){
+    if(held.size||!won||!world.boss.defeated||nextButton.disabled)
+     throw Error('A campaign transition cannot bypass its portal');
+    const before=campaignLevel,health=Math.max(2,hero.health),totals=campaignTotals();
+    key('KeyN',true);key('KeyN',false);
+    if(campaignLevel!==before+1||frame!==0||won||hero.health!==health||stageStartHealth!==health||
+       JSON.stringify(campaignStats)!==JSON.stringify(totals))
+     throw Error('Campaign transition did not carry health and totals');
+   },
+   campaignComplete:()=>campaignLevel===2&&campaignCount===3&&won&&world.boss.defeated&&nextButton.disabled&&
+     document.getElementById('status').textContent.startsWith('CAMPAIGN CLEARED!')
+  },expected);
+  const snapshot=recorder.snapshot(),rows=snapshot.attempts;
+  if(held.size||snapshot.active||snapshot.overflow||rows.length!==result.stages.length||
+     new Set(rows.map(r=>r.attempt_id)).size!==rows.length)
+   throw Error('Invalid campaign telemetry');
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i],stage=result.stages[i],ctx=row.context,id=stage.identity;
+   if(row.completed!==Number(stage.result.completed)||row.frames!==stage.result.steps||
+      row.reason!==(stage.result.completed?'portal':'stopped')||ctx.seed!==id.seed||
+      ctx.rootSeed!==id.rootSeed||ctx.rootTheme!==id.rootTheme||ctx.stage!==id.stage||
+      ctx.theme!==id.theme||ctx.hero!==id.heroClass||ctx.mode!=='campaign')
+    throw Error('Campaign stage evidence mismatch at '+i);
+  }
+  if(result.completed!==(rows.length===3&&rows.every(r=>r.completed===1)))
+   throw Error('Inconsistent final campaign result');
+  draw();
+  report.textContent=JSON.stringify({result,snapshot,image:canvas.toDataURL('image/png').split(',')[1]});
+ }catch(error){report.textContent=String(error);}
+})();
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'campaign-playtester.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    policy = (ROOT / 'tools/platform_playtester.js').read_text(encoding='utf-8')
+    page.write_text(inject_before_animation(source, policy, campaign_probe), encoding='utf-8')
+    dom = run(['--dump-dom'], page.as_uri() + '?qa-evidence=1&seed=42&theme=forest&hero=strider').stdout
+    match = re.search(r'<pre id="campaign-playtester-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('{'):
+        (OUT / 'campaign-playtester-failure.html').write_text(dom, encoding='utf-8')
+        sys.exit('FAIL: Chrome sequential campaign probe: ' + (match[1][:1000] if match else 'missing result'))
+    evidence = json.loads(match[1])
+    result = evidence['result']
+    stages = result['stages']
+    # Preserve the already-proven first stage; later stages are exploratory
+    # until genuine evidence establishes a reproducible campaign completion.
+    if not 1 <= len(stages) <= 3 or not stages[0]['result']['completed']:
+        sys.exit('FAIL: campaign no longer completes the previously verified first stage')
+    png = base64.b64decode(evidence['image'], validate=True)
+    if not png.startswith(b'\x89PNG\r\n\x1a\n') or struct.unpack('>II', png[16:24]) != (960, 540):
+        sys.exit('FAIL: campaign canvas image format/dimensions')
+    (OUT / 'campaign-playtester-final.png').write_bytes(png)
+    completed = sum(stage['result']['completed'] for stage in stages)
+    report = {'kind': 'sequential-input-only-campaign-attempt', 'full_campaign_verified': result['completed'],
+              'stages_completed': completed, 'result': result, 'snapshot': evidence['snapshot']}
+    (OUT / 'campaign-playtester-summary.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    print(f"Chrome campaign forest-42-strider: {result['status']} {completed}/3 stages")
+    for stage in stages:
+        print(f"Campaign stage {stage['identity']['stage'] + 1} {stage['identity']['theme']} "
+              f"seed {stage['identity']['seed']}: {stage['result']['status']} in {stage['result']['steps']} frames")

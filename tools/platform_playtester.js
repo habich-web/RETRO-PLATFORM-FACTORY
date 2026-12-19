@@ -159,7 +159,37 @@ function runAttempt(adapter,options={}){
   if(started&&status!=='COMPLETED')adapter.finishIncomplete();
  }
 }
-const api={INPUTS:Object.freeze(INPUTS),POLICY_VERSION,observation,createPolicy,runAttempt};
+// A campaign is three consecutive real stage attempts, never three unrelated
+// fresh URLs. The adapter may advance only via the game's normal Next input.
+function runCampaign(adapter,expectedStages,options={}){
+ const fields=['stage','seed','theme','heroClass','rootSeed','rootTheme','count'];
+ const validIdentity=(id,index)=>id&&id.stage===index&&id.count===3&&
+  Number.isInteger(id.seed)&&id.seed>=0&&id.seed<=4294967295&&
+  Number.isInteger(id.rootSeed)&&id.rootSeed>=0&&id.rootSeed<=4294967295&&
+  ['forest','ember','twilight'].includes(id.theme)&&['forest','ember','twilight'].includes(id.rootTheme)&&
+  ['strider','skybound','bulwark'].includes(id.heroClass);
+ const same=(actual,expected)=>actual&&fields.every(key=>actual[key]===expected[key]);
+ if(!adapter||!['stageIdentity','advanceStage','campaignComplete'].every(key=>typeof adapter[key]==='function')||
+    !Array.isArray(expectedStages)||expectedStages.length!==3||
+    !expectedStages.every((id,index)=>validIdentity(id,index)&&id.rootSeed===expectedStages[0].rootSeed&&
+     id.rootTheme===expectedStages[0].rootTheme&&id.heroClass===expectedStages[0].heroClass))
+  throw Error('Invalid campaign adapter or identity');
+ const stages=[];
+ for(let index=0;index<3;index++){
+  const expected=expectedStages[index];
+  if(!same(adapter.stageIdentity(),expected))throw Error('Incorrect campaign stage at entry '+index);
+  const result=runAttempt(adapter,options);
+  if(!same(adapter.stageIdentity(),expected))throw Error('Incorrect campaign stage at exit '+index);
+  if(!['COMPLETED','STUCK','FRAME_LIMIT','DEATH_LIMIT'].includes(result.status))
+   throw Error('Invalid campaign stage outcome '+result.status);
+  stages.push({identity:Object.fromEntries(fields.map(key=>[key,expected[key]])),result});
+  if(!result.completed)return {status:'INCOMPLETE',completed:false,stages};
+  if(index<2)adapter.advanceStage();
+ }
+ if(adapter.campaignComplete()!==true)throw Error('Missing final campaign completion state');
+ return {status:'COMPLETED',completed:true,stages};
+}
+const api={INPUTS:Object.freeze(INPUTS),POLICY_VERSION,observation,createPolicy,runAttempt,runCampaign};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.PlatformPlaytester=Object.freeze(api);
 })(typeof globalThis!=='undefined'?globalThis:this);
