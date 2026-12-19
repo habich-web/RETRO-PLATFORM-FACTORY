@@ -20,4 +20,4 @@ for(let seed=1;seed<=1024;seed++){
 console.log('AGQE continuous witness batch',JSON.stringify({attempted,covered,unresolved}));
 
 assert.equal(attempted,15360);
-assert.ok(covered>=3840);
+assert.equal(covered,15360,'Full 1024-seed witness coverage regressed');
