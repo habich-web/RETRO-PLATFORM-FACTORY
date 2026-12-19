@@ -1389,6 +1389,15 @@ function drawHeroSprite(hero,style,t){
   if(phase<4){paint(-9-spread,36,2,2,accent);paint(34+spread,35,2,2,accent);}
   ctx.globalAlpha=opacity;
  }
+ // Brief deterministic hurt sparks make damage feedback clearer.
+ if(pose.state==='hurt'){
+  const phase=((t%6)+6)%6,spread=phase<3?phase:6-phase;
+  ctx.globalAlpha=opacity*.78;
+  paint(-7-spread,5,3,3,'#fff0a8');
+  paint(31+spread,10,3,3,accent);
+  paint(-4-spread,29,2,2,'#fff0a8');
+  ctx.globalAlpha=opacity;
+ }
  // The planted foot stays at the floor; lifted feet cannot sink below it.
  const a=pose.spread,b=-pose.spread;
  paint(4+a,29,8,7+pose.footA,ink);paint(17+b,29,8,7+pose.footB,ink);
