@@ -686,9 +686,28 @@ function drawHeroSprite(hero,style,t){
  paint(5+lean,2+top,18,12,cfg.color);
  paint(8+lean,4+top,14,8,ink);
  paint(17+lean,6+top,4,pose.blink?1:3,'#fff');
- if(style.heroId==='strider')paint(6+lean,1+top,15,3,cfg.trim);
- if(style.heroId==='skybound'){paint(8+lean,-2+top,12,4,accent);paint(4+lean,4+top,3,7,cfg.trim);}
- if(style.heroId==='bulwark'){paint(3+lean,0+top,22,4,accent);paint(7+lean,11+top,15,3,accent);}
+ if(style.heroId==='strider'){
+  // Hood ridge and two separated scarf tails keep the agile silhouette readable
+  // while preserving the existing seeded flutter pose.
+  paint(6+lean,1+top,15,3,cfg.trim);
+  paint(8+lean,4+top,3,2,'#fff0c7');
+  paint(-(style.accessory+pose.accessory)-3,23+top,(style.accessory+pose.accessory)+5,2,accent);
+ }
+ if(style.heroId==='skybound'){
+  // Layered feather tips and a bright chest clasp distinguish the aerial hero.
+  const wingDetail=style.accessory+pose.accessory;
+  paint(8+lean,-2+top,12,4,accent);paint(4+lean,4+top,3,7,cfg.trim);
+  paint(-wingDetail+2,17+top,Math.max(3,wingDetail-2),2,'#fff0c7');
+  paint(24,18+top,Math.max(3,wingDetail-2),2,'#fff0c7');
+  paint(13+lean,15+top,5,4,'#fff0c7');
+ }
+ if(style.heroId==='bulwark'){
+  // Broad shoulder plates and layered chest bands reinforce the heavy silhouette.
+  paint(3+lean,0+top,22,4,accent);paint(7+lean,11+top,15,3,accent);
+  paint(0+lean,13+top,7,7,cfg.trim);paint(21+lean,13+top,7,7,cfg.trim);
+  paint(7+lean,20+top,15,3,'#fff0c7');
+  paint(9+lean,24+top,11,2,ink);
+ }
  ctx.globalAlpha=1;
 }
 function draw(){
