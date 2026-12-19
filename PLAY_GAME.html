@@ -1381,6 +1381,14 @@ function drawHeroSprite(hero,style,t){
   if(phase<4){paint(-9-spread,36,2,2,accent);paint(34+spread,35,2,2,accent);}
   ctx.globalAlpha=opacity;
  }
+ // Airborne motion gets a restrained, deterministic wind accent.
+ if(pose.state==='rise'||pose.state==='fall'){
+  const phase=((t%6)+6)%6,drift=phase<3?phase:6-phase;
+  ctx.globalAlpha=opacity*.48;
+  paint(-8-drift,18,5,2,accent);
+  paint(31+drift,25,4,2,'#d7f6ff');
+  ctx.globalAlpha=opacity;
+ }
  // The planted foot stays at the floor; lifted feet cannot sink below it.
  const a=pose.spread,b=-pose.spread;
  paint(4+a,29,8,7+pose.footA,ink);paint(17+b,29,8,7+pose.footB,ink);
