@@ -695,9 +695,10 @@ function drawHeroSprite(hero,style,t){
  }
  if(style.heroId==='skybound'){
   // Layered feather tips and a bright chest clasp distinguish the aerial hero.
+  const wingDetail=style.accessory+pose.accessory;
   paint(8+lean,-2+top,12,4,accent);paint(4+lean,4+top,3,7,cfg.trim);
-  paint(-wing+2,17+top,Math.max(3,wing-2),2,'#fff0c7');
-  paint(24,18+top,Math.max(3,wing-2),2,'#fff0c7');
+  paint(-wingDetail+2,17+top,Math.max(3,wingDetail-2),2,'#fff0c7');
+  paint(24,18+top,Math.max(3,wingDetail-2),2,'#fff0c7');
   paint(13+lean,15+top,5,4,'#fff0c7');
  }
  if(style.heroId==='bulwark'){
