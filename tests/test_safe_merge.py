@@ -269,6 +269,8 @@ class GateTests(unittest.TestCase):
     def test_standing_opt_in_rejects_docs_only_and_other_factory(self):
         repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
         routes[f"{root}/pulls/42"]["labels"] = []
+        routes[f"{root}/pulls/42"]["user"] = {"login": "habich-web"}
+        routes[f"{root}/pulls/42"]["head"]["ref"] = "agent/docs-test"
         routes[f"{root}/pulls/42"]["changed_files"] = 1
         routes[f"{root}/pulls/42/files"] = [
             {"filename": "README.md", "status": "modified", "additions": 1,
