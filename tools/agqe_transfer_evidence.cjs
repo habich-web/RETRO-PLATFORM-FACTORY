@@ -30,4 +30,24 @@ function skyRouteEvidence(stage,revision){
  }
  return {...direct,recoveries,routeMethod:'two independent simulated transfers'};
 }
-module.exports={transferEvidence,skyRouteEvidence};
+// Bounded independent-hop search; each hop starts from rest, not continuous play.
+function multiHopEvidence(stage,revision){
+ const direct=transferEvidence(stage,revision), routes=[];
+ for(const a of direct.attempts){
+  if(a.landed||a.landingSurface?.kind!=='sky')continue;
+  const copy=structuredClone(stage),target=copy.platforms[a.to];
+  let source=copy.platforms[a.from], reached=false,reason='',frames=0;
+  const visited=new Set(),via=[];
+  for(let hop=0;hop<5;hop++){
+   const result=simulatePlatformTransfer(copy,copy.profile,source,target,{landingDiagnostics:true});
+   frames+=result.frames;reason=result.reason;
+   if(result.ok){reached=true;break;}
+   const land=result.landingSurface;
+   if(land?.kind!=='sky'||visited.has(land.index)||hop===4)break;
+   visited.add(land.index);via.push(land.index);source=copy.skyLedges[land.index];
+  }
+  routes.push({from:a.from,to:a.to,via,reached,frames,reason});
+ }
+ return {...direct,routes,routeMethod:'bounded independent simulated transfers'};
+}
+module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence};
