@@ -14,7 +14,7 @@ for(let seed=1;seed<=32;seed++){
 }
 console.log('AGQE continuous transfer',JSON.stringify({attempted,baseline,continuous}));
 
-let combined=0,direct=0,sky=0;const recovered=[];
+let combined=0,direct=0,sky=0;const recovered=[],unresolved=[];
 for(let seed=1;seed<=32;seed++){
  const stage=generate(seed);
  for(let i=1;i<stage.platforms.length;i++){
@@ -25,7 +25,10 @@ for(let seed=1;seed<=32;seed++){
   const continuous=independent||trials.some(o=>run({...o,skyHops:4}).ok);
   sky+=Number(independent);combined+=Number(continuous);
   if(continuous&&!independent)recovered.push({seed,from:i-1,to:i});
+  if(!continuous)unresolved.push({seed,from:i-1,to:i});
  }
 }
+assert.ok(combined>=479,'Matched 32-seed coverage regressed');
+assert.equal(unresolved.length,480-combined);
 assert.ok(combined>=sky&&sky>=direct);
-console.log('AGQE continuous strategy comparison',JSON.stringify({direct,independent:sky,combined,recovered}));
+console.log('AGQE continuous strategy comparison',JSON.stringify({direct,independent:sky,combined,recovered,unresolved}));
