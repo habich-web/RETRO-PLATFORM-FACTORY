@@ -156,3 +156,14 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Invalid optional camera settings must behave like omitted settings.
+{
+ const camera=require('../generator.js').followCamera;
+ const check=require('node:assert/strict');
+ const hero={x:400,w:28,vx:4};
+ const expected=camera(0,hero,2000,320);
+ for(const options of [null,false,42,'invalid']){
+  check.equal(camera(0,hero,2000,320,options),expected);
+ }
+}
