@@ -771,3 +771,28 @@ const invalidStart=playtester.runAttempt({observe:()=>null,applyInputs:()=>{},st
 assert.equal(invalidStart.status,'INVALID_START');
 console.log('PASS: input-only bot defeats bosses and reaches actual portals in two stages; deterministic replay, incomplete timeout and bounded harder seed');
 console.log('Playtester outcomes:',JSON.stringify([forestBot.result,emberBot.result,hardBot.result,earlyBot.result]));
+
+for(const reduced of [false,true]){
+ const fog=boot(reduced);
+ for(const theme of ['forest','ember','twilight']){
+  const sample=(tick,offset)=>fog.read(`(()=>{
+   world.theme='${theme}';frame=${tick};camera=${offset};seed=987;
+   const before=JSON.stringify({world,hero,frame,seed,camera});
+   const calls=[],brush={globalAlpha:.8,fillStyle:'original',
+    fillRect(x,y,w,h){calls.push([x,y,w,h,this.fillStyle,this.globalAlpha])}};
+   drawValleyMist(brush);
+   return JSON.stringify([calls,brush.globalAlpha,brush.fillStyle,
+    before===JSON.stringify({world,hero,frame,seed,camera})]);
+  })()`);
+  const start=sample(0,0);
+  assert.equal(start,sample(0,0));
+  assert.equal(start===sample(120,0),reduced);
+  for(const offset of [0,500,100000]){
+   const [calls,alpha,color,unchanged]=JSON.parse(sample(60,offset));
+   assert.ok(calls.length>0&&calls.length<=56);
+   assert.ok(calls.every(([x,y,w,h,tint,a])=>Number.isFinite(x)&&y>0&&y+h<470&&w>0&&h>0&&a>0&&a<=.1));
+   assert.equal(alpha,.8);assert.equal(color,'original');assert.ok(unchanged);
+  }
+ }
+}
+console.log('PASS: bounded seed-stable mist, reduced motion and render isolation');
