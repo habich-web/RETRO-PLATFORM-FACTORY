@@ -60,3 +60,51 @@ completed stages and marks full_playthrough_verified false. It is an
 instrumentation diagnostic, not comparable full-game completion evidence.
 A deterministic end-to-end bot, candidate/baseline identity binding, matching
 browser context, and paired actual gameplay across seeds remain future work.
+
+## Bounded input-only stage playtester (route-sentinel-v1)
+
+`tools/platform_playtester.js` is a deterministic QA-only script, not part of
+normal play or offline game distribution. The test adapter copies a snapshot
+of public simulation geometry and hero/boss state, sends actual left/right,
+jump and dash keyboard events and advances the existing fixed-step update.
+It never changes hero position, velocity, checkpoint, enemies, health,
+terrain, or portal state. The policy aims at nearby platforms or the boss.
+It is a privileged QA policy (geometry observations, not visual perception).
+
+Each attempt begins at frame zero and ends at an actual portal completion,
+5,000 simulated frames, 600 frames without meaningful progress, or eight
+deaths, whichever applies first. An incomplete attempt is retained rather
+than discarded. Inputs are released at exit. Invalid start/step is a test
+error, not a playable-stage failure.
+
+Local Node browser-runtime regression (same inline game runtime, simulated
+DOM; not Chromium or human play):
+- Forest 18484 / Strider: completed in 1,629 simulated frames, zero deaths.
+- Ember 42 / Strider: completed in 1,518 simulated frames, zero deaths.
+- Forest 42 / Strider: stuck in 1,533 simulated frames, retained as incomplete.
+- Forest 18484 replay: identical result and CSV; forced ten-frame budget:
+  incomplete.
+
+The existing Chrome smoke now runs these three contexts separately with
+actual Chromium keyboard events, fixed steps, evidence CSV/JSON and real
+canvas images. A completed stage is not a completed campaign. A failed
+heuristic attempt is not proof of an impossible level. For subsequent
+candidate/baseline comparisons, pin policy version, exact source revision,
+seed, theme, hero, movement profile, budgets and browser; do not compare
+this policy against the controlled standing-jump probe. No external service,
+private engine code, paid API, new package or workflow change is involved.
+
+### Fresh-spawn Chrome scheduling repair
+
+The first Chrome playtester run (GitHub Actions 50486328159) completed
+forest/18484 in 1,629 simulated frames, but failed the next context because
+the probe reported inconsistent evidence. No successful full matrix is
+claimed. Loading a separate external QA script after startup allowed a
+rendering opportunity before the probe began. The temporary QA page now
+embeds the same policy and probe synchronously **inside the final gameplay
+script**, immediately before its initial animation-frame scheduling. A
+nonzero start frame is an explicit test error. The ordinary game HTML,
+policy, physics, frame limits, portal conditions and evidence requirements
+are unchanged. Regression checks enforce the injection position and
+preservation of the original source; errors now identify the failing context
+and diagnostic counters. The real browser workflow must confirm the repair.
