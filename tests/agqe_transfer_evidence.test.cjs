@@ -21,3 +21,13 @@ for(const a of report.attempts){
 }
 assert.equal(report.promotion_authorized,false);
 assert.throws(()=>transferEvidence(stage,'invalid'));
+
+// The production simulator must identify the actual optional sky surface.
+for(const seed of [1,42,12345]){
+ const level=generate(seed), evidence=transferEvidence(level,revision);
+ for(const attempt of evidence.attempts){
+  const surface=attempt.landingSurface;
+  if(surface?.kind==='sky')assert.ok(level.skyLedges[surface.index]);
+  if(attempt.reason==='Landed on another surface')assert.notEqual(surface.kind,'other');
+ }
+}

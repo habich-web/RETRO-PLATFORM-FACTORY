@@ -394,6 +394,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
    ...(options.landingDiagnostics===true?{landingSurface:hero.support===target?{kind:'target'}:
     stage.platforms.includes(hero.support)?{kind:'static',index:stage.platforms.indexOf(hero.support)}:
     stage.movingPlatforms.includes(hero.support)?{kind:'moving',index:stage.movingPlatforms.indexOf(hero.support)}:
+    (stage.skyLedges??[]).includes(hero.support)?{kind:'sky',index:stage.skyLedges.indexOf(hero.support)}:
     {kind:'other'}}:{})};
   if(hero.y>maxY)return {ok:false,frames:frame,reason:'Fell below target',x:hero.x,y:hero.y,targetX:target.x,targetW:target.w};
  }
