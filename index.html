@@ -840,30 +840,33 @@ function draw(){
  drawHeroSprite(hero,heroAnimation,frame);
  for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
  ctx.globalAlpha=1;
- ctx.fillStyle='#1c1740dc';ctx.fillRect(10,9,940,74);
+ ctx.fillStyle='#14132bed';ctx.fillRect(10,9,940,74);
+ ctx.fillStyle='#8174b3';ctx.fillRect(10,9,940,2);
+ ctx.fillStyle='#393454';ctx.fillRect(20,43,920,1);
  const relicCount=world.relics.filter(r=>r.got).length;
  const elapsed=(elapsedFrames/60).toFixed(1);
  ctx.fillStyle='#fff';ctx.font='bold 17px monospace';
  ctx.fillText('WORLD '+(campaignLevel+1)+'/'+campaignCount+'  PTS '+score+
   '  RELICS '+relicCount+'/3  CACHES '+world.caches.filter(c=>c.opened).length+'/3'+
-  '  CP '+(checkpointIndex+1)+'/4  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35);
+  '  CP '+(checkpointIndex+1)+'/4  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35,916);
  ctx.font='14px monospace';
  ctx.fillStyle='#e4d4ff';
  ctx.fillText('HERO '+hcfg.label.toUpperCase()+'  HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(hero.maxHealth-hero.health)+
   '  DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
   (hero.maxAirJumps?'  AIR JUMP '+(hero.maxAirJumps-hero.airJumps):'')+
   '  BOSS '+(world.boss.defeated?'DONE':world.boss.health+'/3')+
-  '  TOTAL '+campaignTotals().score,22,59);
+  '  TOTAL '+campaignTotals().score,22,59,916);
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
- ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
+ ctx.fillStyle='#8de5bd';ctx.fillRect(13,86,934*progress,7);
+ ctx.fillStyle='#d9ffdf';ctx.fillRect(13,86,934*progress,2);
  // Secondary contract strip does not overlap the main health/score HUD.
  const goal=PlatformFactory.contractProgress(world,runStats);
  ctx.fillStyle='#1b1839d9';ctx.fillRect(13,100,934,27);
  ctx.font='bold 14px monospace';ctx.fillStyle=goal.completed?'#aaf4b6':'#f6d69c';
  ctx.fillText('CHALLENGE '+world.contract.label.toUpperCase()+'  '+goal.value+'/'+goal.target+
   (goal.completed?'  COMPLETE +12':'  BONUS +12')+
-  '    COMBO x'+combo.count+'    BEST x'+combo.best,22,119);
+  '    COMBO x'+combo.count+'    BEST x'+combo.best,22,119,916);
  if(showMap)drawMinimap();
  if(won||paused){
   ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
