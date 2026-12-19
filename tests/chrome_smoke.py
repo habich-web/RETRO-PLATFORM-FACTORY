@@ -449,7 +449,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
     page.write_text(source.replace('</html>', attempt_probe + '</html>'), encoding='utf-8')
-    dom = run(['--dump-dom'], page.as_uri() + '?qa-evidence=1&seed=18484&theme=forest&hero={hero}').stdout
+    dom = run(['--dump-dom'], page.as_uri() + '?qa-evidence=1&seed=18484&theme=forest&hero=strider').stdout
     match = re.search(r'<pre id="attempt-probe-result">([^<]+)</pre>', dom)
     if not match or not match[1].startswith('{'):
         (OUT / 'attempt-probe-failure.html').write_text(dom, encoding='utf-8')
@@ -481,6 +481,10 @@ bot_probe = r"""
  try{
   const recorder=window.PlatformAttemptEvidence,bot=window.PlatformPlaytester;
   const startFrame=frame;
+  const query=new URLSearchParams(location.search);
+  const identity={heroClass:hero.heroClass,theme:world.theme,seed};
+  if(identity.heroClass!==query.get('hero')||identity.theme!==query.get('theme')||
+     identity.seed!==Number(query.get('seed')))throw Error('Incorrect loaded stage '+JSON.stringify(identity));
   if(startFrame!==0)throw Error('Fresh-spawn probe began at frame '+startFrame);
   const held=new Set();
   const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
@@ -493,6 +497,8 @@ bot_probe = r"""
    step:()=>update(),finishIncomplete:()=>recorder.finishIncomplete()
   });
   const snapshot=recorder.snapshot(),rows=snapshot.attempts;
+  if(hero.heroClass!==identity.heroClass||world.theme!==identity.theme||seed!==identity.seed)
+     throw Error('Stage identity changed during probe');
   if(held.size||snapshot.overflow||snapshot.active||rows.length!==1||
      rows[0].completed!==Number(result.completed)||rows[0].frames!==result.steps||
      result.completed!==won||rows[0].reason!==(won?'portal':'stopped')||
@@ -501,7 +507,7 @@ bot_probe = r"""
       rows:rows.length,rowFrames:rows[0]?.frames,rowCompleted:rows[0]?.completed,
       rowReason:rows[0]?.reason,status:result.status,steps:result.steps,won,bossDefeated:world.boss.defeated}));
   draw();
-  report.textContent=JSON.stringify({result,snapshot,csv:recorder.csv(rows[0].context),
+  report.textContent=JSON.stringify({identity,result,snapshot,csv:recorder.csv(rows[0].context),
     image:canvas.toDataURL('image/png').split(',')[1]});
  }catch(error){report.textContent=String(error);}
 })();
@@ -515,12 +521,14 @@ with tempfile.TemporaryDirectory() as tmp:
     summaries = []
     for seed, theme, hero, expected_win in [(18484, 'forest', 'strider', True), (42, 'ember', 'strider', True), (42, 'forest', 'strider', True), (1, 'forest', 'strider', True), (12345, 'ember', 'strider', True), (42, 'forest', 'skybound', True), (42, 'forest', 'bulwark', True)]:
         label = f'{theme}-{seed}-{hero}'
-        dom = run(['--dump-dom'], page.as_uri() + f'?qa-evidence=1&seed={seed}&theme={theme}&hero=strider').stdout
+        dom = run(['--dump-dom'], page.as_uri() + f'?qa-evidence=1&seed={seed}&theme={theme}&hero={hero}').stdout
         match = re.search(r'<pre id="playtester-result">([^<]+)</pre>', dom)
         if not match or not match[1].startswith('{'):
             (OUT / f'playtester-failure-{label}.html').write_text(dom, encoding='utf-8')
             sys.exit('FAIL: Chrome input-only playtester '+label+': ' + (match[1][:1000] if match else 'missing result'))
         evidence = json.loads(match[1])
+        if evidence['identity'] != {'heroClass': hero, 'theme': theme, 'seed': seed}:
+            sys.exit(f'FAIL: loaded stage identity mismatch for {label}')
         result = evidence['result']
         row = evidence['snapshot']['attempts'][0]
         if (result['status'] not in ('COMPLETED', 'STUCK', 'FRAME_LIMIT', 'DEATH_LIMIT') or not 1 <= result['steps'] <= 5000 or
@@ -532,7 +540,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (OUT / f'playtester-{label}.png').write_bytes(png)
         (OUT / f'playtester-{label}.csv').write_text(evidence['csv'], encoding='utf-8')
         summary = {'kind': 'bounded-input-only-stage-attempt', 'full_stage_verified': result['completed'],
-                   'full_campaign_verified': False, 'result': result, 'snapshot': evidence['snapshot']}
+                   'full_campaign_verified': False, 'identity': evidence['identity'], 'result': result, 'snapshot': evidence['snapshot']}
         (OUT / f'playtester-{label}.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
         summaries.append(summary)
         print(f"Chrome playtester {label}: {result['status']} in {result['steps']} simulated frames")
