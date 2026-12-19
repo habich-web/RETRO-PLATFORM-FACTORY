@@ -110,4 +110,24 @@ function surfaceRouteEvidence(stage,revision){
  }
  return {...baseline,surfaceTrials};
 }
-module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence,surfaceRouteEvidence};
+// Export reproducible successful strategy witnesses, not a gameplay certificate.
+function continuousEvidence(stage,revision){
+ const direct=transferEvidence(stage,revision),witnesses=[];
+ for(const a of direct.attempts){
+  let witness=null;
+  for(const skyHops of [0,4]){
+   if(witness)break;
+   for(const landingAim of ['near','center','far']){
+    if(witness)break;
+    for(const dashFrames of [0,4,8,12,1,2,3,5,6,7,9,10,11]){
+     const s=structuredClone(stage);
+     const result=simulatePlatformTransfer(s,s.profile,s.platforms[a.from],s.platforms[a.to],{maxFrames:300,skyHops,landingAim,dashFrames});
+     if(result.ok){witness={skyHops,landingAim,dashFrames,frames:result.frames};break;}
+    }
+   }
+  }
+  witnesses.push({from:a.from,to:a.to,witness});
+ }
+ return {...direct,witnesses,routeMethod:'bounded continuous strategy witnesses'};
+}
+module.exports={continuousEvidence,transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence,surfaceRouteEvidence};
