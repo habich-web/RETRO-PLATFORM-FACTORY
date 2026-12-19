@@ -363,3 +363,48 @@ with tempfile.TemporaryDirectory() as tmp:
     (OUT / 'boss-poses.png').write_bytes(png)
     (OUT / 'boss-poses.json').write_text(json.dumps(gallery, indent=2))
     print('PASS: Chrome Canvas gallery of 12 distinct boss poses')
+
+# Exercise actual CSS layout in fixed-width same-origin frames rather than
+# relying on headless Chrome's minimum outer-window width.
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "narrow.html"
+    offline = (ROOT / "dist/retro-platform-factory-offline.html").read_text(encoding="utf-8")
+    source_js = json.dumps(offline).replace("<", "\\u003c")
+    layout_probe = r"""
+<!doctype html><meta charset="utf-8"><pre id="layout-result">pending</pre>
+<iframe id="game-frame" style="border:0;width:320px;height:720px"></iframe>
+<script>
+const frame = document.querySelector('#game-frame');
+frame.onload = () => {
+ const result = document.querySelector('#layout-result');
+ try {
+  const d=frame.contentDocument, results=[];
+  for(const width of [320,480]){
+   frame.style.width=width+'px';
+   const canvas=d.querySelector('#game'), main=d.querySelector('main');
+   const bounds=()=>main.getBoundingClientRect();
+   const inside=(el)=>{const a=el.getBoundingClientRect(),b=bounds();return a.width>0&&a.left>=b.left-.5&&a.right<=b.right+.5;};
+   if(!inside(canvas)||d.documentElement.scrollWidth>width+1)throw Error('canvas or page overflows '+width);
+   for(const selector of ['.touch-controls.legacy','.touch-controls.modern']){
+    const group=d.querySelector(selector);
+    // Reveal the chosen controls on a desktop headless browser, keeping all
+    // responsive CSS sizing rules unchanged.
+    group.style.display='flex';
+    for(const child of group.children)if(!inside(child))throw Error(selector+' overflows '+width);
+    group.style.display='none';
+   }
+   results.push(width);
+  }
+  result.textContent=JSON.stringify(results);
+ }catch(e){result.textContent=String(e);}
+};
+frame.srcdoc=OFFLINE_SOURCE;
+</script>
+"""
+    page.write_text(layout_probe.replace("OFFLINE_SOURCE", source_js), encoding="utf-8")
+    dom = run(["--dump-dom"], page.as_uri()).stdout
+    if '<pre id="layout-result">[320,480]</pre>' not in dom:
+        (OUT / "narrow-layout-failure.html").write_text(dom, encoding="utf-8")
+        sys.exit("FAIL: narrow game canvas or touch controls overflow")
+    (OUT / "narrow-layout.json").write_text(json.dumps({"widths": [320,480], "layouts": ["classic","modern"]}), encoding="utf-8")
+    print("PASS: actual Chrome narrow-screen canvas and touch controls at 320/480px")

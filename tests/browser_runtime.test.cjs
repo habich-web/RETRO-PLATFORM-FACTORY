@@ -9,12 +9,12 @@ const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
 const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
-function boot(){
+function boot(reducedMotion=false){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
-  const listeners=new Map();
+  const listeners=new Map(),captured=new Set();
   return {value,textContent:'',tagName:'BUTTON',dataset:{},style:{},classList:{toggle(){}},listeners,
-   setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0}},
+   setPointerCapture(id){captured.add(id)},hasPointerCapture(id){return captured.has(id)},releasePointerCapture(id){captured.delete(id)},getBoundingClientRect(){return {left:0,top:0}},
    addEventListener(type,fn){listeners.set(type,fn)},
    fire(type,data={}){listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
  }
@@ -33,10 +33,10 @@ function boot(){
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
-  const n=makeNode();n.dataset.key=key;n.setPointerCapture=()=>{};return n;
+  const n=makeNode();n.dataset.key=key;return n;
  });
  let nextFrame=null;
- const window={setTimeout(){},addEventListener:(name,fn)=>events.set(name,fn)};
+ const window={setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
   querySelector:(selector)=>nodes.get(selector),
@@ -334,6 +334,41 @@ assert.equal(swipe.read('pendingSwipe'),-1);swipe.frames(60,4);assert.equal(swip
 const tap=boot(),tapZone=tap.nodes.get('#mobile-action');tapZone.fire('pointerdown',{clientX:50,clientY:50});tapZone.fire('pointerup');assert.equal(tap.read('pendingTap'),true);tap.frames(60,4);assert.equal(tap.read('pendingTap'),false);
 const blur=boot(),blurStick=blur.nodes.get('#mobile-stick');blurStick.fire('pointerdown',{clientX:50,clientY:50});blurStick.fire('pointermove',{clientX:90,clientY:50});blur.events.get('blur')();assert.equal(blur.read('stickPointer'),null);assert.equal(blur.read("keys.has('ArrowRight')"),false);
 
+// Switching either touch layout must cancel every old pointer, not keyboard ownership.
+const switching=boot(),mode=switching.nodes.get('#mobile-control-mode');
+const floating=switching.nodes.get('#mobile-stick'),base=switching.nodes.get('#stick-base'),knob=switching.nodes.get('#stick-knob');
+mode.value='legacy';mode.fire('change');
+switching.touch[1].fire('pointerdown',{pointerId:7});switching.touch[2].fire('pointerdown',{pointerId:8});
+switching.key('ArrowRight');
+mode.value='modern';mode.fire('change');
+assert.equal(switching.read('pointerCodes.size'),0);
+assert.equal(switching.touch[1].hasPointerCapture(7),false);assert.equal(switching.touch[2].hasPointerCapture(8),false);
+assert.equal(switching.read("keys.has('Space')"),false);
+assert.equal(switching.read("keys.has('ArrowRight')"),true,'Mode switch must preserve actual keyboard ownership');
+switching.events.get('keyup')({code:'ArrowRight'});
+assert.equal(switching.read('keys.size'),0);
+floating.getBoundingClientRect=()=>({left:25,top:10});
+floating.fire('pointerdown',{pointerId:9,clientX:75,clientY:45});
+assert.deepEqual([base.style.left,base.style.top,knob.style.left,knob.style.top],['50px','35px','50px','35px']);
+floating.fire('pointermove',{pointerId:9,clientX:100,clientY:70});
+assert.equal(knob.style.left,'75px');assert.equal(knob.style.top,'35px');
+assert.equal(switching.read("keys.has('ArrowRight')"),true);
+mode.value='legacy';mode.fire('change');
+assert.equal(floating.hasPointerCapture(9),false);assert.equal(switching.read('keys.size'),0);
+assert.deepEqual([base.style.left,base.style.top,knob.style.left,knob.style.top],['50%','50%','50%','50%']);
+floating.fire('pointermove',{pointerId:9,clientX:120,clientY:45});assert.equal(switching.read('keys.size'),0,'Stale pointer must not re-enable movement');
+
+for(const cancelType of ['pointercancel','lostpointercapture']){
+ const cancelled=boot(),zone=cancelled.nodes.get('#mobile-action');
+ zone.fire('pointerdown',{clientX:80,clientY:50});zone.fire('pointermove',{clientX:20,clientY:50});
+ assert.equal(cancelled.read('pendingSwipe'),-1);zone.fire(cancelType);
+ assert.equal(cancelled.read('pendingSwipe'),0);assert.equal(cancelled.read('pendingTap'),false);
+ cancelled.frames(60,4);assert.equal(cancelled.read('hero.dashFrames'),0);
+}
+const hidden=boot();hidden.read('togglePause(true)');hidden.key('ArrowRight');hidden.read('document.hidden=true');
+hidden.events.get('document:visibilitychange')();assert.equal(hidden.read('keys.size'),0,'Hidden paused tab must clear input as well');
+console.log('PASS: touch mode handover, floating visual alignment and cancelled gesture cleanup');
+
 const backdrop=boot();
 assert.equal(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(42,2)'));
 assert.notEqual(backdrop.read('backdropSample(42,2)'),backdrop.read('backdropSample(43,2)'));
@@ -513,3 +548,31 @@ for(const theme of ['forest','ember','twilight']){
  assert.equal(result.bossCalls,1);assert.equal(result.unchanged,true);assert.equal(result.alpha,1);
 }
 console.log('PASS: integrated draw dispatch across all three themes, visual-only gameplay state');
+
+
+// Camera follows both travel directions, remains bounded during dash/resize,
+// respects reduced motion and snaps back to the checkpoint after a death.
+const {followCamera}=PlatformFactory;
+for(const width of [320,480,960]){
+ const hero={x:1800,w:28,vx:8};
+ const centered=hero.x+hero.w/2-width/2;
+ const right=followCamera(centered,hero,4000,width);
+ const left=followCamera(centered,{...hero,vx:-8},4000,width);
+ assert.ok(right>centered&&left<centered,'lookahead follows actual velocity');
+ assert.equal(followCamera(centered,hero,4000,width,{reducedMotion:true}),centered,'reduced motion disables lookahead');
+ const teleported=followCamera(0,hero,4000,width);
+ assert.ok(teleported<=hero.x&&teleported+width>=hero.x+hero.w,'hero stays visible after long camera displacement');
+ assert.equal(followCamera(100,{x:0,w:28,vx:-8},4000,width,{snap:true}),0);
+ assert.equal(followCamera(100,{x:3972,w:28,vx:8},4000,width,{snap:true}),4000-width);
+ assert.equal(followCamera(100,hero,200,width),0,'short stage does not scroll');
+ assert.ok(Number.isFinite(followCamera(NaN,{...hero,vx:NaN},4000,width)));
+}
+const cameraRun=boot();
+cameraRun.read('camera=world.length-960;hero.x=world.length-100;checkpointIndex=0;die("test camera respawn",false)');
+assert.equal(cameraRun.read('camera'),0,'checkpoint respawn resets camera immediately');
+cameraRun.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
+assert.ok(cameraRun.read('camera>hero.x+hero.w/2-480'),'gameplay uses velocity lookahead');
+const calmCamera=boot(true);
+calmCamera.read('hero.x=1800;hero.vx=8;camera=hero.x+hero.w/2-480;updateCamera()');
+assert.equal(calmCamera.read('camera'),calmCamera.read('hero.x+hero.w/2-480'),'runtime honors reduced-motion preference');
+console.log('PASS: responsive directional camera, bounded viewport, reduced motion and checkpoint snap');
