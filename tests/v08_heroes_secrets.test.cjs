@@ -1,9 +1,25 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {
- HEROES,heroLoadout,airborneJump,activateDash,stepDash,
+ HEROES,heroLoadout,generateHeroAnimation,sampleHeroPose,airborneJump,activateDash,stepDash,
  generate,validateStage,breakCaches,collectHearts,PROFILES,THEMES,touchesHazard
 }=require('../generator.js');
+
+// Procedural hero animation is seeded, repeatable, and visual-only.
+for(const id of Object.keys(HEROES)){
+ const style=generateHeroAnimation(18484,id);
+ assert.deepEqual(style,generateHeroAnimation(18484,id),'Animation seed must replay');
+ assert.notDeepEqual(style,generateHeroAnimation(18485,id),'Different seeds should vary details');
+ const hero={vx:2,vy:0,onGround:true,facing:1,gait:12,landTicks:0,dashFrames:0,invuln:0};
+ const before={...hero};
+ assert.equal(sampleHeroPose(style,hero,120).state,'run');
+ assert.deepEqual(hero,before,'Pose sampling must not mutate physics state');
+ assert.equal(sampleHeroPose(style,{...hero,vy:-4,onGround:false},121).state,'rise');
+ assert.equal(sampleHeroPose(style,{...hero,vy:4,onGround:false},122).state,'fall');
+ const dash=sampleHeroPose(style,{...hero,dashFrames:4,dashDir:-1},123);
+ assert.equal(dash.state,'dash'); assert.equal(dash.facing,-1);
+ assert.throws(()=>generateHeroAnimation(-1,id),/Invalid hero animation/);
+}
 
 // Three meaningfully different player configurations, independent of movement mode.
 assert.deepEqual(Object.keys(HEROES),['strider','skybound','bulwark']);
