@@ -1,5 +1,6 @@
 """Regression tests execute the actual inline workflow gate, never GitHub mutations."""
 from copy import deepcopy
+import subprocess
 from pathlib import Path
 import textwrap
 import unittest
@@ -235,6 +236,133 @@ class GateTests(unittest.TestCase):
             else: routes[f"{root}/actions/runs"]["workflow_runs"].append(dict(run, id=103, conclusion="failure"))
             self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], mode)
 
+
+    def test_permanent_owner_opt_in_never_waives_blocking_labels(self):
+        for label in ("do-not-merge", "blocked", "needs-human"):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            routes[f"{root}/pulls/42"]["labels"].append({"name": label})
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0], label)
+
+    def test_permanent_owner_opt_in_never_waives_requested_review(self):
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+        routes[f"{root}/pulls/42"]["requested_reviewers"] = [{"login": "maintainer"}]
+        self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0])
+
+    def test_standing_opt_in_requires_solo_mode_and_preserves_full_gate(self):
+        for mode in ("eligible", "disabled", "not-solo", "blocked", "review", "missing-evidence", "sensitive"):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/issue-192-test"
+            if mode == "blocked":
+                pr["labels"] = [{"name": "do-not-merge"}]
+            elif mode == "review":
+                pr["requested_reviewers"] = [{"login": "maintainer"}]
+            elif mode == "missing-evidence":
+                routes[f"{root}/actions/runs/100/artifacts"]["artifacts"] = []
+            elif mode == "sensitive":
+                routes[f"{root}/pulls/42/files"][0]["filename"] = "AGENTS.md"
+            sha, _ = gate["evaluate"](get, repo, 42, solo=mode != "not-solo",
+                                      standing=mode != "disabled")
+            self.assertIsNone(sha, mode)
+
+    def test_standing_requires_trusted_current_head_review(self):
+        for state, commit, permission, expected in (
+                ("APPROVED", "candidate", "write", "candidate"),
+                ("APPROVED", "old", "write", None),
+                ("APPROVED", "candidate", "read", None),
+                ("CHANGES_REQUESTED", "candidate", "write", None)):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/review-test"
+            routes[f"{root}/pulls/42/reviews"] = [
+                {"id": 1, "user": {"login": "reviewer"}, "state": state,
+                 "commit_id": commit, "author_association": "COLLABORATOR"}]
+            routes[f"{root}/collaborators/reviewer/permission"] = {"permission": permission}
+            self.assertEqual(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0],
+                             expected, (state, commit, permission))
+
+    def test_standing_review_revocation_and_self_review_fail_closed(self):
+        for login, states, expected in (
+                ("reviewer", ["APPROVED", "DISMISSED"], None),
+                ("reviewer", ["APPROVED", "CHANGES_REQUESTED"], None),
+                ("habich-web", ["APPROVED"], None)):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/review-test"
+            routes[f"{root}/pulls/42/reviews"] = [
+                {"id": index + 1, "user": {"login": login}, "state": state,
+                 "commit_id": "candidate", "author_association": "COLLABORATOR"}
+                for index, state in enumerate(states)]
+            routes[f"{root}/collaborators/reviewer/permission"] = {"permission": "write"}
+            self.assertEqual(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0],
+                             expected, (login, states))
+
+    def test_standing_review_permission_lookup_failure_blocks(self):
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+        pr = routes[f"{root}/pulls/42"]
+        pr["labels"] = []
+        pr["user"] = {"login": "habich-web"}
+        pr["head"]["ref"] = "agent/review-test"
+        routes[f"{root}/pulls/42/reviews"] = [
+            {"id": 1, "user": {"login": "reviewer"}, "state": "APPROVED",
+             "commit_id": "candidate", "author_association": "COLLABORATOR"}]
+        def failed_permission(url):
+            if "/collaborators/" in url:
+                raise subprocess.CalledProcessError(403, "permission")
+            return get(url)
+        self.assertIsNone(gate["evaluate"](failed_permission, repo, 42,
+                                           solo=True, standing=True)[0])
+
+    def test_standing_opt_in_rejects_docs_only_and_other_factory(self):
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+        routes[f"{root}/pulls/42"]["labels"] = []
+        routes[f"{root}/pulls/42"]["user"] = {"login": "habich-web"}
+        routes[f"{root}/pulls/42"]["head"]["ref"] = "agent/docs-test"
+        routes[f"{root}/pulls/42"]["changed_files"] = 1
+        routes[f"{root}/pulls/42/files"] = [
+            {"filename": "README.md", "status": "modified", "additions": 1,
+             "deletions": 0, "patch": "@@ -0,0 +1 @@\n+Documentation"}]
+        self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-FPS-FACTORY")
+        routes[f"{root}/pulls/42"]["labels"] = []
+        self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
+
+    def test_standing_opt_in_rejects_untrusted_author_or_branch(self):
+        for author, branch in (("other-user", "agent/test"), ("habich-web", "random/test")):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": author}
+            pr["head"]["ref"] = branch
+            self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0])
+
+    def test_standing_opt_in_main_blocks_until_review_verifier_exists(self):
+        for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 0)):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/issue-192-test"
+            routes[f"{root}/pulls"] = [pr]
+            writes = []
+            def mock_api(path, method="GET", fields=()):
+                if method == "PUT":
+                    writes.append((path, dict(fields)))
+                    return {"merged": True}
+                return get(path)
+            with patch.dict(gate, {"api": mock_api}), patch.dict(os.environ, {
+                    "GH_REPO": repo, "SOLO_MAINTAINER_MODE": "true",
+                    "STANDING_OWNER_OPT_IN": mode}):
+                gate["main"]()
+            self.assertEqual(len(writes), expected, mode)
+            if expected:
+                self.assertEqual(writes[0][1]["sha"], "candidate")
 
     def test_solo_exact_sha_merge_call_only_after_explicit_mode_and_full_gate(self):
         for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):

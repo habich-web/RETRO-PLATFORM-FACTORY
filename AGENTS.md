@@ -21,6 +21,12 @@ Project: habich-web/RETRO-PLATFORM-FACTORY. Read this file before every autonomo
 - If the owner explicitly activates `SOLO_MAINTAINER_MODE=true`, the trusted default-branch merge workflow can substitute bounded automated scope review plus all required exact-head/base CI evidence for independent human approval. Never report that as human approval. Keep the maintainer's `safe-auto-merge` opt-in, do not self-label or bypass required checks; security/workflow/tooling changes and edits that remove existing test lines still need owner review and manual merge.
 - Respect GitHub branch protection, review requests, and head-SHA checks. Never bypass gates to speed up a release.
 
+## Standing owner authorization (pending policy activation)
+- The owner's standing authorization covers ordinary gameplay, graphics, performance and bug fixes with additive regression tests only.
+- Until a separately reviewed trusted workflow implements this authorization, retain the existing per-PR maintainer opt-in. Never treat this document alone as permission to self-label or merge.
+- Security, workflow, tooling, permissions, costs and test weakening remain manual-only. Preserve every existing evidence and branch-protection gate.
+- A repository-owner login, agent branch prefix and permitted file paths are not proof of semantic review. Before enabling standing authorization, require a trusted exact-head review record that covers the complete diff; missing or stale records must block integration. Do not activate the repository variable until this condition is implemented and tested.
+
 ## Reporting
 For each cycle record: Issue, branch, head SHA, changed files, tests PASS/FAIL/BLOCKED/NOT VERIFIED, evidence links, risks, next action.
 Prefer coherent changes; avoid repetitive no-op commits and noisy PRs.
