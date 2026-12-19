@@ -4,7 +4,7 @@
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#13112c;color:#f4edff}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at 50% 10%,#1f1c3d 0%,#0b0a1a 100%);color:#f8f4ff}
 body{display:flex;align-items:center;justify-content:center;padding:12px}
 main{width:min(100%,1050px);min-width:0}
 h2{font-size:clamp(18px,3vw,26px);margin:7px 0 12px;letter-spacing:1px}
@@ -45,6 +45,17 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 @media(pointer:coarse){.touch-controls.legacy{display:none}}
 
 @media(pointer:coarse){.touch-controls.modern,.touch-controls.legacy{display:none}.touch-controls.selected{display:flex}}
+/* Cabinet-style presentation; keep the game canvas and input behavior unchanged. */
+main{padding:clamp(8px,2vw,20px);background:#1b1933;border:1px solid #62557f;border-radius:10px}
+.toolbar{padding:10px;background:#211e39;border:1px solid #51466e;border-radius:6px}
+h2{color:#fff1c8;letter-spacing:1.5px;text-shadow:2px 2px #513c78}
+button,input,select{border:1.5px solid #a38cd4;background:#322c54;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+canvas{border:4px solid #c8b4fd;border-radius:6px;box-shadow:0 0 0 3px #13112c,0 16px 36px rgba(0,0,0,.5);filter:contrast(1.08) saturate(1.1)}
+p{line-height:1.4;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+button:disabled{opacity:.55;cursor:not-allowed}
+#status{padding:8px 10px;background:#24213b;border-left:3px solid #ffdd97;overflow-wrap:anywhere}
+kbd{border:1px solid #81739e}
+@media(max-width:660px){body{padding:4px}main{padding:6px}.toolbar{padding:6px;gap:6px}}
 </style>
 
 <main>
@@ -709,7 +720,24 @@ function draw(){
   const peak=150+backdropSample(i,layer+2)*155;
   ctx.fillStyle=layer?palette.mountain:palette.stone;
   ctx.globalAlpha=layer?.72:.25;
-  ctx.beginPath();ctx.moveTo(x-180,ground+20);ctx.lineTo(x+65,peak);ctx.lineTo(x+280,ground+20);ctx.fill();
+  ctx.beginPath();ctx.moveTo(x-180,ground+20);
+  if(world.theme==='forest'){
+   ctx.lineTo(x-120,peak+100);ctx.lineTo(x-72,peak+42);
+   ctx.lineTo(x-20,peak+42);ctx.lineTo(x+20,peak+12);
+   ctx.lineTo(x+65,peak);ctx.lineTo(x+110,peak+18);
+   ctx.lineTo(x+160,peak+58);ctx.lineTo(x+205,peak+58);
+  }else if(world.theme==='ember'){
+   ctx.lineTo(x-95,peak+95);ctx.lineTo(x-28,peak+25);
+   ctx.lineTo(x+32,peak);ctx.lineTo(x+65,peak+18);
+   ctx.lineTo(x+95,peak);ctx.lineTo(x+155,peak+25);
+   ctx.lineTo(x+210,peak+100);
+  }else{
+   ctx.lineTo(x-85,peak+105);ctx.lineTo(x-30,peak+48);
+   ctx.lineTo(x+5,peak+72);ctx.lineTo(x+65,peak);
+   ctx.lineTo(x+120,peak+76);ctx.lineTo(x+158,peak+42);
+   ctx.lineTo(x+210,peak+115);
+  }
+  ctx.lineTo(x+280,ground+20);ctx.fill();
   if(layer){
    const shoulder=peak+35+backdropSample(i,9)*35;
    ctx.globalAlpha=.35;
@@ -731,12 +759,20 @@ function draw(){
   if(world.theme==='forest'){
    ctx.fillRect(x,y,12,h);ctx.fillRect(x+48,y+14,12,h-14);
    ctx.fillRect(x-4,y,68,9);ctx.fillRect(x+12,y+9,36,6);
+   ctx.fillRect(x-4,ground-8,68,8);
+   ctx.fillRect(x+12,y+15,8,7);ctx.fillRect(x+40,y+15,8,7);
+   ctx.fillRect(x+20,y+22,8,7);ctx.fillRect(x+32,y+22,8,7);
   }else if(world.theme==='ember'){
    ctx.fillRect(x,y,22,h);ctx.fillRect(x+32,y+24,18,h-24);
    ctx.fillRect(x-4,y+12,30,7);ctx.fillRect(x+28,y+32,26,6);
+   ctx.fillRect(x-8,y+5,38,5);ctx.fillRect(x+4,y-8,14,8);
+   ctx.fillRect(x+6,y+24,4,Math.max(0,h-32));
+   ctx.fillRect(x+38,y+40,4,Math.max(0,h-48));
   }else{
    ctx.beginPath();ctx.moveTo(x-15,ground);ctx.lineTo(x+10,y);ctx.lineTo(x+30,ground);ctx.fill();
    ctx.beginPath();ctx.moveTo(x+25,ground);ctx.lineTo(x+48,y+28);ctx.lineTo(x+68,ground);ctx.fill();
+   ctx.fillRect(x+7,y-12,6,12);ctx.fillRect(x+45,y+16,6,12);
+   ctx.fillRect(x+13,ground-18,38,6);
   }
  }
  ctx.globalAlpha=1;
@@ -751,7 +787,12 @@ function draw(){
   }
  }
  for(const p of world.platforms){
-  rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
+  if(p.x+p.w<camera||p.x>camera+W)continue;
+  rect(p.x,p.y,p.w,p.h,palette.earth);
+  rect(p.x,p.y,p.w,Math.min(15,p.h),palette.grass);
+  // A continuous bright landing edge and dark underside distinguish solid terrain.
+  rect(p.x,p.y,p.w,Math.min(2,p.h),world.theme==='ember'?'#ffc18a':world.theme==='forest'?'#c5ed9c':'#e2f5ff');
+  if(p.h>17)rect(p.x,p.y+p.h-3,p.w,3,palette.stone);
   // Clip decorative tiles to the actual platform dimensions and camera.
   const first=Math.max(0,Math.floor((camera-p.x)/24)-1);
   const last=Math.min(Math.ceil(p.w/24),Math.ceil((camera+W-p.x)/24)+1);
@@ -893,30 +934,33 @@ function draw(){
  drawHeroSprite(hero,heroAnimation,frame);
  for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
  ctx.globalAlpha=1;
- ctx.fillStyle='#1c1740dc';ctx.fillRect(10,9,940,74);
+ ctx.fillStyle='#14132bed';ctx.fillRect(10,9,940,74);
+ ctx.fillStyle='#8174b3';ctx.fillRect(10,9,940,2);
+ ctx.fillStyle='#393454';ctx.fillRect(20,43,920,1);
  const relicCount=world.relics.filter(r=>r.got).length;
  const elapsed=(elapsedFrames/60).toFixed(1);
  ctx.fillStyle='#fff';ctx.font='bold 17px monospace';
  ctx.fillText('WORLD '+(campaignLevel+1)+'/'+campaignCount+'  PTS '+score+
   '  RELICS '+relicCount+'/3  CACHES '+world.caches.filter(c=>c.opened).length+'/3'+
-  '  CP '+(checkpointIndex+1)+'/4  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35);
+  '  CP '+(checkpointIndex+1)+'/4  RETRIES '+deaths+'  TIME '+elapsed+'s',22,35,916);
  ctx.font='14px monospace';
  ctx.fillStyle='#e4d4ff';
  ctx.fillText('HERO '+hcfg.label.toUpperCase()+'  HEARTS '+ '♥'.repeat(hero.health)+'♡'.repeat(hero.maxHealth-hero.health)+
   '  DASH '+(hero.dashCooldown>0?Math.ceil(hero.dashCooldown/60*10)/10+'s':'READY')+
   (hero.maxAirJumps?'  AIR JUMP '+(hero.maxAirJumps-hero.airJumps):'')+
   '  BOSS '+(world.boss.defeated?'DONE':world.boss.health+'/3')+
-  '  TOTAL '+campaignTotals().score,22,59);
+  '  TOTAL '+campaignTotals().score,22,59,916);
  const progress=Math.max(0,Math.min(1,hero.x/world.finish));
  ctx.fillStyle='#28213d';ctx.fillRect(13,86,934,7);
- ctx.fillStyle='#b8f5bd';ctx.fillRect(13,86,934*progress,7);
+ ctx.fillStyle='#8de5bd';ctx.fillRect(13,86,934*progress,7);
+ ctx.fillStyle='#d9ffdf';ctx.fillRect(13,86,934*progress,2);
  // Secondary contract strip does not overlap the main health/score HUD.
  const goal=PlatformFactory.contractProgress(world,runStats);
  ctx.fillStyle='#1b1839d9';ctx.fillRect(13,100,934,27);
  ctx.font='bold 14px monospace';ctx.fillStyle=goal.completed?'#aaf4b6':'#f6d69c';
  ctx.fillText('CHALLENGE '+world.contract.label.toUpperCase()+'  '+goal.value+'/'+goal.target+
   (goal.completed?'  COMPLETE +12':'  BONUS +12')+
-  '    COMBO x'+combo.count+'    BEST x'+combo.best,22,119);
+  '    COMBO x'+combo.count+'    BEST x'+combo.best,22,119,916);
  if(showMap)drawMinimap();
  if(won||paused){
   ctx.fillStyle='#17132bef';ctx.fillRect(210,160,540,209);
