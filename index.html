@@ -132,6 +132,52 @@ let world,hero,heroAnimation,won=false,camera=0,seed=1,score=0,frame=0,checkpoin
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
 let stageStartHealth=null;
 let rootSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
+// Opt-in local QA. No storage, network traffic, RNG consumption, or physics changes.
+const qaAttemptState=/(?:[?&])qa-evidence=1(?:&|$)/.test(window.location?.search||'')
+ ? {rows:[],active:null,nextId:1,pendingLanding:false,overflow:false}:null;
+const QA_ATTEMPT_LIMIT=256;
+const QA_ATTEMPT_CONTEXT=['seed','rootSeed','rootTheme','stage','mode','theme','hero','profile','startingHealth'];
+const QA_ATTEMPT_FIELDS=['attempt_id','completed','jumps','landings','falls','collisions'];
+function qaStartAttempt(){
+ if(!qaAttemptState||qaAttemptState.overflow)return;
+ qaAttemptState.pendingLanding=false;
+ qaAttemptState.active={attempt_id:'attempt-'+qaAttemptState.nextId++,completed:0,
+  jumps:0,landings:0,falls:0,collisions:0,frames:0,
+  context:{seed,rootSeed,rootTheme,stage:campaignLevel,mode:campaignCount===3?'campaign':'single',
+   theme:world.theme,hero:hero.heroClass,profile:world.profile,startingHealth:stageStartHealth}};
+}
+function qaEndAttempt(completed,reason){
+ if(!qaAttemptState?.active)return;
+ const row=qaAttemptState.active;
+ qaAttemptState.active=null;qaAttemptState.pendingLanding=false;
+ // A loaded page with no simulation steps is not a play attempt.
+ if(!row.frames)return;
+ if(qaAttemptState.rows.length>=QA_ATTEMPT_LIMIT){qaAttemptState.overflow=true;return;}
+ qaAttemptState.rows.push({...row,completed:completed?1:0,reason});
+}
+function qaRecordJump(){
+ if(!qaAttemptState?.active)return;
+ qaAttemptState.active.jumps++;
+ qaAttemptState.pendingLanding=true;
+}
+function qaCopyAttempt(row){return row?{...row,context:{...row.context}}:null;}
+function qaSameContext(a,b){return QA_ATTEMPT_CONTEXT.every(key=>a[key]===b[key]);}
+if(qaAttemptState)window.PlatformAttemptEvidence=Object.freeze({
+ snapshot(){return {schema:1,kind:'stage-attempts',producer_authenticated:false,overflow:qaAttemptState.overflow,
+  attempts:qaAttemptState.rows.map(qaCopyAttempt),active:qaCopyAttempt(qaAttemptState.active)};},
+ // A bounded playtester may stop at its time limit, but can never self-report a win.
+ finishIncomplete(){qaEndAttempt(false,'stopped');},
+ csv(context){
+  if(qaAttemptState.overflow)throw Error('Attempt recording capacity exceeded; evidence incomplete');
+  if(!context||typeof context!=='object'||Object.keys(context).length!==QA_ATTEMPT_CONTEXT.length||
+     !QA_ATTEMPT_CONTEXT.every(key=>Object.hasOwn(context,key)))throw Error('Explicit attempt context required');
+  if(qaAttemptState.active?.frames&&qaSameContext(qaAttemptState.active.context,context))
+   throw Error('Finish the active attempt before exporting');
+  const rows=qaAttemptState.rows.filter(row=>qaSameContext(row.context,context));
+  if(!rows.length)throw Error('No finished attempts for this context');
+  return QA_ATTEMPT_FIELDS.join(',')+'\n'+rows.map(row=>QA_ATTEMPT_FIELDS.map(key=>row[key]).join(',')).join('\n')+'\n';
+ }
+});
 const cameraMotionPreference=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
 const clock=PlatformFactory.createFixedClock(update);
 function updateCamera(snap=false){
@@ -154,6 +200,7 @@ function campaignTotals(){
 }
 function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
 function loadLevel(index,carryHealth=null){
+ qaEndAttempt(false,'stage-replaced');
  campaignLevel=index;
  seed=PlatformFactory.campaignStageSeed(rootSeed,index);
  const theme=PlatformFactory.campaignStageTheme(rootTheme,index);
@@ -174,6 +221,7 @@ function loadLevel(index,carryHealth=null){
  const biomeTip={forest:'Healing mushrooms',ember:'Timed heat vents',twilight:'Lifting updrafts'}[theme];
  status.textContent='WORLD '+(index+1)+'/'+campaignCount+' · '+stageTitle()+
   ' · '+PlatformFactory.HEROES[loadout.heroClass].label+' · '+biomeTip+' · beat the Sentinel to open the exit!';
+ qaStartAttempt();
 }
 function reset(customSeed){
  rootSeed=customSeed===undefined?((Date.now()>>>0)||1):customSeed;
@@ -261,6 +309,7 @@ function burst(x,y,color,count=9){
  if(particles.length>150)particles.splice(0,particles.length-150);
 }
 function die(reason,jump){
+ if(qaAttemptState)qaAttemptState.pendingLanding=false;
  PlatformFactory.respawnAtCheckpoint(world,hero,checkpointIndex,jump);
  updateCamera(true);
  deaths++;score=Math.max(0,score-3);hero.health=hero.maxHealth;hero.invuln=75;hero.airJumps=0;hero.dashFrames=0;hero.gait=0;hero.landTicks=0;
@@ -272,6 +321,7 @@ function die(reason,jump){
 // Losing all three hearts recovers at the last unlocked checkpoint.
 function hurt(reason,jump){
  if(hero.invuln>0)return false;
+ if(qaAttemptState?.active){qaAttemptState.active.collisions++;qaAttemptState.pendingLanding=false;}
  combo.count=0;combo.lastFrame=-10000;
  hero.health--;
  if(hero.health<=0){die(reason,jump);return true;}
@@ -299,6 +349,7 @@ function padState(){
 function update(){
  if(won||paused)return;
  frame++;elapsedFrames++;
+ if(qaAttemptState?.active)qaAttemptState.active.frames++;
  hero.invuln=Math.max(0,hero.invuln-1);
  hero.landTicks=Math.max(0,hero.landTicks-1);
  const wasGrounded=hero.onGround;
@@ -320,14 +371,20 @@ function update(){
  PlatformFactory.stepLedges(world.skyLedges,hero.support);
  const pressedJump=jump&&!hero.jumpHeld;
  const groundJumped=PlatformFactory.advanceJumpAssist(hero,jump,physics.jump);
- if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump))
+ if(groundJumped)qaRecordJump();
+ if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump)){
+  qaRecordJump();
   burst(hero.x+14,hero.y+35,'#9bdbff',16);
+ }
  const oldY=hero.y,oldX=hero.x;
  hero.x=Math.max(0,Math.min(world.length-hero.w,hero.x+hero.vx));
  hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
  const landingVelocity=hero.vy;
  PlatformFactory.landOnPlatforms(hero,oldY,[...world.platforms,...world.movingPlatforms,...world.skyLedges.filter(p=>p.timer>=0)]);
  if(hero.onGround){
+  if(qaAttemptState?.active&&qaAttemptState.pendingLanding){
+   qaAttemptState.active.landings++;qaAttemptState.pendingLanding=false;
+  }
   hero.airJumps=0;
   if(!wasGrounded&&landingVelocity>2)hero.landTicks=5;
   if(wasGrounded)hero.gait=(hero.gait+Math.abs(hero.x-oldX))%(heroAnimation.stepPixels*8);
@@ -378,7 +435,10 @@ function update(){
   died=hurt('Scorched by a heat vent!',jump);
  if(!died&&world.hazards.some(h=>PlatformFactory.touchesHazard(hero,h)))
   died=hurt('Ouch, spikes!',jump);
- if(!died&&hero.y>H+200){die('Mind the gaps!',jump);died=true;}
+ if(!died&&hero.y>H+200){
+  if(qaAttemptState?.active)qaAttemptState.active.falls++;
+  die('Mind the gaps!',jump);died=true;
+ }
  if(!died&&!world.boss.defeated){
   const contact=PlatformFactory.resolveEnemyContact(hero,world.boss,oldY);
   if(contact==='stomp'){
@@ -408,7 +468,8 @@ function update(){
  if(!died&&hero.x>world.finish-45&&!world.boss.defeated)
   status.textContent='The portal is sealed. Stomp the Sentinel three times!';
  if(!died&&world.boss.defeated&&PlatformFactory.touchesPortal(world,hero)){
-  won=true;const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
+  won=true;qaEndAttempt(true,'portal');
+  const seconds=Number((elapsedFrames/60).toFixed(2));saveBest(seconds);
   medal=PlatformFactory.completionMedal(deaths,world.relics.filter(r=>r.got).length,world.relics.length,elapsedFrames);
   const totals=campaignTotals();
   if(campaignCount===3&&campaignLevel<2){

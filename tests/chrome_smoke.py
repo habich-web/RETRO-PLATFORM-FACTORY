@@ -408,3 +408,64 @@ frame.srcdoc=OFFLINE_SOURCE;
         sys.exit("FAIL: narrow game canvas or touch controls overflow")
     (OUT / "narrow-layout.json").write_text(json.dumps({"widths": [320,480], "layouts": ["classic","modern"]}), encoding="utf-8")
     print("PASS: actual Chrome narrow-screen canvas and touch controls at 320/480px")
+
+# Real Chromium controlled input probe: records actual simulation jumps and
+# landings on the spawn platform. These are deliberately stopped, incomplete
+# stage attempts, NOT full campaign playthroughs or release-grade evidence.
+attempt_probe = r"""
+<script>
+(() => {
+ const result=document.createElement('pre');result.id='attempt-probe-result';document.body.append(result);
+ try{
+  const api=window.PlatformAttemptEvidence;
+  if(!api)throw Error('Missing opt-in recorder');
+  const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
+  const step=()=>update();
+  for(let attempt=0;attempt<10;attempt++){
+   for(let i=0;i<8;i++)step();
+   if(!hero.onGround)throw Error('Spawn did not settle');
+   for(let j=0;j<3;j++){
+    key('Space',true);step();key('Space',false);
+    if(hero.onGround||hero.vy>=0)throw Error('No actual takeoff');
+    for(let n=0;n<100&&!hero.onGround;n++)step();
+    if(!hero.onGround)throw Error('No actual landing');
+   }
+   api.finishIncomplete();
+   if(attempt<9){key('KeyT',true);key('KeyT',false);}
+  }
+  const snapshot=api.snapshot(),rows=snapshot.attempts;
+  if(snapshot.overflow||snapshot.active||rows.length!==10||
+     rows.some(row=>row.reason!=='stopped'||row.completed!==0||row.jumps!==3||row.landings!==3||
+                   row.falls!==0||row.collisions!==0))throw Error('Unexpected raw attempt counters');
+  draw();
+  result.textContent=JSON.stringify({snapshot,csv:api.csv(rows[0].context),
+                                    image:canvas.toDataURL('image/png').split(',')[1]});
+ }catch(error){result.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'attempts.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    page.write_text(source.replace('</html>', attempt_probe + '</html>'), encoding='utf-8')
+    dom = run(['--dump-dom'], page.as_uri() + '?qa-evidence=1&seed=18484&theme=forest&hero=strider').stdout
+    match = re.search(r'<pre id="attempt-probe-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('{'):
+        (OUT / 'attempt-probe-failure.html').write_text(dom, encoding='utf-8')
+        sys.exit('FAIL: real Chrome attempt recorder: ' + (match[1] if match else 'missing result'))
+    evidence = json.loads(match[1])
+    rows = evidence['snapshot']['attempts']
+    if (len(rows) != 10 or len({row['attempt_id'] for row in rows}) != 10 or
+            sum(row['jumps'] for row in rows) != 30 or sum(row['landings'] for row in rows) != 30 or
+            any(row['completed'] for row in rows)):
+        sys.exit('FAIL: real Chrome attempt telemetry counts')
+    raw_png = base64.b64decode(evidence['image'], validate=True)
+    if not raw_png.startswith(b'\x89PNG\r\n\x1a\n') or len(raw_png) < 12000:
+        sys.exit('FAIL: attempt probe canvas capture')
+    (OUT / 'platform-attempt-probe.png').write_bytes(raw_png)
+    (OUT / 'platform-attempt-probe.csv').write_text(evidence['csv'], encoding='utf-8')
+    (OUT / 'platform-attempt-probe.json').write_text(
+        json.dumps({'kind': 'controlled-jump-probe', 'full_playthrough_verified': False,
+                    'snapshot': evidence['snapshot']}, indent=2), encoding='utf-8')
+    print('PASS: actual Chrome records ten bounded attempts, 30 jumps/landings and zero false completions')
