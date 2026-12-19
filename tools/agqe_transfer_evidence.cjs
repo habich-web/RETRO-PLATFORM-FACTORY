@@ -50,4 +50,25 @@ function multiHopEvidence(stage,revision){
  }
  return {...direct,routes,routeMethod:'bounded independent simulated transfers'};
 }
-module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence};
+// Try existing simulator dash options on unresolved routes; never change baseline evidence.
+function strategyEvidence(stage,revision){
+ const baseline=multiHopEvidence(stage,revision), trials=[];
+ for(const route of baseline.routes.filter(r=>!r.reached)){
+  for(const dashFrames of [0,4,8,12]){
+   const copy=structuredClone(stage),target=copy.platforms[route.to];
+   let source=copy.platforms[route.from],reached=false,frames=0;
+   const via=[],seen=new Set();
+   for(let hop=0;hop<5;hop++){
+    const result=simulatePlatformTransfer(copy,copy.profile,source,target,{landingDiagnostics:true,dashFrames});
+    frames+=result.frames;
+    if(result.ok){reached=true;break;}
+    const land=result.landingSurface;
+    if(land?.kind!=='sky'||seen.has(land.index)||hop===4)break;
+    seen.add(land.index);via.push(land.index);source=copy.skyLedges[land.index];
+   }
+   trials.push({from:route.from,to:route.to,dashFrames,via,reached,frames});
+  }
+ }
+ return {...baseline,trials};
+}
+module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence};

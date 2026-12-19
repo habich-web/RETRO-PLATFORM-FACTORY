@@ -134,3 +134,5 @@ require('./agqe_transfer_evidence.test.cjs');
 require('./agqe_sky_route.test.cjs');
 
 require('./agqe_multihop.test.cjs');
+
+require('./agqe_strategies.test.cjs');
