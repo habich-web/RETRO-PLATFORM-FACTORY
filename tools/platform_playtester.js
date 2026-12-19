@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const INPUTS=['ArrowLeft','ArrowRight','Space','ShiftLeft'];
-const POLICY_VERSION='route-sentinel-v1';
+const POLICY_VERSION='route-sentinel-v2';
 function observation(hero,world,frame,won,checkpointIndex,deaths,physics){
  const p=shape=>({x:shape.x,y:shape.y,w:shape.w,h:shape.h});
  return {frame,won:won===true,checkpointIndex,deaths,finish:world.finish,length:world.length,
