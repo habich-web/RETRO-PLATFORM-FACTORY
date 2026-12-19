@@ -8,3 +8,10 @@ assert.equal(result.diagnostics.framesWithoutProgress,3);
 assert.equal(result.diagnostics.hero.supportIndex,0);
 assert.equal(result.diagnostics.boss.health,3);
 assert.equal(cleared,true);
+
+const {createPolicy}=require('../tools/platform_playtester.js');
+const policy=createPolicy();
+const obs=adapter.observe();
+policy({...obs,frame:0});
+assert.ok(policy({...obs,frame:121}).includes('ArrowRight'));
+assert.ok(policy({...obs,frame:122}).includes('Space'));
