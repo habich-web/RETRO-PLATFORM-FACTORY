@@ -521,7 +521,12 @@ function generate(seed,profile='precision',theme='forest'){
   const p=platforms[platformIndex];
   hearts.push({platformIndex,x:p.x+38,y:p.y-78,got:false});
  }
- const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(rand()*Math.max(1,p.w-95)),y:p.y,type:i%3,height:32+Math.floor(rand()*40)}));
+ // Cosmetic dressing gets its own seeded stream. Adding visual variety must
+ // never consume the gameplay RNG or move platforms, pickups, hazards or enemies.
+ const themeSalt={forest:0x13579bdf,ember:0x2468ace1,twilight:0x6a09e667}[theme];
+ const decorRand=random((seed^themeSalt^0xd3c0a71)>>>0);
+ const decorations=platforms.map((p,i)=>({x:p.x+25+Math.floor(decorRand()*Math.max(1,p.w-95)),
+  y:p.y,type:Math.floor(decorRand()*3),height:32+Math.floor(decorRand()*40)}));
  const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
  const biomeDevices=[1,7,10].map(platformIndex=>{
   const p=platforms[platformIndex];
