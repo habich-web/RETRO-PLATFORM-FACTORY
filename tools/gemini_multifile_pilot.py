@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.request
 
-ALLOWED = {"generator.js", "index.html"}
+ALLOWED = {"generator.js", "index.html", "tests/generator.test.cjs"}
 MAX_FILES = 2
 MAX_CHANGES = 5
 
@@ -23,7 +23,8 @@ def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     issue = json.loads(run("gh", "api", f"repos/{repo}/issues/{issue_number}"))
     labels = {item["name"] for item in issue["labels"]}
-    if issue["state"] != "open" or "agent-ready" not in labels or labels & {"blocked", "needs-human", "do-not-merge"}:
+    if (issue["state"] != "open" or issue["user"]["login"] != repo.split("/")[0] or
+            "agent-ready" not in labels or labels & {"blocked", "needs-human", "do-not-merge"}):
         raise ValueError("Issue not approved for agent execution")
     body = issue.get("body") or ""
     # Explicit scope line must be provided by a maintainer, e.g. Agent allowed files: generator.js, index.html
@@ -127,6 +128,8 @@ def main():
     if not changed:
         raise ValueError("No changes")
     subprocess.run(["node", "--check", "generator.js"], check=True)
+    if "tests/generator.test.cjs" in changed:
+        subprocess.run(["node", "tests/generator.test.cjs"], check=True)
     subprocess.run(["git", "diff", "--check"], check=True)
     subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
     subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
