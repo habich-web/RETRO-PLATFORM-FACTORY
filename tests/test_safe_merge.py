@@ -284,6 +284,40 @@ class GateTests(unittest.TestCase):
             self.assertEqual(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0],
                              expected, (state, commit, permission))
 
+    def test_standing_review_revocation_and_self_review_fail_closed(self):
+        for login, states, expected in (
+                ("reviewer", ["APPROVED", "DISMISSED"], None),
+                ("reviewer", ["APPROVED", "CHANGES_REQUESTED"], None),
+                ("habich-web", ["APPROVED"], None)):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            pr["user"] = {"login": "habich-web"}
+            pr["head"]["ref"] = "agent/review-test"
+            routes[f"{root}/pulls/42/reviews"] = [
+                {"id": index + 1, "user": {"login": login}, "state": state,
+                 "commit_id": "candidate", "author_association": "COLLABORATOR"}
+                for index, state in enumerate(states)]
+            routes[f"{root}/collaborators/reviewer/permission"] = {"permission": "write"}
+            self.assertEqual(gate["evaluate"](get, repo, 42, solo=True, standing=True)[0],
+                             expected, (login, states))
+
+    def test_standing_review_permission_lookup_failure_blocks(self):
+        repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+        pr = routes[f"{root}/pulls/42"]
+        pr["labels"] = []
+        pr["user"] = {"login": "habich-web"}
+        pr["head"]["ref"] = "agent/review-test"
+        routes[f"{root}/pulls/42/reviews"] = [
+            {"id": 1, "user": {"login": "reviewer"}, "state": "APPROVED",
+             "commit_id": "candidate", "author_association": "COLLABORATOR"}]
+        def failed_permission(url):
+            if "/collaborators/" in url:
+                raise subprocess.CalledProcessError(403, "permission")
+            return get(url)
+        self.assertIsNone(gate["evaluate"](failed_permission, repo, 42,
+                                           solo=True, standing=True)[0])
+
     def test_standing_opt_in_rejects_docs_only_and_other_factory(self):
         repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
         routes[f"{root}/pulls/42"]["labels"] = []
