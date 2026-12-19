@@ -698,7 +698,12 @@ function draw(){
   }
  }
  for(const p of world.platforms){
-  rect(p.x,p.y,p.w,p.h,palette.earth);rect(p.x,p.y,p.w,15,palette.grass);
+  if(p.x+p.w<camera||p.x>camera+W)continue;
+  rect(p.x,p.y,p.w,p.h,palette.earth);
+  rect(p.x,p.y,p.w,Math.min(15,p.h),palette.grass);
+  // A continuous bright landing edge and dark underside distinguish solid terrain.
+  rect(p.x,p.y,p.w,Math.min(2,p.h),world.theme==='ember'?'#ffc18a':world.theme==='forest'?'#c5ed9c':'#e2f5ff');
+  if(p.h>17)rect(p.x,p.y+p.h-3,p.w,3,palette.stone);
   // Clip decorative tiles to the actual platform dimensions and camera.
   const first=Math.max(0,Math.floor((camera-p.x)/24)-1);
   const last=Math.min(Math.ceil(p.w/24),Math.ceil((camera+W-p.x)/24)+1);
