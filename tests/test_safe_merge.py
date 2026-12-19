@@ -247,6 +247,43 @@ class GateTests(unittest.TestCase):
         routes[f"{root}/pulls/42"]["requested_reviewers"] = [{"login": "maintainer"}]
         self.assertIsNone(gate["evaluate"](get, repo, 42, solo=True)[0])
 
+    def test_standing_opt_in_requires_solo_mode_and_preserves_full_gate(self):
+        for mode in ("eligible", "disabled", "not-solo", "blocked", "review", "missing-evidence", "sensitive"):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            if mode == "blocked":
+                pr["labels"] = [{"name": "do-not-merge"}]
+            elif mode == "review":
+                pr["requested_reviewers"] = [{"login": "maintainer"}]
+            elif mode == "missing-evidence":
+                routes[f"{root}/actions/runs/100/artifacts"]["artifacts"] = []
+            elif mode == "sensitive":
+                routes[f"{root}/pulls/42/files"][0]["filename"] = "AGENTS.md"
+            sha, _ = gate["evaluate"](get, repo, 42, solo=mode != "not-solo",
+                                      standing=mode != "disabled")
+            self.assertEqual(sha, "candidate" if mode == "eligible" else None, mode)
+
+    def test_standing_opt_in_main_requires_exact_activation(self):
+        for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
+            repo, root, routes, get, _ = self.solo_fixture("RETRO-PLATFORM-FACTORY")
+            pr = routes[f"{root}/pulls/42"]
+            pr["labels"] = []
+            routes[f"{root}/pulls"] = [pr]
+            writes = []
+            def mock_api(path, method="GET", fields=()):
+                if method == "PUT":
+                    writes.append((path, dict(fields)))
+                    return {"merged": True}
+                return get(path)
+            with patch.dict(gate, {"api": mock_api}), patch.dict(os.environ, {
+                    "GH_REPO": repo, "SOLO_MAINTAINER_MODE": "true",
+                    "STANDING_OWNER_OPT_IN": mode}):
+                gate["main"]()
+            self.assertEqual(len(writes), expected, mode)
+            if expected:
+                self.assertEqual(writes[0][1]["sha"], "candidate")
+
     def test_solo_exact_sha_merge_call_only_after_explicit_mode_and_full_gate(self):
         for mode, expected in (("", 0), ("false", 0), ("TRUE", 0), ("true", 1)):
             repo, root, routes, get, calls = self.solo_fixture()
