@@ -110,6 +110,12 @@ for(const id of Object.keys(HEROES)){
    assert.ok(pose.footA<=0&&pose.footB<=0,'Feet must not sink below collision floor');
    assert.deepEqual(pose,sampleHeroPose(style,state,15));assert.equal(JSON.stringify(state),before);
   });
+  const landingFrames=[6,3,1].map(landTicks=>sampleHeroPose(style,{...hero,landTicks},21));
+  assert.ok(landingFrames[0].bob>=landingFrames[1].bob&&landingFrames[1].bob>=landingFrames[2].bob,
+   'Landing recovery must ease toward neutral');
+  assert.ok(landingFrames[0].arm>=landingFrames[1].arm&&landingFrames[1].arm>=landingFrames[2].arm,
+   'Landing arm recoil must ease toward neutral');
+  assert.notDeepEqual(landingFrames[0],landingFrames[2],'Landing timer must change the visual pose');
   const footsteps=Array.from({length:8},(_,phase)=>sampleHeroPose(style,{...hero,gait:phase*style.stepPixels},18));
   assert.ok(new Set(footsteps.map(p=>[p.footA,p.footB].join(','))).size>=3);
   assert.equal(footsteps[0].footA,0);assert.ok(footsteps[2].footA<0&&footsteps[6].footB<0);

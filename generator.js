@@ -51,7 +51,15 @@ function sampleHeroPose(style,hero,frame){
  }
  if(state==='rise'){pose.bob=-1;pose.lean=1;pose.arm=-2;pose.footA=-5;pose.footB=-3;pose.accessory=3;}
  if(state==='fall'){pose.arm=-3;pose.footA=-1;pose.footB=-3;pose.accessory=3;}
- if(state==='land'){pose.bob=2;pose.arm=2;pose.spread=1;}
+ if(state==='land'){
+  // A short, deterministic recovery pose eases from impact to neutral.
+  // It is derived only from the existing landing timer; physics stays untouched.
+  const recovery=Math.min(1,Math.max(0,hero.landTicks)/6);
+  pose.bob=Math.ceil(recovery*2);
+  pose.arm=Math.ceil(recovery*2);
+  pose.spread=recovery>=.5?1:0;
+  pose.accessory=recovery>=.75?2:1;
+ }
  if(state==='dash'){pose.bob=1;pose.lean=3;pose.arm=3;pose.footA=-4;pose.footB=-1;pose.spread=2;pose.accessory=4;pose.blink=false;}
  if(state==='hurt'){pose.lean=-2;pose.arm=-3;pose.footA=-3;pose.footB=-3;pose.accessory=2;pose.blink=true;}
  return pose;
