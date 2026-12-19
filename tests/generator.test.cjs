@@ -16,6 +16,13 @@ for(const profile of Object.keys(PROFILES)){
   for(const g of a.shards)assert.ok(a.platforms.some(p=>g.x>=p.x&&g.x<p.x+p.w));
  }
 }
+const visualA=generate(7654321,'precision','forest');
+const visualB=generate(7654321,'precision','forest');
+const visualOther=generate(7654321,'precision','ember');
+assert.deepEqual(visualA.decorations,visualB.decorations,'same seed and biome must reproduce decoration');
+assert.notDeepEqual(visualA.decorations,visualOther.decorations,'different biomes must dress the level differently');
+assert.deepEqual(visualA.platforms,visualOther.platforms,'visual decoration stream must not alter gameplay geometry');
+assert.deepEqual(visualA.shards,visualOther.shards,'visual decoration stream must not alter collectible placement');
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
