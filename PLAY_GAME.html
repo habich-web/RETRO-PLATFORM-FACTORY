@@ -1355,6 +1355,14 @@ function drawHeroSprite(hero,style,t){
  if(pose.state==='dash'){
   ctx.globalAlpha=.23;paint(-17,5,28,34,'#94f3ff');paint(-28,14,20,16,'#94f3ff');
  }
+ // Short deterministic dash sparks reinforce the burst without changing movement.
+ if(pose.state==='dash'){
+  const phase=((t%4)+4)%4;
+  ctx.globalAlpha=.8;
+  paint(-34-phase,12,5,2,accent);
+  paint(-25-phase,25,3,2,'#d7f6ff');
+  paint(-39+phase,31,2,2,accent);
+ }
  ctx.globalAlpha=opacity;
  // Distinct silhouette and animated clothing/armor for each archetype.
  if(style.heroId==='strider'){
