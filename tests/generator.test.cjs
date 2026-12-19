@@ -125,3 +125,6 @@ console.log('PASS: 192 seeded class recipes, deterministic visual-only seven-sta
 for(const id of ['constructor','toString','__proto__','unknown']){
  assert.throws(()=>require('../generator.js').heroLoadout(id),/Unknown hero class/);
 }
+
+// Run AGQE evidence regressions in existing required CI.
+require('./agqe_geometry.test.cjs');
