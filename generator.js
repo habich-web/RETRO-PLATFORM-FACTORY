@@ -705,7 +705,8 @@ function touchesPortal(stage,hero){
 }
 // Separate random stream keeps existing campaign seeds and contracts stable.
 function skyRoutes(seed,ground,options={}){
- const clearance=options.extraClearance??0,shift=options.horizontalShift??0;
+ const clearance=options.extraClearance??0,shift=options.horizontalShift??0,entryRise=options.entryRise??0;
+ if(!Number.isInteger(entryRise)||entryRise<0||entryRise>64)throw Error('Invalid entry rise');
  if(!Number.isInteger(shift)||Math.abs(shift)>48)throw Error('Invalid sky shift');
  if(!Number.isInteger(clearance)||clearance<0||clearance>32)throw Error('Invalid sky clearance');
  const roll=random(seed^0xb715cf93),ledges=[];
@@ -716,7 +717,7 @@ function skyRoutes(seed,ground,options={}){
   const peak=165+Math.floor(roll()*44),offset=roll()*.6-.3;
   for(let i=0;i<count;i++){
    const t=i/(count-1),arc=Math.sin(Math.PI*t);
-   const rise=87+(peak-87)*arc*(1+offset*(2*t-1))+clearance*arc;
+   const rise=87+(peak-87)*arc*(1+offset*(2*t-1))+clearance*arc+(start===0?entryRise*Math.sin(Math.PI*t)**2:0);
    const width=110-start*2+Math.floor(roll()*10);
    ledges.push({x:Math.round(left+t*(right-left)-width/2+shift*arc),w:width,h:16,
     y:Math.round(a.y+(b.y-a.y)*t-rise),start,

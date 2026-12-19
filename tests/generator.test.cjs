@@ -144,3 +144,5 @@ require('./agqe_surface_routes.test.cjs');
 require('./agqe_sky_clearance.test.cjs');
 
 require('./agqe_sky_shift.test.cjs');
+
+require('./agqe_entry_rise.test.cjs');
