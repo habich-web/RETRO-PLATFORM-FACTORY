@@ -28,7 +28,7 @@ function valid(s){
 function createPolicy(){
  // Aim at the next ground surface, but let actual keyboard input and engine physics
  // handle acceleration, collision, moving surfaces, enemies and projectile contacts.
- let flightTarget=null;
+ let flightTarget=null, highWater=-Infinity, lastAdvance=0;
  const steer=(delta,vx,speed,accel)=>{
   const desired=Math.max(-speed,Math.min(speed,delta*.13));
   return vx<desired-Math.max(.15,accel*.25)?1:vx>desired+Math.max(.15,accel*.25)?-1:0;
@@ -37,6 +37,8 @@ function createPolicy(){
   if(!valid(s))throw Error('Invalid simulation observation');
   if(s.won)return [];
   const h=s.hero,b=s.boss,center=h.x+h.w/2;
+  if(center>highWater+8){highWater=center;lastAdvance=s.frame;}
+  const recovering=s.frame-lastAdvance>=120;
   let axis=1,wantJump=false,wantDash=false;
   const last=s.platforms[s.platforms.length-1];
   const inArena=center>=last.x+30;
@@ -80,10 +82,15 @@ function createPolicy(){
      wantDash=h.dashCooldown===0&&flightTarget-center>naturalReach;
     }
    }
-  }else if(flightTarget!==null){
+  }else if(flightTarget!==null&&!recovering){
    axis=steer(flightTarget-center,h.vx,s.physics.maxSpeed,s.physics.accel);
    // If the target is still ahead and a descent is too low, let physics report
    // the fall instead of teleporting, rewinding or changing velocity.
+  }
+  if(recovering&&!inArena){
+   // Abandon a stale airborne target and seek the next surface using real inputs.
+   flightTarget=null;axis=1;
+   if(h.onGround)wantJump=true;
   }
   const input=[];
   if(axis<0)input.push('ArrowLeft');
