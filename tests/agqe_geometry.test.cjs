@@ -15,3 +15,14 @@ assert.deepEqual(snapshot(stage,rev),result);
 assert.throws(()=>snapshot(stage,'main'));
 assert.throws(()=>snapshot({...stage,platforms:[{x:NaN},stage.platforms[1]]},rev));
 console.log('AGQE geometry evidence checks passed');
+
+assert.equal(result.moving_platforms.length,stage.movingPlatforms.length);
+for(const [i,m] of stage.movingPlatforms.entries()){
+ const evidence=result.moving_platforms[i];
+ assert.equal(evidence.origin_left,m.originX);
+ assert.equal(evidence.range,m.range);
+ assert.equal(evidence.phase,m.phase);
+ assert.equal(evidence.speed,m.speed);
+ assert.equal(evidence.y,-m.y);
+}
+assert.throws(()=>snapshot({...stage,movingPlatforms:[{...stage.movingPlatforms[0],range:-1}]},rev));
