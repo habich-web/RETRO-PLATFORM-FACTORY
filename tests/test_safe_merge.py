@@ -1,5 +1,6 @@
 """Regression tests execute the actual inline workflow gate, never GitHub mutations."""
 from copy import deepcopy
+import subprocess
 from pathlib import Path
 import textwrap
 import unittest
