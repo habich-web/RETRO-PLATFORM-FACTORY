@@ -140,3 +140,5 @@ require('./agqe_strategies.test.cjs');
 require('./agqe_aim.test.cjs');
 
 require('./agqe_surface_routes.test.cjs');
+
+require('./agqe_sky_clearance.test.cjs');
