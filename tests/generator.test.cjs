@@ -128,3 +128,5 @@ for(const id of ['constructor','toString','__proto__','unknown']){
 
 // Run AGQE evidence regressions in existing required CI.
 require('./agqe_geometry.test.cjs');
+
+require('./agqe_transfer_evidence.test.cjs');
