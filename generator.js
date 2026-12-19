@@ -364,6 +364,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const adjustedStart=Math.max(from.x+2,Math.min(from.x+from.w-width-2,startX+(towardRight?-startOffset:startOffset)));
  const hero={x:startOffset===0?startX:adjustedStart,y:from.y-height,w:width,h:height,
   vx:0,vy:0,onGround:true,support:from,jumpHeld:false,coyoteFrames:6,jumpBufferFrames:0};
+ const frameOffset=options.frameOffset??0;
+ if(!Number.isSafeInteger(frameOffset)||frameOffset<0||frameOffset>1000000)return {ok:false,frames:0,reason:'Invalid platform transfer clock'};
  const initial=options.initialState;
  if(initial!==undefined){
   if(!initial||![initial.x,initial.vx].every(Number.isFinite)||initial.x<from.x||initial.x+width>from.x+from.w||Math.abs(initial.vx)>Math.max(physics.maxSpeed,dashSpeed))return {ok:false,frames:0,reason:'Invalid platform transfer state'};
@@ -377,7 +379,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const visitedSky=[];let nextJump=1;
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
-  advanceMovingPlatforms(stage,hero,frame);
+  advanceMovingPlatforms(stage,hero,frameOffset+frame);
   const currentSource=visitedSky.at(-1)??from;
   const sourceCentre=currentSource.x+currentSource.w/2;
   // Centre on overlapping movers; otherwise aim for the near landing edge.
@@ -405,7 +407,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
   }
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface',
-   ...(options.stateDiagnostics===true?{landingState:{x:hero.x,vx:hero.vx,y:hero.y,vy:hero.vy}}:{}),
+   ...(options.stateDiagnostics===true?{landingState:{x:hero.x,vx:hero.vx,y:hero.y,vy:hero.vy,frame:frameOffset+frame}}:{}),
    ...(options.landingDiagnostics===true?{landingSurface:hero.support===target?{kind:'target'}:
     stage.platforms.includes(hero.support)?{kind:'static',index:stage.platforms.indexOf(hero.support)}:
     stage.movingPlatforms.includes(hero.support)?{kind:'moving',index:stage.movingPlatforms.indexOf(hero.support)}:
