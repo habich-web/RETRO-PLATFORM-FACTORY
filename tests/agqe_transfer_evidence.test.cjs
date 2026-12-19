@@ -8,8 +8,13 @@ assert.deepEqual(stage,before);
 assert.deepEqual(report,transferEvidence(stage,revision));
 for(const a of report.attempts){
  const copy=structuredClone(stage);
- const expected=simulatePlatformTransfer(copy,copy.profile,copy.platforms[a.from],copy.platforms[a.to]);
+ const expected=simulatePlatformTransfer(copy,copy.profile,copy.platforms[a.from],copy.platforms[a.to],{landingDiagnostics:true});
  assert.equal(a.landed,expected.ok);
+ const legacy=structuredClone(stage);
+ const original=simulatePlatformTransfer(legacy,legacy.profile,legacy.platforms[a.from],legacy.platforms[a.to]);
+ assert.equal(Object.hasOwn(original,'landingSurface'),false);
+ assert.equal(original.ok,expected.ok);
+ assert.equal(original.frames,expected.frames);
  assert.equal(a.frames,expected.frames);
  assert.deepEqual(a.landingSurface,expected.landingSurface??null);
  if(a.landed)assert.equal(a.landingSurface.kind,'target');
