@@ -21,6 +21,19 @@ for(const id of Object.keys(HEROES)){
  assert.throws(()=>generateHeroAnimation(-1,id),/Invalid hero animation/);
 }
 
+// Cover the remaining animation transitions and non-finite frame fallback.
+for(const id of Object.keys(HEROES)){
+ const style=generateHeroAnimation(18484,id);
+ const still={vx:0,vy:0,onGround:true,facing:-1,gait:0,landTicks:0,dashFrames:0,invuln:0};
+ assert.equal(sampleHeroPose(style,still,120).state,'idle');
+ assert.equal(sampleHeroPose(style,{...still,landTicks:2},120).state,'land');
+ assert.equal(sampleHeroPose(style,{...still,invuln:80},120).state,'hurt');
+ assert.equal(sampleHeroPose(style,{...still,facing:-1},120).facing,-1);
+ assert.deepEqual(sampleHeroPose(style,still,NaN),sampleHeroPose(style,still,0),
+  'Non-finite animation frame must safely use frame zero');
+ assert.throws(()=>sampleHeroPose(null,still,0),/Invalid hero animation style/);
+}
+
 // Three meaningfully different player configurations, independent of movement mode.
 assert.deepEqual(Object.keys(HEROES),['strider','skybound','bulwark']);
 assert.throws(()=>heroLoadout('unknown'),/Unknown hero/);
