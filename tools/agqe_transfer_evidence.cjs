@@ -7,8 +7,8 @@ function transferEvidence(stage,revision){
  const attempts=[];
  for(let i=1;i<stage.platforms.length;i++){
   const copy=structuredClone(stage);
-  const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[i-1],copy.platforms[i]);
-  attempts.push({from:i-1,to:i,landed:result.ok,frames:result.frames,reason:result.reason});
+  const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[i-1],copy.platforms[i],{landingDiagnostics:true});
+  attempts.push({from:i-1,to:i,landed:result.ok,frames:result.frames,reason:result.reason,landingSurface:result.landingSurface??null});
  }
  return {schema:1,factory:'platform',revision,seed:stage.seed,profile:stage.profile,
   method:'simulatePlatformTransfer',attempts,status:'NOT_VERIFIED',promotion_authorized:false};
