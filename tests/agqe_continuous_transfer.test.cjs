@@ -32,3 +32,15 @@ assert.ok(combined>=479,'Matched 32-seed coverage regressed');
 assert.equal(unresolved.length,480-combined);
 assert.ok(combined>=sky&&sky>=direct);
 console.log('AGQE continuous strategy comparison',JSON.stringify({direct,independent:sky,combined,recovered,unresolved}));
+
+const remaining=[];
+for(const {seed,from,to} of unresolved){
+ const stage=generate(seed),wins=[];
+ for(const landingAim of ['near','center','far'])for(const dashFrames of [1,2,3,5,6,7,9,10,11]){
+  const s=structuredClone(stage);
+  const result=simulatePlatformTransfer(s,s.profile,s.platforms[from],s.platforms[to],{maxFrames:300,skyHops:4,landingAim,dashFrames});
+  if(result.ok)wins.push({landingAim,dashFrames,frames:result.frames});
+ }
+ remaining.push({seed,from,to,wins});
+}
+console.log('AGQE remaining route fine search',JSON.stringify(remaining));
