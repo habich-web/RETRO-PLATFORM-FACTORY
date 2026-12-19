@@ -46,3 +46,22 @@ for(let seed=1;seed<=32;seed++){
  approachProgress.push({seed,passed});
 }
 console.log('AGQE chained approach baseline',JSON.stringify({completed:approachCompleted,progress:approachProgress}));
+
+let strategyCompleted=0;const strategyProgress=[];
+for(let seed=1;seed<=32;seed++){
+ let stage=generate(seed),state,passed=0;
+ for(let i=1;i<stage.platforms.length;i++){
+  let win=null;
+  search:for(const startOffset of [0,8,16,24,32,48,64,96])for(const landingAim of ['near','center','far'])for(const dashFrames of [0,4,8,12,1,2,3,5,6,7,9,10,11]){
+   const copy=structuredClone(stage);
+   const result=simulatePlatformTransfer(copy,copy.profile,copy.platforms[i-1],copy.platforms[i],{initialState:state,frameOffset:state?.frame??0,stateDiagnostics:true,maxFrames:300,skyHops:4,approachFrames:300,startOffset,landingAim,dashFrames});
+   if(result.ok){win={copy,result};break search;}
+  }
+  if(!win)break;
+  if(state)assert.equal(win.result.landingState.frame,state.frame+win.result.frames);
+  stage=win.copy;state=win.result.landingState;passed++;
+ }
+ if(passed===stage.platforms.length-1)strategyCompleted++;
+ strategyProgress.push({seed,passed});
+}
+console.log('AGQE chained strategy baseline',JSON.stringify({completed:strategyCompleted,progress:strategyProgress}));
