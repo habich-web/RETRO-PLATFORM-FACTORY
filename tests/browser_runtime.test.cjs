@@ -9,7 +9,7 @@ const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
 const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
-function boot(reducedMotion=false){
+function boot(reducedMotion=false,query=''){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
   const listeners=new Map(),captured=new Set();
@@ -36,7 +36,7 @@ function boot(reducedMotion=false){
   const n=makeNode();n.dataset.key=key;return n;
  });
  let nextFrame=null;
- const window={setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
+ const window={location:{search:query},setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
   querySelector:(selector)=>nodes.get(selector),
@@ -614,3 +614,81 @@ for(const invalid of [...badSaves.map(value=>JSON.stringify(value)),'{not json']
  assert.equal(corruptRun.storage.get(saveKey),invalid,'Never silently overwrite a rejected checkpoint');
 }
 console.log('PASS: versioned campaign saves, legacy migration and corrupt/future schema isolation');
+
+// Opt-in attempt telemetry: the same runtime input/physics/portal code, not a
+// full automated playthrough. Staged hazard/portal fixtures isolate events.
+const qa=boot(false,'?seed=123456&qa-evidence=1');
+const control=boot(false,'?seed=123456');
+assert.equal(control.read('typeof window.PlatformAttemptEvidence'),'undefined','Ordinary play must not enable recording');
+const qaSnapshot=instance=>JSON.parse(instance.read('JSON.stringify(window.PlatformAttemptEvidence.snapshot())'));
+const step=(instance,n)=>instance.read('for(let i=0;i<'+n+';i++)update()');
+const release=(instance,code)=>instance.events.get('keyup')({code,preventDefault(){}});
+for(const run of [qa,control]){
+ step(run,8);assert.equal(run.read('hero.onGround'),true);
+ run.key('Space');step(run,1);step(run,6);release(run,'Space');step(run,60);
+}
+assert.equal(qa.read('JSON.stringify({hero,world,frame,score})'),control.read('JSON.stringify({hero,world,frame,score})'),'Recording must not change simulation state');
+let evidence=qaSnapshot(qa);
+assert.equal(evidence.active.jumps,1);assert.equal(evidence.active.landings,1);
+assert.equal(evidence.attempts.length,0,'Active attempts must not be exported as complete');
+qa.key('KeyP');step(qa,12);assert.equal(qaSnapshot(qa).active.frames,evidence.active.frames);qa.key('KeyP');
+assert.throws(()=>qa.read('window.PlatformAttemptEvidence.csv(window.PlatformAttemptEvidence.snapshot().active.context)'),/Finish the active attempt/);
+qa.read("hero.invuln=0;hurt('test damage',false);hurt('invulnerable contact',false)");
+assert.equal(qaSnapshot(qa).active.collisions,1,'Only actual damaging contacts count');
+qa.read('hero.y=H+201;hero.vy=1;hero.onGround=false;hero.support=null;update()');
+evidence=qaSnapshot(qa);assert.equal(evidence.active.falls,1);
+assert.equal(evidence.active.landings,1,'Respawn is not a successful jump landing');
+// A sealed portal and reaching the X coordinate are not completion.
+qa.read('hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;update()');
+assert.equal(qa.read('won'),false);assert.equal(qaSnapshot(qa).attempts.length,0);
+qa.read('world.boss.defeated=true;hero.x=world.finish-30;hero.y=PlatformFactory.portalBounds(world).y-70;update()');
+assert.equal(qa.read('won'),false);
+qa.read('hero.x=world.finish-30;hero.y=world.platforms.at(-1).y-42;hero.vx=0;hero.vy=0;update();update()');
+assert.equal(qa.read('won'),true);
+evidence=qaSnapshot(qa);assert.equal(evidence.attempts.length,1);assert.equal(evidence.active,null);
+assert.equal(evidence.attempts[0].completed,1);assert.equal(evidence.attempts[0].reason,'portal');
+const qaContext=evidence.attempts[0].context;
+const qaCSV=()=>qa.read('window.PlatformAttemptEvidence.csv('+JSON.stringify(qaContext)+')');
+assert.equal(qaCSV().trim().split('\n').length,2);
+assert.match(qaCSV(),/attempt-1,1,1,1,1,1/);
+qa.read('window.PlatformAttemptEvidence.snapshot().attempts[0].completed=0');
+assert.equal(qaSnapshot(qa).attempts[0].completed,1,'Snapshot must be a copy');
+qa.key('KeyT');step(qa,1);qa.key('KeyT'); // a real retry closes an unfinished attempt.
+assert.equal(qaSnapshot(qa).attempts[1].completed,0);
+assert.equal(qaSnapshot(qa).attempts[1].reason,'stage-replaced');
+qa.read('reset(123457)'); // zero-step stage replacements are not attempts
+step(qa,1);qa.read('window.PlatformAttemptEvidence.finishIncomplete()');
+evidence=qaSnapshot(qa);
+assert.equal(evidence.attempts.length,3);assert.equal(evidence.attempts[2].completed,0);
+assert.equal(evidence.attempts[2].reason,'stopped');
+assert.equal(qaCSV().trim().split('\n').length,3,'Export must not mix different seeds');
+assert.throws(()=>qa.read('window.PlatformAttemptEvidence.csv({seed:123456})'),/Explicit attempt context/);
+const qaSky=boot(false,'?seed=123456&hero=skybound&qa-evidence=1');
+step(qaSky,8);qaSky.key('Space');step(qaSky,1);release(qaSky,'Space');step(qaSky,3);
+qaSky.key('Space');step(qaSky,1);release(qaSky,'Space');step(qaSky,70);
+const skyRow=qaSnapshot(qaSky).active;
+assert.equal(skyRow.jumps,2,'Successful mid-air jump counts separately');
+assert.equal(skyRow.landings,1,'Two impulses in the same flight yield only one landing');
+const qaLimit=boot(false,'?seed=123456&qa-evidence=1');
+qaLimit.read('for(let i=0;i<257;i++){update();retryStage()}');
+assert.equal(qaSnapshot(qaLimit).overflow,true);
+assert.equal(qaSnapshot(qaLimit).attempts.length,256);
+assert.throws(()=>qaLimit.read('window.PlatformAttemptEvidence.csv(window.PlatformAttemptEvidence.snapshot().attempts[0].context)'),/capacity exceeded/);
+console.log('PASS: opt-in real simulation event telemetry, portal-only completion, context isolation, bounded attempts and unchanged gameplay');
+const qaStanding=boot(false,'?qa-evidence=1&seed=18484&theme=forest&hero=strider');
+for(let attempt=0;attempt<10;attempt++){
+ step(qaStanding,8);assert.equal(qaStanding.read('hero.onGround'),true);
+ for(let j=0;j<3;j++){
+  qaStanding.key('Space');step(qaStanding,1);release(qaStanding,'Space');
+  assert.equal(qaStanding.read('hero.onGround'),false);
+  for(let n=0;n<100&&!qaStanding.read('hero.onGround');n++)step(qaStanding,1);
+  assert.equal(qaStanding.read('hero.onGround'),true);
+ }
+ qaStanding.read('window.PlatformAttemptEvidence.finishIncomplete()');
+ if(attempt<9){qaStanding.key('KeyT');release(qaStanding,'KeyT');}
+}
+const standingRows=qaSnapshot(qaStanding).attempts;
+assert.equal(standingRows.length,10);
+assert.ok(standingRows.every(row=>row.reason==='stopped'&&row.completed===0&&row.jumps===3&&
+ row.landings===3&&row.falls===0&&row.collisions===0),'Controlled Chrome probe input sequence must finish ten valid incomplete attempts');
+console.log('PASS: controlled input sequence records thirty actual simulation jumps and landings across ten incomplete attempts');
