@@ -13,4 +13,21 @@ function transferEvidence(stage,revision){
  return {schema:1,factory:'platform',revision,seed:stage.seed,profile:stage.profile,
   method:'simulatePlatformTransfer',attempts,status:'NOT_VERIFIED',promotion_authorized:false};
 }
-module.exports={transferEvidence};
+// Test a bounded alternate route without changing the original stage or direct results.
+function skyRouteEvidence(stage,revision){
+ const direct=transferEvidence(stage,revision);
+ const recoveries=[];
+ for(const attempt of direct.attempts){
+  if(attempt.landed||attempt.landingSurface?.kind!=='sky')continue;
+  const copy=structuredClone(stage);
+  const source=copy.platforms[attempt.from],target=copy.platforms[attempt.to];
+  const first=simulatePlatformTransfer(copy,copy.profile,source,target,{landingDiagnostics:true});
+  if(first.landingSurface?.kind!=='sky')throw new Error('Non-reproducible landing');
+  const ledge=copy.skyLedges[first.landingSurface.index];
+  const second=simulatePlatformTransfer(copy,copy.profile,ledge,target,{landingDiagnostics:true});
+  recoveries.push({from:attempt.from,to:attempt.to,viaSky:first.landingSurface.index,
+   reached:second.ok,frames:first.frames+second.frames,reason:second.reason});
+ }
+ return {...direct,recoveries,routeMethod:'two independent simulated transfers'};
+}
+module.exports={transferEvidence,skyRouteEvidence};

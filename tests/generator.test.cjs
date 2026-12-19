@@ -130,3 +130,5 @@ for(const id of ['constructor','toString','__proto__','unknown']){
 require('./agqe_geometry.test.cjs');
 
 require('./agqe_transfer_evidence.test.cjs');
+
+require('./agqe_sky_route.test.cjs');
