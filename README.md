@@ -81,6 +81,10 @@ Press **M** or click **Map (M)** to display a map of the currently generated sta
 
 The camera smoothly anticipates horizontal movement in either direction and stays within the level bounds. Respawning immediately re-centres the view at the checkpoint. The browser's reduced-motion preference disables velocity-based anticipation. The canvas preserves its 16:9 logical playfield, and the Classic and Modern touch layouts fit narrow portrait screens without horizontal overflow. Switching touch schemes cancels held touch pointers while retaining keyboard input, floating joystick visuals track the original touch anchor, and cancelled swipes do not trigger a queued dash.
 
+### Physics-aware generation safety
+
+Every generated stage now runs the mandatory ground-route jump simulation before it can be played. Invalid or unreachable routes are reported with the original seed rather than silently replaced. Moving-platform QA uses the first crossed real surface (ground, moving platforms and active sky ledges) and can select the dash duration of each hero archetype. These checks cover geometric traversal, not complete combat or optional reward collection.
+
 ### Existing gameplay retained
 
 - Three biomes, three distinct biome-specific Sentinel bosses with gravitational seed-pods, skimming cinder bolts and oscillating electric bolts.
