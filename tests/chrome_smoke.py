@@ -449,7 +449,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
     page.write_text(source.replace('</html>', attempt_probe + '</html>'), encoding='utf-8')
-    dom = run(['--dump-dom'], page.as_uri() + '?qa-evidence=1&seed=18484&theme=forest&hero=strider').stdout
+    dom = run(['--dump-dom'], page.as_uri() + '?qa-evidence=1&seed=18484&theme=forest&hero={hero}').stdout
     match = re.search(r'<pre id="attempt-probe-result">([^<]+)</pre>', dom)
     if not match or not match[1].startswith('{'):
         (OUT / 'attempt-probe-failure.html').write_text(dom, encoding='utf-8')
@@ -513,8 +513,8 @@ with tempfile.TemporaryDirectory() as tmp:
     policy = (ROOT / 'tools/platform_playtester.js').read_text(encoding='utf-8')
     page.write_text(inject_before_animation(source, policy, bot_probe), encoding='utf-8')
     summaries = []
-    for seed, theme, expected_win in [(18484, 'forest', True), (42, 'ember', True), (42, 'forest', True)]:
-        label = f'{theme}-{seed}'
+    for seed, theme, hero, expected_win in [(18484, 'forest', 'strider', True), (42, 'ember', 'strider', True), (42, 'forest', 'strider', True), (42, 'forest', 'skybound', False), (42, 'forest', 'bulwark', False)]:
+        label = f'{theme}-{seed}-{hero}'
         dom = run(['--dump-dom'], page.as_uri() + f'?qa-evidence=1&seed={seed}&theme={theme}&hero=strider').stdout
         match = re.search(r'<pre id="playtester-result">([^<]+)</pre>', dom)
         if not match or not match[1].startswith('{'):
