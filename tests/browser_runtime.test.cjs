@@ -377,17 +377,33 @@ assert.ok(backdrop.read('backdropSample(-2,2)>=0 && backdropSample(-2,2)<1'));
 backdrop.read('camera=100000;draw()');
 
 const enemyArt=boot();
-assert.equal(enemyArt.read('enemyAnimationPhase(0,0)'),0);
-assert.equal(enemyArt.read('enemyAnimationPhase(6,0)'),1);
-assert.equal(enemyArt.read('enemyAnimationPhase(24,0)'),0);
-assert.ok(enemyArt.read('enemyAnimationPhase(0,-32)>=0'));
 enemyArt.read('draw()');
 
 const poses=boot();
-assert.equal(poses.read('heroFootPose(6,0,true,0,false).join(",")'),'0,0');
-assert.equal(poses.read('heroFootPose(6,2,true,0,false).join(",")'),'-5,5');
-assert.equal(poses.read('heroFootPose(6,2,false,-3,false).join(",")'),'-4,-2');
-assert.equal(poses.read('heroFootPose(6,2,false,3,true).join(",")'),'-3,2');
+for(const id of ['strider','skybound','bulwark']){
+ poses.nodes.get('#hero-class').value=id;poses.nodes.get('#hero-class').fire('change');
+ assert.equal(poses.read('heroAnimation.heroId'),id);
+ assert.equal(poses.read('hero.w+","+hero.h'),'28,42');
+ const variants=[
+  ['hero.onGround=true;hero.vx=0;hero.invuln=0;hero.dashFrames=0;hero.landTicks=0','idle'],
+  ['hero.vx=2;hero.gait=heroAnimation.stepPixels*2','run'],
+  ['hero.onGround=false;hero.vy=-3','rise'],['hero.vy=4','fall'],
+  ['hero.onGround=true;hero.landTicks=4','land'],
+  ['hero.dashFrames=4;hero.dashDir=-1','dash'],
+  ['hero.dashFrames=0;hero.invuln=85;hero.landTicks=0','hurt']
+ ];
+ for(const [setup,expected] of variants){
+  poses.read(setup);
+  assert.equal(poses.read('PlatformFactory.sampleHeroPose(heroAnimation,hero,frame).state'),expected);
+  const snapshot=poses.read('JSON.stringify(hero)');
+  poses.read('drawHeroSprite(hero,heroAnimation,frame)');
+  assert.equal(poses.read('JSON.stringify(hero)'),snapshot,'Painting must not mutate physics');
+  assert.equal(poses.read('ctx.globalAlpha'),1);
+ }
+ poses.read("die('test',false)");
+ assert.equal(poses.read('hero.gait+hero.landTicks'),0,'Respawn resets visual motion');
+}
+console.log('PASS: actual gameplay renderer draws seven visual poses for all three classes');
 
 // Terrain decoration must render in every biome, including narrow platforms and distant cameras.
 const terrainArt=boot();
@@ -452,6 +468,86 @@ assert.equal(carrierGuard.read("(()=>{const m={x:10,y:20,w:40,originX:10,speed:1
 const landmarkArt=boot();
 for(const theme of ['forest','ember','twilight']){landmarkArt.read('world.theme='+JSON.stringify(theme)+';camera=0;draw();camera=100000;draw()');}
 assert.equal(landmarkArt.read('ctx.globalAlpha'),1);
+
+// Cancelled gestures must not trigger a dash; switching layouts releases hidden controls.
+for(const type of ['pointercancel','lostpointercapture']){
+ const g=boot(),zone=g.nodes.get('#mobile-action');
+ zone.fire('pointerdown',{clientX:50,clientY:50});zone.fire('pointermove',{clientX:95,clientY:50});zone.fire(type);
+ assert.equal(g.read('pendingSwipe'),0);g.frames(60,4);assert.equal(g.read('hero.dashCooldown'),0);
+}
+const layout=boot();layout.touch[1].fire('pointerdown',{pointerId:8});layout.key('ArrowLeft');
+layout.nodes.get('#mobile-control-mode').value='modern';layout.nodes.get('#mobile-control-mode').fire('change');
+assert.equal(layout.read("keys.has('ArrowRight')"),false);assert.equal(layout.read("keys.has('ArrowLeft')"),true);
+
+// Capture the actual game's rectangle stream, not a second implementation.
+for(const theme of ['forest','ember','twilight']){
+ const matrix=enemyArt.read(`(()=>{const original=rect, palette=PlatformFactory.THEMES[${JSON.stringify(theme)}];
+  const capture=(e,t)=>{const painted=[];rect=(x,y,w,h,c)=>painted.push([x-e.x,y-e.y,w,h,c]);
+   try{const before=JSON.stringify(e);drawEnemySprite(e,palette,t);
+    if(JSON.stringify(e)!==before)throw Error('Enemy animation modified physics');
+    return painted;}finally{rect=original;}};
+  return JSON.stringify(['runner','hopper','glider'].map(kind=>{
+   const e={kind,x:100,y:100,originY:100,dir:1,phase:.35};
+   const a=capture(e,0),b=capture({...e,x:115,y:80},14),again=capture(e,0);
+   const mirror=capture({...e,dir:-1},0);
+   return {a,b,again,mirror,dead:capture({...e,defeated:true},0)};
+  }));})()`);
+ const poses=JSON.parse(matrix);
+ const signatures=poses.map(p=>JSON.stringify(p.a.map(r=>r.slice(0,4))));
+ assert.equal(new Set(signatures).size,3,'Enemy silhouette must differ without color');
+ for(const p of poses){
+  assert.deepEqual(p.a,p.again,'Animation must be deterministic');
+  assert.notDeepEqual(p.a,p.b,'Archetype must animate');
+  assert.deepEqual(p.a.map(([x,y,w,h,c])=>[34-x-w,y,w,h,c]),p.mirror,'Facing must mirror exactly');
+  assert.ok(p.a.concat(p.b).every(r=>r.slice(0,4).every(Number.isFinite)&&r[2]>0&&r[3]>0));
+  assert.deepEqual(p.dead,[],'Defeated enemy must stay hidden');
+ }
+}
+console.log('PASS: 3 procedural enemy archetypes across 3 themes, stable hitboxes and mirrored poses');
+
+// Real painter geometry: fixed seed recipe and true attack-state timing.
+const proceduralBoss=boot();
+for(const variant of ['forest','ember','twilight']){
+ const matrix=JSON.parse(proceduralBoss.read(`(()=>{const variant=${JSON.stringify(variant)},style=bossArtRecipe(18484,variant);
+  const original=rect;const base={variant,x:200,y:160,w:56,h:58,health:3,maxHealth:3,hitCooldown:0,attackTimer:0,shots:[]};
+  const states=[['patrol',{}],['windup',{attackTimer:145}],['release',{shots:[{x:193}]}],['hurt',{health:2,hitCooldown:15}]];
+  return JSON.stringify({seedStyle:style,repeat:bossArtRecipe(18484,variant),
+   variations:Array.from({length:64},(_,i)=>bossArtRecipe(i,variant)),
+   boundary:[bossVisualPose({...base,attackTimer:130},0,style).state,bossVisualPose({...base,attackTimer:131},0,style).state,
+    bossVisualPose({...base,health:1,attackTimer:71},0,style).state,bossVisualPose({...base,health:2,hitCooldown:5,attackTimer:115},0,style).state],
+   poses:states.map(([expected,patch])=>{const e={...base,...patch}, before=JSON.stringify(e),painted=[];
+    rect=(x,y,w,h,c)=>painted.push([x-e.x,y-e.y,w,h,c]);try{drawBossSprite(e,20,style);}finally{rect=original;}
+    if(JSON.stringify(e)!==before)throw Error('boss visual mutated state');
+    return {expected,actual:bossVisualPose(e,20,style).state,painted};}),
+   defeated:(()=>{let calls=0;rect=()=>calls++;try{drawBossSprite({...base,defeated:true},20,style);}finally{rect=original;}return calls;})()});})()`));
+ assert.deepEqual(matrix.seedStyle,matrix.repeat);
+ assert.ok(new Set(matrix.variations.map(x=>JSON.stringify(x))).size>16,'many deterministic boss appearance recipes');
+ assert.deepEqual(matrix.boundary,['patrol','windup','windup','windup'],'windup uses actual health-scaled attack period and remains visible during hit recovery');
+ assert.equal(matrix.defeated,0);
+ assert.equal(new Set(matrix.poses.map(x=>JSON.stringify(x.painted.map(r=>r.slice(0,4))))).size,4,'visually distinct boss states');
+ for(const pose of matrix.poses){assert.equal(pose.actual,pose.expected);assert.ok(pose.painted.every(r=>r.slice(0,4).every(Number.isFinite)&&r[2]>0&&r[3]>0));}
+}
+console.log('PASS: seeded boss appearances and four telegraphed poses for all three variants');
+
+// Integrated real draw dispatch: all painters coexist on each generated theme.
+// Drawing cannot change the gameplay state, including active mobile gestures.
+for(const theme of ['forest','ember','twilight']){
+ const g=boot();
+ g.nodes.get('#theme').value=theme;g.nodes.get('#seed').value='18484';g.nodes.get('#play-seed').fire('click');
+ const result=JSON.parse(g.read(`(()=>{const original=[drawHeroSprite,drawEnemySprite,drawBossSprite];
+  let heroCalls=0,enemyCalls=0,bossCalls=0;
+  const before=JSON.stringify({hero,world,frame});
+  drawHeroSprite=(...args)=>{heroCalls++;original[0](...args)};
+  drawEnemySprite=(...args)=>{enemyCalls++;original[1](...args)};
+  drawBossSprite=(...args)=>{bossCalls++;original[2](...args)};
+  try{draw();return JSON.stringify({heroCalls,enemyCalls,bossCalls,expectedEnemies:world.enemies.length,
+   unchanged:before===JSON.stringify({hero,world,frame}),alpha:ctx.globalAlpha});}
+  finally{[drawHeroSprite,drawEnemySprite,drawBossSprite]=original;}
+ })()`));
+ assert.equal(result.heroCalls,1);assert.equal(result.enemyCalls,result.expectedEnemies);
+ assert.equal(result.bossCalls,1);assert.equal(result.unchanged,true);assert.equal(result.alpha,1);
+}
+console.log('PASS: integrated draw dispatch across all three themes, visual-only gameplay state');
 
 
 // Camera follows both travel directions, remains bounded during dash/resize,

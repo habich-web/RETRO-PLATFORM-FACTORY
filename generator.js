@@ -13,9 +13,52 @@ const HEROES={
  skybound:{label:'Skybound',health:3,airJumps:1,dashFrames:11,dashCooldown:100,color:'#95dbff',trim:'#7f83ff'},
  bulwark:{label:'Bulwark',health:5,airJumps:0,dashFrames:9,dashCooldown:120,color:'#d4cead',trim:'#ffb56a'}
 };
+// Original seeded sprite-motion recipes; the terrain RNG is never consumed.
+const HERO_MOTION={
+ strider:{salt:0x42ae39d1,step:4,lift:5,accessory:5,idle:36,accents:['#f6c57f','#ffd5a1','#f4e1b5']},
+ skybound:{salt:0x1d7f0b29,step:5,lift:4,accessory:7,idle:44,accents:['#d7faff','#b5f0e9','#e5e0ff']},
+ bulwark:{salt:0x7cb1e253,step:6,lift:3,accessory:3,idle:52,accents:['#e8e1c4','#f4c38b','#e6d5aa']}
+};
+function generateHeroAnimation(seed,heroId){
+ if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||!Object.hasOwn(HERO_MOTION,heroId))throw Error('Invalid hero animation seed or class');
+ const recipe=HERO_MOTION[heroId],rng=random((seed^recipe.salt)>>>0);
+ return Object.freeze({heroId,stepPixels:recipe.step+Math.floor(rng()*3)-1,
+  lift:recipe.lift,accessory:recipe.accessory+Math.floor(rng()*3),
+  idleTicks:recipe.idle+Math.floor(rng()*9),idleOffset:Math.floor(rng()*60),
+  accent:recipe.accents[Math.floor(rng()*recipe.accents.length)]});
+}
+// Pure pose sampling; fixed simulation frames and actual travel determine the
+// animation. None of these offsets change the collision rectangle or physics.
+function sampleHeroPose(style,hero,frame){
+ if(!style||!Object.hasOwn(HERO_MOTION,style.heroId)||!hero)throw Error('Invalid hero animation style');
+ const t=Number.isFinite(frame)?Math.max(0,Math.floor(frame)):0;
+ const vx=Number.isFinite(hero.vx)?hero.vx:0,vy=Number.isFinite(hero.vy)?hero.vy:0;
+ const dash=hero.dashFrames>0,ground=hero.onGround===true;
+ const facing=(dash?hero.dashDir:hero.facing)===-1?-1:1;
+ const state=dash?'dash':hero.invuln>75?'hurt':!ground?(vy<0?'rise':'fall'):
+  hero.landTicks>0?'land':Math.abs(vx)>.08?'run':'idle';
+ const stride=Math.floor((Number.isFinite(hero.gait)?Math.max(0,hero.gait):0)/style.stepPixels)%8;
+ const wave=[0,1,2,1,0,-1,-2,-1][stride];
+ const idle=Math.floor((t+style.idleOffset)/Math.max(1,Math.floor(style.idleTicks/4)))%4;
+ const pose={state,facing,bob:0,lean:0,arm:0,footA:0,footB:0,
+  spread:0,accessory:0,blink:((t+style.idleOffset)%Math.max(60,style.idleTicks*3))<3};
+ if(state==='idle'){pose.bob=idle===1?1:0;pose.accessory=idle%2;}
+ if(state==='run'){
+  pose.bob=Math.abs(wave)===2?-1:0;pose.lean=1;pose.arm=wave;pose.spread=wave;
+  pose.footA=-Math.max(0,wave)*style.lift/2;pose.footB=-Math.max(0,-wave)*style.lift/2;
+  pose.footA=Math.round(pose.footA)||0;pose.footB=Math.round(pose.footB)||0;
+  pose.accessory=Math.abs(wave)+1;
+ }
+ if(state==='rise'){pose.bob=-1;pose.lean=1;pose.arm=-2;pose.footA=-5;pose.footB=-3;pose.accessory=3;}
+ if(state==='fall'){pose.arm=-3;pose.footA=-1;pose.footB=-3;pose.accessory=3;}
+ if(state==='land'){pose.bob=2;pose.arm=2;pose.spread=1;}
+ if(state==='dash'){pose.bob=1;pose.lean=3;pose.arm=3;pose.footA=-4;pose.footB=-1;pose.spread=2;pose.accessory=4;pose.blink=false;}
+ if(state==='hurt'){pose.lean=-2;pose.arm=-3;pose.footA=-3;pose.footB=-3;pose.accessory=2;pose.blink=true;}
+ return pose;
+}
 function heroLoadout(heroId){
+ if(!Object.hasOwn(HEROES,heroId))throw Error('Unknown hero class');
  const cfg=HEROES[heroId];
- if(!cfg)throw Error('Unknown hero class');
  return {heroClass:heroId,health:cfg.health,maxHealth:cfg.health,
   maxAirJumps:cfg.airJumps,airJumps:0,dashDuration:cfg.dashFrames,
   dashRecovery:cfg.dashCooldown};
@@ -687,7 +730,7 @@ function canJump(a,b,physics){
  }
  return false;
 }
-const api={followCamera,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
