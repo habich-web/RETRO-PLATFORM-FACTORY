@@ -344,7 +344,8 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const physics=Object.hasOwn(PROFILES,profile)?PROFILES[profile]:null,width=options.playerWidth??28,height=options.playerHeight??42;
  const maxFrames=options.maxFrames??100,dashFrames=options.dashFrames??0,dashSpeed=options.dashSpeed??11.5;
  const heroClass=options.heroClass??'strider';
- const aim=options.landingAim??'near';
+ const aim=options.landingAim??'near',skyHops=options.skyHops??0;
+ if(!Number.isInteger(skyHops)||skyHops<0||skyHops>4)return {ok:false,frames:0,reason:'Invalid platform transfer input'};
  if(!['near','center','far'].includes(aim)||!stage||!physics||!Object.hasOwn(HEROES,heroClass)||!Number.isFinite(stage.length)||stage.length<width||
     !validLandingSurface(from,stage.length)||!validLandingSurface(target,stage.length)||
     !validLandingList(stage.platforms,stage.length)||!validMovingMotion(stage.movingPlatforms,stage.length)||
@@ -366,6 +367,7 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
  const maxY=Math.max(from.y,target.y)+height+180;
  const surfaces=[...stage.platforms,...stage.movingPlatforms,...(stage.skyLedges||[]).filter(p=>p.timer>=0)];
  if(!surfaces.includes(target))surfaces.push(target);
+ const visitedSky=[];let nextJump=1;
  for(let frame=1;frame<=maxFrames;frame++){
   // Reuse the production carrier path, including the sinusoidal turning point.
   advanceMovingPlatforms(stage,hero,frame);
@@ -385,11 +387,14 @@ function simulatePlatformTransfer(stage,profile,from,target,options={}){
    hero.vx=axis?Math.max(-physics.maxSpeed,Math.min(physics.maxSpeed,hero.vx+axis*physics.accel)):hero.vx*physics.drag;
   }
   if(Math.abs(hero.vx)<.08)hero.vx=0;
-  advanceJumpAssist(hero,frame===1,physics.jump);
+  advanceJumpAssist(hero,frame===nextJump,physics.jump);
   const previousY=hero.y;
   hero.x=Math.max(0,Math.min(stage.length-width,hero.x+hero.vx));
   hero.vy=Math.min(16,hero.vy+physics.gravity);hero.y+=hero.vy;
   landOnPlatforms(hero,previousY,surfaces);
+  if(hero.onGround&&hero.support!==target&&visitedSky.length<skyHops&&(stage.skyLedges??[]).includes(hero.support)&&!visitedSky.includes(hero.support)&&!hero.jumpHeld){
+   visitedSky.push(hero.support);nextJump=frame+1;continue;
+  }
   if(hero.onGround)return {ok:hero.support===target,frames:frame,
    reason:hero.support===target?'Landed on target':'Landed on another surface',
    ...(options.landingDiagnostics===true?{landingSurface:hero.support===target?{kind:'target'}:
