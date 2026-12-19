@@ -691,7 +691,7 @@ function drawHeroSprite(hero,style,t){
   // while preserving the existing seeded flutter pose.
   paint(6+lean,1+top,15,3,cfg.trim);
   paint(8+lean,4+top,3,2,'#fff0c7');
-  paint(-scarf-3,23+top,scarf+5,2,accent);
+  paint(-(style.accessory+pose.accessory)-3,23+top,(style.accessory+pose.accessory)+5,2,accent);
  }
  if(style.heroId==='skybound'){
   // Layered feather tips and a bright chest clasp distinguish the aerial hero.
