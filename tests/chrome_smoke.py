@@ -5,6 +5,8 @@ playthrough or aesthetic QA. No Python packages or screenshots from a mock.
 """
 from pathlib import Path
 import json
+import base64
+import struct
 import re
 import shutil
 import subprocess
@@ -174,3 +176,190 @@ with tempfile.TemporaryDirectory() as tmp:
             sys.exit(f"FAIL: standalone file startup: {theme}")
     (OUT / "standalone-startup.json").write_text(json.dumps({"file_url": True, "external_generator": False, "themes_passed": 3}), encoding="utf-8")
     print("PASS: isolated standalone HTML startup across all three biomes")
+
+# Actual Canvas rendering of all generated sprite poses; this gallery is
+# explicitly a QA contact sheet, not a gameplay screenshot or playthrough.
+animation_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='animation-result';document.body.append(report);
+ try {
+  paused=true;camera=0;
+  const classes=['strider','skybound','bulwark'];
+  const variants=[['idle',{vx:0}],['run',{vx:3}],['rise',{onGround:false,vy:-6}],
+   ['fall',{onGround:false,vy:6}],['land',{landTicks:5}],['dash',{dashFrames:4,dashDir:1}],['hurt',{invuln:85}]];
+  const rows=[];
+  draw=()=>{
+   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#191932';ctx.fillRect(0,0,W,H);
+   ctx.font='bold 18px monospace';ctx.fillStyle='#e2def3';ctx.fillText('SEEDED HERO ANIMATION | QA POSE CONTACT SHEET',20,30);
+   for(let r=0;r<classes.length;r++){
+    const id=classes[r],style=PlatformFactory.generateHeroAnimation(18484,id);
+    ctx.font='13px monospace';ctx.fillStyle='#d5cfed';ctx.fillText(id.toUpperCase(),18,82+r*145);
+    for(let c=0;c<variants.length;c++){
+     const [label,data]=variants[c];
+     const sample={x:0,y:0,w:28,h:42,heroClass:id,maxAirJumps:PlatformFactory.HEROES[id].airJumps,
+      airJumps:0,vx:0,vy:0,onGround:true,dashFrames:0,dashDir:1,invuln:0,landTicks:0,
+      facing:1,gait:style.stepPixels*2,...data};
+     const pose=PlatformFactory.sampleHeroPose(style,sample,20);
+     if(pose.state!==label)throw Error(id+' '+label+' returned '+pose.state);
+     const x=140+c*115,y=85+r*145;
+     ctx.fillStyle='#292949';ctx.fillRect(x-30,y-15,103,112);
+     ctx.save();ctx.translate(x,y);ctx.scale(2,2);drawHeroSprite(sample,style,20);ctx.restore();
+     ctx.fillStyle='#d5cfed';ctx.font='12px monospace';ctx.fillText(label,x-8,y+96);
+    }
+   }
+  };
+  draw();
+  for(let r=0;r<classes.length;r++){
+   const distinct=new Set();
+   for(let c=0;c<variants.length;c++){
+    const x=140+c*115,y=85+r*145;
+    // Analyze the actual pixels in the sprite region (not the label).
+    const rgba=ctx.getImageData(x-25,y-10,94,94).data;
+    let colored=0,hash=2166136261;const colors=new Set();
+    for(let i=0;i<rgba.length;i+=4){
+     const red=rgba[i],green=rgba[i+1],blue=rgba[i+2];
+     if(red!==41||green!==41||blue!==73){colored++;colors.add((red<<16)|(green<<8)|blue);}
+     hash=Math.imul(hash^red,16777619);hash=Math.imul(hash^green,16777619);hash=Math.imul(hash^blue,16777619);
+    }
+    if(colored<350||colors.size<4)throw Error(classes[r]+' '+variants[c][0]+' blank or incomplete sprite');
+    distinct.add(hash>>>0);rows.push({hero:classes[r],state:variants[c][0],coloredPixels:colored,colors:colors.size,signature:hash>>>0});
+   }
+   if(distinct.size!==variants.length)throw Error(classes[r]+' repeated visual poses');
+  }
+  report.textContent=JSON.stringify({poses:rows,png:canvas.toDataURL('image/png').split(',')[1]});
+ }catch(error){report.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "animation-gallery.html"
+    shutil.copyfile(ROOT / "generator.js", page.parent / "generator.js")
+    page.write_text((ROOT / "index.html").read_text(encoding="utf-8").replace("</html>", animation_probe+"</html>"), encoding="utf-8")
+    dom = run(["--dump-dom"], page.as_uri()).stdout
+    match = re.search(r'<pre id="animation-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith("{"):
+        sys.exit("FAIL: animation matrix: "+(match[1] if match else "missing result"))
+    result = json.loads(match[1])
+    poses = result["poses"]
+    if len({(p["hero"],p["state"]) for p in poses}) != 21 or any(p["coloredPixels"]<350 or p["colors"]<4 for p in poses):
+        sys.exit("FAIL: incomplete character animation pixel matrix")
+    for hero in ("strider","skybound","bulwark"):
+        if len({p["signature"] for p in poses if p["hero"]==hero})!=7:
+            sys.exit("FAIL: duplicate rendered character poses")
+    # Export the exact Canvas pixels verified in this browser process. A
+    # compact pixel-art PNG can be smaller than a normal gameplay screenshot.
+    png=base64.b64decode(result["png"],validate=True)
+    if len(png)<33 or png[:8]!=b"\x89PNG\r\n\x1a\n" or png[12:16]!=b"IHDR" or struct.unpack(">II",png[16:24])!=(960,540):
+        sys.exit("FAIL: verified Canvas gallery PNG encoding/dimensions")
+    (OUT / "hero-animation-gallery.png").write_bytes(png)
+    (OUT / "hero-animation-matrix.json").write_text(json.dumps(poses,indent=2),encoding="utf-8")
+    print(f"PASS: real Chrome Canvas pixel gallery of 21 distinct hero poses ({len(png)} bytes)")
+
+# Render the real enemy painter on the actual Chrome Canvas at three poses.
+# Assert color-independent silhouettes, bounded sprite pixels and changing poses;
+# export the exact tested canvas instead of relying on window-scroll screenshots.
+enemy_gallery = r"""
+<script>
+(() => {
+ const report = document.createElement('pre');
+ report.id = 'enemy-gallery-result';
+ document.body.append(report);
+ try {
+  camera=0;ctx.fillStyle='#192037';ctx.fillRect(0,0,W,H);
+  const palette=PlatformFactory.THEMES.forest, results=[];
+  for(const [row,kind] of ['runner','hopper','glider'].entries()){
+   const signatures=[];
+   for(let col=0;col<3;col++){
+    const x=70+col*290,y=75+row*150;
+    const e={kind,x,y,originY:y+(kind==='hopper'?col*17:0),phase:.35,dir:1};
+    if(kind==='runner')e.x+=col*8;
+    drawEnemySprite(e,palette,col*7);
+    const pixels=ctx.getImageData(x-16,y-14,84,56).data;
+    let painted=0,signature='';
+    for(let i=0;i<pixels.length;i+=4){
+     const visible=pixels[i]!==25||pixels[i+1]!==32||pixels[i+2]!==55;
+     if(visible)painted++;
+     signature+=visible?'1':'0';
+    }
+    if(painted<250||painted>2000)throw Error(kind+' invalid sprite pixels '+painted);
+    signatures.push(signature);
+    results.push({kind,pose:col,painted});
+   }
+   if(new Set(signatures).size<2)throw Error(kind+' animation did not change');
+  }
+  report.textContent=JSON.stringify({results,png:document.querySelector('#game').toDataURL('image/png').split(',')[1]});
+ }catch(error){report.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'enemy-gallery.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    page.write_text((ROOT / 'index.html').read_text(encoding='utf-8').replace('</html>', enemy_gallery + '</html>'), encoding='utf-8')
+    dom = run(['--dump-dom'], page.as_uri()).stdout
+    match = re.search(r'<pre id="enemy-gallery-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('{'):
+        sys.exit('FAIL: Chrome enemy gallery: ' + (match[1][:500] if match else 'missing result'))
+    gallery = json.loads(match[1])
+    if len(gallery['results']) != 9:
+        sys.exit('FAIL: incomplete enemy pose matrix')
+    png = base64.b64decode(gallery.pop('png'), validate=True)
+    if png[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', png[16:24]) != (960, 540):
+        sys.exit('FAIL: enemy Canvas PNG format/dimensions')
+    (OUT / 'enemy-poses.png').write_bytes(png)
+    (OUT / 'enemy-poses.json').write_text(json.dumps(gallery, indent=2))
+    print('PASS: Chrome Canvas enemy silhouette and motion, 9 pose samples')
+
+# Real Chrome verifies the exact boss-art Canvas and exports its pixels.
+boss_gallery = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='boss-gallery-result';document.body.append(report);
+ try {
+  paused=true;camera=0;ctx.globalAlpha=1;ctx.fillStyle='#192037';ctx.fillRect(0,0,W,H);
+  const rows=[];
+  for(const [row,variant] of ['forest','ember','twilight'].entries()){
+   const signatures=new Set(), recipe=bossArtRecipe(18484,variant);
+   for(const [col,state] of ['patrol','windup','release','hurt'].entries()){
+    const x=85+col*225,y=65+row*155;
+    const e={variant,x,y,w:56,h:58,health:3,maxHealth:3,hitCooldown:0,attackTimer:0,shots:[]};
+    if(state==='windup')e.attackTimer=145;
+    if(state==='release')e.shots=[{x:x-7}];
+    if(state==='hurt'){e.health=2;e.hitCooldown=15;}
+    if(bossVisualPose(e,20,recipe).state!==state)throw Error('wrong pose '+variant+' '+state);
+    drawBossSprite(e,20,recipe);
+    const rgba=ctx.getImageData(x-28,y-22,112,86).data;
+    let painted=0,hash=2166136261;const colors=new Set();
+    for(let i=0;i<rgba.length;i+=4){
+     const red=rgba[i],green=rgba[i+1],blue=rgba[i+2];
+     if(red!==25||green!==32||blue!==55){painted++;colors.add((red<<16)|(green<<8)|blue);}
+     hash=Math.imul(hash^red,16777619);hash=Math.imul(hash^green,16777619);hash=Math.imul(hash^blue,16777619);
+    }
+    if(painted<1000||colors.size<4)throw Error('incomplete boss '+variant+' '+state);
+    signatures.add(hash>>>0);rows.push({variant,state,painted,colors:colors.size,signature:hash>>>0});
+   }
+   if(signatures.size!==4)throw Error('boss pose repeats '+variant);
+  }
+  report.textContent=JSON.stringify({poses:rows,png:document.querySelector('#game').toDataURL('image/png').split(',')[1]});
+ }catch(error){report.textContent=String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'boss-gallery.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    page.write_text((ROOT / 'index.html').read_text(encoding='utf-8').replace('</html>', boss_gallery + '</html>'), encoding='utf-8')
+    dom = run(['--dump-dom'], page.as_uri()).stdout
+    match = re.search(r'<pre id="boss-gallery-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('{'):
+        sys.exit('FAIL: Chrome boss gallery: ' + (match[1][:500] if match else 'missing result'))
+    gallery = json.loads(match[1])
+    if len({(p['variant'],p['state']) for p in gallery['poses']}) != 12:
+        sys.exit('FAIL: incomplete boss pose gallery')
+    png = base64.b64decode(gallery.pop('png'), validate=True)
+    if png[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', png[16:24]) != (960,540):
+        sys.exit('FAIL: boss Canvas PNG format/dimensions')
+    (OUT / 'boss-poses.png').write_bytes(png)
+    (OUT / 'boss-poses.json').write_text(json.dumps(gallery, indent=2))
+    print('PASS: Chrome Canvas gallery of 12 distinct boss poses')
