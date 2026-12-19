@@ -90,4 +90,24 @@ function aimEvidence(stage,revision){
  }
  return {...baseline,aimTrials};
 }
-module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence};
+// Explore actual intercepted surfaces, including static and moving platforms.
+function surfaceRouteEvidence(stage,revision){
+ const baseline=aimEvidence(stage,revision),surfaceTrials=[];
+ for(const route of baseline.routes.filter(r=>!r.reached&&!baseline.trials.some(t=>t.from===r.from&&t.to===r.to&&t.reached)&&!baseline.aimTrials.some(t=>t.from===r.from&&t.to===r.to&&t.reached))){
+  const copy=structuredClone(stage),target=copy.platforms[route.to],seen=new Set(['static:'+route.from]),via=[];
+  let source=copy.platforms[route.from],reached=false,frames=0,reason='';
+  for(let hop=0;hop<6;hop++){
+   const result=simulatePlatformTransfer(copy,copy.profile,source,target,{landingDiagnostics:true});
+   frames+=result.frames;reason=result.reason;
+   if(result.ok){reached=true;break;}
+   const land=result.landingSurface;
+   const list=land?.kind==='sky'?copy.skyLedges:land?.kind==='static'?copy.platforms:land?.kind==='moving'?copy.movingPlatforms:null;
+   const key=land?.kind+':'+land?.index;
+   if(!list||!list[land.index]||seen.has(key)||hop===5)break;
+   seen.add(key);via.push({kind:land.kind,index:land.index});source=list[land.index];
+  }
+  surfaceTrials.push({from:route.from,to:route.to,via,reached,frames,reason});
+ }
+ return {...baseline,surfaceTrials};
+}
+module.exports={transferEvidence,skyRouteEvidence,multiHopEvidence,strategyEvidence,aimEvidence,surfaceRouteEvidence};

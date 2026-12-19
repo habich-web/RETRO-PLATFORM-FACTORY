@@ -138,3 +138,5 @@ require('./agqe_multihop.test.cjs');
 require('./agqe_strategies.test.cjs');
 
 require('./agqe_aim.test.cjs');
+
+require('./agqe_surface_routes.test.cjs');
