@@ -45,6 +45,14 @@ kbd{background:#343053;padding:2px 6px;border-radius:3px}
 @media(pointer:coarse){.touch-controls.legacy{display:none}}
 
 @media(pointer:coarse){.touch-controls.modern,.touch-controls.legacy{display:none}.touch-controls.selected{display:flex}}
+/* Cabinet-style presentation, without changing canvas coordinates or input. */
+main{padding:clamp(8px,2vw,20px);background:#1b1933;border:1px solid #62557f;border-radius:10px}
+.toolbar{padding:10px;background:#211e39;border:1px solid #51466e;border-radius:6px}
+h2{color:#fff1c8;text-shadow:2px 2px #513c78}
+button:disabled{opacity:.55;cursor:not-allowed}
+#status{padding:8px 10px;background:#24213b;border-left:3px solid #ffdd97;overflow-wrap:anywhere}
+kbd{border:1px solid #81739e}
+@media(max-width:660px){body{padding:4px}main{padding:6px}.toolbar{padding:6px;gap:6px}}
 </style>
 
 <main>
