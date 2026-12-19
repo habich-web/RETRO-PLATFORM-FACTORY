@@ -285,7 +285,7 @@ jobs:
 
 
           def evaluate(get, repo, number, solo=False, standing=False):
-              standing = standing and solo
+              standing = standing and solo and repo == "habich-web/RETRO-PLATFORM-FACTORY"
               root = f"repos/{repo}"
               required = REQUIRED[repo.split("/")[1]]
               pr = get(f"{root}/pulls/{number}")
@@ -307,6 +307,8 @@ jobs:
                   paths = (file["filename"], file.get("previous_filename") or "")
                   if any(p.startswith((".github/workflows/", ".github/actions/")) or p in SENSITIVE for p in paths):
                       return None, "workflow or merge policy changes require manual merge"
+              if standing and not any(f["filename"] in ("generator.js", "index.html", "PLAY_GAME.html") for f in files):
+                  return None, "standing authorization requires functional source changes"
               if solo and not solo_scope_review(repo, files):
                   return None, "solo automated scope review failed; owner review required"
               reviews = pages(get, f"{root}/pulls/{number}/reviews")
