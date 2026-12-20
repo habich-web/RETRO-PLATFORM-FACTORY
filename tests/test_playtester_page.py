@@ -40,6 +40,16 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener", source)
         self.assertIn('function releaseCode(code)', source)
 
+    def test_touch_controls_release_held_input_on_pointer_cancellation(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        cancel_events = "['pointerup','pointercancel','lostpointercapture']"
+        self.assertEqual(source.count(cancel_events), 3)
+        self.assertIn('modernHold(e.pointerId,null);stickPointer=null;', source)
+        self.assertIn("type!=='pointerup'", source)
+        self.assertIn('pointerCodes.delete(e.pointerId);releaseCode(key);', source)
+        self.assertIn('function cancelTouchInput()', source)
+        self.assertIn('resetModern();pendingSwipe=0;pendingTap=false;', source)
+
     def test_rejects_missing_or_ambiguous_startup_marker(self):
         for source in ('<script></script></html>',STARTUP+STARTUP):
             with self.subTest(source=source):
