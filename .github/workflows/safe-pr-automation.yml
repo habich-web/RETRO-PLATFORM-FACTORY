@@ -35,6 +35,7 @@ jobs:
           """Fail-closed, exact-head and exact-base automatic integration."""
           import json
           import os
+import re
           import subprocess
           import sys
           from urllib.parse import quote
@@ -283,12 +284,32 @@ jobs:
               return True
 
 
-          def evaluate(get, repo, number, solo=False):
+          def source_task_requires_human(get, root, pr):
+    """Block auto-merge when the originating task requires owner review."""
+    refs = set(re.findall(r"(?i)\bissue[-/](\d+)\b", pr.get("head", {}).get("ref", "")))
+    refs.update(re.findall(r"(?i)\b#(\d+)\b", pr.get("body") or ""))
+    for number in refs:
+        try:
+            source = get(f"{root}/issues/{number}")
+        except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
+            return True
+        labels = {item.get("name") for item in source.get("labels", [])}
+        if labels & BLOCKING:
+            return True
+        body = (source.get("body") or "").casefold()
+        if ("review-only" in body or "never merge automatically" in body
+                or "never push to main or merge automatically" in body):
+            return True
+    return False
+
+def evaluate(get, repo, number, solo=False):
               root = f"repos/{repo}"
               required = REQUIRED[repo.split("/")[1]]
               pr = get(f"{root}/pulls/{number}")
               if not ready(pr, repo):
                   return None, "not opted in, blocked, draft or not clean"
+              if source_task_requires_human(get, root, pr):
+                  return None, "originating task requires human review"
               branch = get(f"{root}/branches/main")
               if not protected_main(branch, required) or (solo and not source_bound_checks(branch, required)):
                   return None, "main protection or required status checks not verified"
