@@ -267,3 +267,14 @@ for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
  assert.equal(require('../generator.js').stepDash(hero),false);
  assert.equal(hero.dashCooldown,0);
 }
+
+// Reject undeclared and coerced enemy movement profiles without mutation.
+{
+ const moveEnemy=require('../generator.js').advanceEnemy;
+ for(const profile of ['constructor','toString','__proto__','unknown',null,['precision'],{}]){
+  const enemy={kind:'runner',x:10,min:0,max:100,dir:1};
+  const before={...enemy};
+  assert.equal(moveEnemy(enemy,1,profile),false);
+  assert.deepEqual(enemy,before);
+ }
+}
