@@ -70,6 +70,29 @@ function boot(reducedMotion=false,query=''){
  assert.equal(left.hasPointerCapture(17),false,'Backgrounding releases the captured touch pointer');
 }
 
+// Hidden tabs must not acquire new touch pointers or queue actions.
+{
+ const mobile=boot();
+ mobile.read('document.hidden=true');
+ mobile.events.get('document:visibilitychange')();
+ const stick=mobile.nodes.get('#mobile-stick'),action=mobile.nodes.get('#mobile-action');
+ stick.fire('pointerdown',{pointerId:21,clientX:10,clientY:10});
+ stick.fire('pointermove',{pointerId:21,clientX:60,clientY:10});
+ action.fire('pointerdown',{pointerId:22,clientX:10,clientY:10});
+ action.fire('pointermove',{pointerId:22,clientX:60,clientY:10});
+ action.fire('pointerup',{pointerId:22});
+ mobile.touch[1].fire('pointerdown',{pointerId:23});
+ assert.equal(mobile.read('stickPointer'),null);
+ assert.equal(mobile.read('actionPointer'),null);
+ assert.equal(mobile.read('keys.size'),0);
+ assert.equal(mobile.read('pointerCodes.size'),0);
+ assert.equal(mobile.read('pendingTap'),false);
+ assert.equal(mobile.read('pendingSwipe'),0);
+ assert.equal(stick.hasPointerCapture(21),false);
+ assert.equal(action.hasPointerCapture(22),false);
+ assert.equal(mobile.touch[1].hasPointerCapture(23),false);
+}
+
 // Background/resume must preserve one RAF chain, clear held input and require explicit resume.
 {
  const resumed=boot();
