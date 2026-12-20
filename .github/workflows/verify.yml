@@ -1,7 +1,7 @@
 name: Platform prototype checks
 on:
   push:
-    branches: [main]
+    branches: [main, 'multi-agent/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
