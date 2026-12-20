@@ -103,6 +103,7 @@ function campaignStageTheme(firstTheme,index){
 function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
 // Input grace windows keep late and early jump presses responsive at 60 FPS.
 function advanceJumpAssist(hero,jump,impulse){
+ if(!hero||!Number.isFinite(impulse)||impulse<=0)return false;
  if(hero.onGround)hero.coyoteFrames=6;
  else hero.coyoteFrames=Math.max(0,(hero.coyoteFrames||0)-1);
  if(jump&&!hero.jumpHeld)hero.jumpBufferFrames=7;
