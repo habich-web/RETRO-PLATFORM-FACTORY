@@ -1,5 +1,7 @@
 name: Fast platform feedback
 on:
+  push:
+    branches: ['multi-agent/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
