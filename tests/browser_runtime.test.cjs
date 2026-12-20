@@ -256,6 +256,29 @@ assert.equal(restore.read('won'),false);
  timing.read('saveBest(10)');
  assert.equal(timing.storage.get(key),'10');
 }
+// Storage corruption or denial must not prevent a playable fresh session.
+for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),version:999}), JSON.stringify({...JSON.parse(checkpoint),level:99}), JSON.stringify({...JSON.parse(checkpoint),rootSeed:-1}),JSON.stringify({...JSON.parse(checkpoint),health:999}),JSON.stringify({...JSON.parse(checkpoint),stats:{...JSON.parse(checkpoint).stats,frames:0.5}}),JSON.stringify({...JSON.parse(checkpoint),profile:'constructor'})]){
+ const fresh=boot();
+ fresh.storage.set('platform-v07-campaign-checkpoint',raw);
+ const seedBefore=fresh.read('seed');
+ assert.equal(fresh.read('resumeCampaign()'),false);
+ assert.equal(fresh.read('seed'),seedBefore);
+ assert.equal(fresh.storage.get('platform-v07-campaign-checkpoint'),raw);
+ fresh.frames(60,3);
+ assert.ok(fresh.read('elapsedFrames')>0);
+}
+{
+ const denied=boot();
+ denied.read("localStorage.getItem=()=>{throw new Error('storage denied')};localStorage.setItem=()=>{window.writeAttempts=(window.writeAttempts||0)+1;throw new Error('quota exceeded')}");
+ assert.equal(denied.read('resumeCampaign()'),false);
+ assert.equal(denied.read('campaignCount'),3);
+ assert.equal(denied.read('campaignLevel'),0);
+ denied.read('window.writeAttempts=0');
+ denied.read('saveCampaignCheckpoint()');
+ assert.equal(denied.read('window.writeAttempts'),1,'Checkpoint must attempt storage even when quota is exhausted');
+ denied.frames(60,3);
+ assert.ok(denied.read('elapsedFrames')>0);
+}
 const single=boot();
 single.nodes.get('#mode').value='single';
 single.nodes.get('#mode').fire('change');
