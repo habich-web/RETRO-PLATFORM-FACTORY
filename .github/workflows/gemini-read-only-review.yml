@@ -10,7 +10,7 @@ permissions:
   pull-requests: read
 jobs:
   review:
-    if: github.actor == github.repository_owner
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -38,7 +38,7 @@ jobs:
           for item in files:
               for name in (item["filename"],item.get("previous_filename","")):
                   if not name: continue
-                  if name.startswith(".") or not name.endswith((".js",".html",".css",".py",".md")):
+                  if any(part.startswith(".") for part in name.split("/")) or not name.endswith((".js",".html",".css",".py",".md")):
                       raise SystemExit("File outside pilot review scope")
               if "patch" not in item: raise SystemExit("Missing textual patch")
           patch=gh(path,"-H","Accept: application/vnd.github.v3.diff")
