@@ -26,6 +26,14 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertEqual(page.replace('\n'+policy+'\n'+probe+'\n', '', 1),source,
                          'QA insertion must not modify the ordinary game source')
 
+    def test_hidden_tab_scheduler_has_single_pending_frame(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        self.assertIn('if(!document.hidden&&animationFrameId===0)', source)
+        self.assertIn('animationFrameId=requestAnimationFrame(tick)', source)
+        self.assertIn('animationFrameId=0;\n if(document.hidden)', source)
+        self.assertIn('cancelAnimationFrame(animationFrameId);animationFrameId=0;', source)
+        self.assertIn('}else{clock.reset();scheduleTick();}', source)
+
     def test_rejects_missing_or_ambiguous_startup_marker(self):
         for source in ('<script></script></html>',STARTUP+STARTUP):
             with self.subTest(source=source):
