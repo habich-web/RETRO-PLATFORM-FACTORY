@@ -246,3 +246,14 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Only declared movement profiles are valid, including for enemy updates.
+{
+ const moveEnemy=require('../generator.js').advanceEnemy;
+ for(const profile of ['constructor','toString','__proto__','unknown']){
+  const enemy={kind:'runner',x:10,min:0,max:100,dir:1};
+  const before={...enemy};
+  assert.equal(moveEnemy(enemy,1,profile),false);
+  assert.deepEqual(enemy,before);
+ }
+}
