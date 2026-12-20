@@ -18,7 +18,6 @@ if match is None:
     raise RuntimeError("Could not extract inline safe-merge Python gate")
 body = match.group(1)
 gate = {"__name__": "safe_merge_gate"}
-gate = {"__name__": "safe_merge_gate"}
 exec(compile(textwrap.dedent(body), str(workflow), "exec"), gate)
 
 
