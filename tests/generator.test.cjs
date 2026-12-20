@@ -26,6 +26,15 @@ assert.deepEqual(visualA.shards,visualOther.shards,'visual decoration stream mus
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
+// Invalid jump impulses must be rejected before coyote/buffer/held state changes.
+assert.equal(advanceJumpAssist(null,true,13),false,'Missing hero is rejected');
+for(const impulse of [NaN,Infinity,-Infinity,0,-1]){
+ const hero={onGround:true,jumpHeld:false,vy:4,coyoteFrames:2,jumpBufferFrames:3,
+  x:80,y:120,animation:7,customState:'preserved'};
+ const before={...hero};
+ assert.equal(advanceJumpAssist(hero,true,impulse),false,'Invalid jump impulse is rejected');
+ assert.deepEqual(hero,before,'Invalid impulse must not mutate any hero field');
+}
 // Coyote time allows a late jump after walking off a platform.
 const walker={onGround:true,jumpHeld:false,vy:0,coyoteFrames:0,jumpBufferFrames:0};
 assert.equal(advanceJumpAssist(walker,false,13),false);
