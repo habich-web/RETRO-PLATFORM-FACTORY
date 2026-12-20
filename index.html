@@ -1049,6 +1049,7 @@ window.addEventListener('keydown',e=>{
  else {keyboardCodes.add(e.code);keys.add(e.code);}
 });
 window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
+window.addEventListener('resize',()=>{cancelTouchInput();});
 window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(!paused&&!won)togglePause(true);}});
 document.querySelector('#generate').addEventListener('click',()=>reset());
