@@ -30,6 +30,8 @@ assert.throws(()=>generate(5,'unknown'),/Unknown/);
 const invalidAirJumpStates=[
  {name:'negative airJumps',hero:{...heroLoadout('skybound'),onGround:false,airJumps:-1,coyoteFrames:0,vy:4,jumpBufferFrames:3}},
  {name:'negative maxAirJumps',hero:{...heroLoadout('skybound'),onGround:false,maxAirJumps:-1,coyoteFrames:0,vy:4,jumpBufferFrames:3}},
+ {name:'fractional airJumps',hero:{...heroLoadout('skybound'),onGround:false,airJumps:.5,coyoteFrames:0,vy:4,jumpBufferFrames:3}},
+ {name:'fractional maxAirJumps',hero:{...heroLoadout('skybound'),onGround:false,maxAirJumps:1.5,coyoteFrames:0,vy:4,jumpBufferFrames:3}},
  {name:'NaN coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:NaN,vy:4,jumpBufferFrames:3}},
  {name:'positive infinite coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:Infinity,vy:4,jumpBufferFrames:3}},
  {name:'negative infinite coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:-Infinity,vy:4,jumpBufferFrames:3}},
@@ -47,7 +49,7 @@ assert.equal(airborneJump(skybound,true,13),true);
 assert.equal(skybound.airJumps,1);
 assert.equal(skybound.vy,-13*.84);
 assert.equal(skybound.jumpBufferFrames,0);
-const exhaustedSkybound={...heroLoadout('skybound'),onGround:false,coyoteFrames:0,vy:5,jumpBufferFrames:2};
+const exhaustedSkybound={...heroLoadout('skybound'),onGround:false,airJumps:1,coyoteFrames:0,vy:5,jumpBufferFrames:2};
 const exhaustedSnapshot=structuredClone(exhaustedSkybound);
 assert.equal(airborneJump(exhaustedSkybound,true,13),false);
 assert.deepEqual(exhaustedSkybound,exhaustedSnapshot);
