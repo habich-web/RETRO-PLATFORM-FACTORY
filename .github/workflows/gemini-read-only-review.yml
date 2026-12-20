@@ -33,6 +33,8 @@ jobs:
           if pr["state"]!="open" or pr["head"]["repo"]["full_name"]!=repo or pr["user"]["login"]!=repo.split("/")[0]:
               raise SystemExit("Only owner-authored same-repository open PRs allowed")
           sha=pr["head"]["sha"]
+          if pr["base"]["ref"]!="main" or pr.get("draft"): raise SystemExit("Only ready PRs targeting main are eligible")
+          base_sha=pr["base"]["sha"]
           if pr["changed_files"]>10 or pr["additions"]+pr["deletions"]>500: raise SystemExit("Patch exceeds review budget")
           files=json.loads(gh(path+"/files?per_page=100"))
           if len(files)!=pr["changed_files"]: raise SystemExit("Incomplete file list")
@@ -45,7 +47,7 @@ jobs:
               lines=item["patch"].splitlines()
               if sum(line.startswith("+") for line in lines)!=item["additions"] or sum(line.startswith("-") for line in lines)!=item["deletions"]: raise SystemExit("Incomplete textual patch")
           patch=json.dumps([{"filename":item["filename"],"patch":item["patch"]} for item in files],ensure_ascii=False).encode("utf-8")
-          if json.loads(gh(path))["head"]["sha"]!=sha: raise SystemExit("PR changed before review")
+          if any(json.loads(gh(path))[side]["sha"]!=expected for side,expected in (("head",sha),("base",base_sha))): raise SystemExit("PR changed before review")
           if len(patch)>40000: raise SystemExit("Patch exceeds byte budget")
           key=os.environ.get("GEMINI_API_KEY")
           if not key: raise SystemExit("Missing review credential")
@@ -60,7 +62,7 @@ jobs:
               verdict=json.loads(candidate["content"]["parts"][0]["text"])["verdict"]
           except Exception:
               raise SystemExit("Review unavailable or invalid response")
-          if json.loads(gh(path))["head"]["sha"]!=sha: raise SystemExit("PR changed during review")
+          if any(json.loads(gh(path))[side]["sha"]!=expected for side,expected in (("head",sha),("base",base_sha))): raise SystemExit("PR changed during review")
           if verdict!="PASS": raise SystemExit("Review blocked or uncertain")
           print("Advisory AI review PASS for "+sha)
           PY
