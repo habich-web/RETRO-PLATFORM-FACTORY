@@ -249,6 +249,12 @@ assert.equal(restore.read('won'),false);
  assert.equal(timing.read('bestTime'),12.5);
  timing.read('saveBest(15)');
  assert.equal(timing.read('bestTime'),12.5);
+ const key=timing.read('bestKey()');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(NaN)');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(10)');
+ assert.equal(timing.storage.get(key),'10');
 }
 const single=boot();
 single.nodes.get('#mode').value='single';
