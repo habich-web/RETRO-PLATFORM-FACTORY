@@ -239,7 +239,7 @@ assert.equal(restore.read('rootSeed'),123456);
 assert.equal(restore.read('world.theme'),'ember');
 assert.equal(restore.read('won'),false);
 // Storage corruption or denial must not prevent a playable fresh session.
-for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),version:999}), JSON.stringify({...JSON.parse(checkpoint),level:99}), JSON.stringify({...JSON.parse(checkpoint),rootSeed:-1})]){
+for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),version:999}), JSON.stringify({...JSON.parse(checkpoint),level:99}), JSON.stringify({...JSON.parse(checkpoint),rootSeed:-1}),JSON.stringify({...JSON.parse(checkpoint),health:999}),JSON.stringify({...JSON.parse(checkpoint),stats:{...JSON.parse(checkpoint).stats,frames:0.5}}),JSON.stringify({...JSON.parse(checkpoint),profile:'constructor'})]){
  const fresh=boot();
  fresh.storage.set('platform-v07-campaign-checkpoint',raw);
  const seedBefore=fresh.read('seed');
