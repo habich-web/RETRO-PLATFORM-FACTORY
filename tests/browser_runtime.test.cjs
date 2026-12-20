@@ -238,6 +238,25 @@ assert.equal(restore.read('campaignLevel'),1,'A fresh tab must resume at saved s
 assert.equal(restore.read('rootSeed'),123456);
 assert.equal(restore.read('world.theme'),'ember');
 assert.equal(restore.read('won'),false);
+// Storage corruption or denial must not prevent a playable fresh session.
+for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),version:999}), JSON.stringify({...JSON.parse(checkpoint),level:99}), JSON.stringify({...JSON.parse(checkpoint),rootSeed:-1})]){
+ const fresh=boot();
+ fresh.storage.set('platform-v07-campaign-checkpoint',raw);
+ const seedBefore=fresh.read('seed');
+ assert.equal(fresh.read('resumeCampaign()'),false);
+ assert.equal(fresh.read('seed'),seedBefore);
+ assert.equal(fresh.storage.get('platform-v07-campaign-checkpoint'),raw);
+ fresh.frames(60,3);
+ assert.ok(fresh.read('elapsedFrames')>0);
+}
+{
+ const denied=boot();
+ denied.read("localStorage.getItem=()=>{throw new Error('storage denied')};localStorage.setItem=()=>{throw new Error('quota exceeded')}");
+ assert.equal(denied.read('resumeCampaign()'),false);
+ denied.read('saveCampaignCheckpoint()');
+ denied.frames(60,3);
+ assert.ok(denied.read('elapsedFrames')>0);
+}
 const single=boot();
 single.nodes.get('#mode').value='single';
 single.nodes.get('#mode').fire('change');
