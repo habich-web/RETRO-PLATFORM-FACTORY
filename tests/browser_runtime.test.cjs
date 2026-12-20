@@ -35,7 +35,7 @@ function boot(reducedMotion=false,query=''){
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;return n;
  });
- let nextFrame=null;
+ let nextFrame=null,frameRequests=0;
  const window={location:{search:query},setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
@@ -44,7 +44,7 @@ function boot(reducedMotion=false,query=''){
   addEventListener:(name,fn)=>events.set('document:'+name,fn)
  };
  const sandbox={window,document,PlatformFactory,Date,Math,console,
-  requestAnimationFrame(fn){nextFrame=fn},
+  requestAnimationFrame(fn){frameRequests++;nextFrame=fn},
   localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,val)=>storage.set(key,val)}
  };
  vm.createContext(sandbox);vm.runInContext(inline[1],sandbox,{filename:'index.html'});
@@ -52,11 +52,44 @@ function boot(reducedMotion=false,query=''){
  let time=0;
  function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;nextFrame(time)}}
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
- return {read,frames,key,events,nodes,touch,storage};
+ return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests}};
 }
 // Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
 {
- const game=boot();
+ // Backgrounding must also cancel captured legacy touch buttons and release their pointer ownership.
+{
+ const mobile=boot();
+ const left=mobile.touch.find(button=>button.dataset.key==='ArrowLeft');
+ left.fire('pointerdown',{pointerId:17});
+ assert.ok(mobile.read("keys.has('ArrowLeft')"),'Touch press must activate its movement key');
+ assert.ok(left.hasPointerCapture(17),'Touch button must capture its active pointer');
+ mobile.read('document.hidden=true');
+ mobile.events.get('document:visibilitychange')();
+ assert.equal(mobile.read('pointerCodes.size'),0,'Backgrounding clears touch pointer ownership');
+ assert.equal(mobile.read('keys.size'),0,'Backgrounding clears the held touch movement key');
+ assert.equal(left.hasPointerCapture(17),false,'Backgrounding releases the captured touch pointer');
+}
+
+// Background/resume must preserve one RAF chain, clear held input and require explicit resume.
+{
+ const resumed=boot();
+ assert.equal(resumed.frameRequests,1,'Startup creates exactly one animation-frame chain');
+ resumed.key('ArrowRight');
+ resumed.read('document.hidden=true');
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.read('keys.size'),0,'Backgrounding clears held controls');
+ assert.equal(resumed.read('paused'),true,'Backgrounding pauses gameplay');
+ resumed.read('document.hidden=false');
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.read('paused'),true,'Returning to the tab must not unexpectedly unpause gameplay');
+ resumed.key('KeyP');
+ assert.equal(resumed.read('paused'),false,'Player can explicitly resume after returning');
+ const before=resumed.frameRequests;
+ resumed.frames(60,5);
+ assert.equal(resumed.frameRequests-before,5,'Each resumed frame schedules exactly one successor; no duplicate RAF loops');
+}
+
+const game=boot();
  const hero={x:420,w:32,vx:8};
  // The simulated browser runs in a separate VM. Set its hero explicitly.
  game.read('Object.assign(hero,'+JSON.stringify(hero)+')');
@@ -349,6 +382,27 @@ assert.equal(retryHealth.read('campaignLevel'),1);
 retryHealth.read('hero.health=1');retryHealth.key('KeyT');
 assert.equal(retryHealth.read('hero.health'),2,'Repeated retry retains stage entry health');
 console.log('PASS: stage retry restores entry health');
+
+// Two simultaneous modern touch pointers must keep movement and action ownership independent.
+const dual=boot(),dualStick=dual.nodes.get('#mobile-stick'),dualAction=dual.nodes.get('#mobile-action');
+dualStick.fire('pointerdown',{pointerId:41,clientX:50,clientY:50});
+dualStick.fire('pointermove',{pointerId:41,clientX:95,clientY:50});
+dualAction.fire('pointerdown',{pointerId:42,clientX:50,clientY:50});
+assert.ok(dual.read("keys.has('ArrowRight')"),'Movement pointer remains active while action pointer is held');
+dualAction.fire('pointercancel',{pointerId:42});
+assert.ok(dual.read("keys.has('ArrowRight')"),'Cancelling action pointer must not cancel movement pointer');
+assert.equal(dual.read('actionPointer'),null);
+dualStick.fire('pointerup',{pointerId:41});
+assert.equal(dual.read("keys.has('ArrowRight')"),false,'Movement releases when its own pointer ends');
+dualAction.fire('pointerdown',{pointerId:43,clientX:50,clientY:50});
+dualStick.fire('pointerdown',{pointerId:44,clientX:50,clientY:50});
+dualStick.fire('pointermove',{pointerId:44,clientX:95,clientY:50});
+dualAction.fire('pointerup',{pointerId:43});
+assert.equal(dual.read('pendingTap'),true,'A valid action tap survives simultaneous movement');
+assert.ok(dual.read("keys.has('ArrowRight')"),'Movement remains held after action tap release');
+dualStick.fire('pointercancel',{pointerId:44});
+assert.equal(dual.read("keys.has('ArrowRight')"),false);
+console.log('PASS: independent simultaneous modern movement and action pointers');
 
 const modern=boot(),stick=modern.nodes.get('#mobile-stick'),action=modern.nodes.get('#mobile-action');
 stick.fire('pointerdown',{clientX:50,clientY:50});stick.fire('pointermove',{clientX:90,clientY:50});assert.ok(modern.read("keys.has('ArrowRight')"));modern.key('ArrowRight');stick.fire('pointercancel');assert.ok(modern.read("keys.has('ArrowRight')"),'Keyboard ownership survives touch cancellation');modern.events.get('keyup')({code:'ArrowRight'});assert.equal(modern.read("keys.has('ArrowRight')"),false);action.fire('pointerdown',{clientX:50,clientY:50});action.fire('pointermove',{clientX:95,clientY:50});assert.ok(modern.read("keys.has('ShiftLeft')"));action.fire('pointerup');assert.equal(modern.read("keys.has('ShiftLeft')"),false);
