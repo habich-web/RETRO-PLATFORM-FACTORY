@@ -246,3 +246,12 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Malformed stride recipes must not emit nonfinite running poses.
+for(const stepPixels of [0,-1,NaN,Infinity,Number.MIN_VALUE]){
+ const style={...generateHeroAnimation(9,'strider'),stepPixels};
+ const hero={onGround:true,vx:2,gait:Number.MAX_VALUE};
+ const pose=sampleHeroPose(style,hero,15);
+ assert.equal(pose.state,'run');
+ for(const value of Object.values(pose))if(typeof value==='number')assert.ok(Number.isFinite(value));
+}
