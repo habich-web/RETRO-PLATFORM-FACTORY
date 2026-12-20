@@ -490,8 +490,9 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
  }
  return {ok:failures.length===0,checked,failures};
 }
-function generate(seed,profile='precision',theme='forest'){
+function generate(seed,profile='precision',theme='forest',graphicsSeed=seed){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
+ if(!Number.isInteger(graphicsSeed)||graphicsSeed<0||graphicsSeed>4294967295)throw Error('Graphics seed must be uint32');
  if(!Object.hasOwn(PROFILES,profile)||!Object.hasOwn(THEMES,theme))throw Error('Unknown profile or theme');
  const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
  let end=540,lastY=ground;
@@ -534,7 +535,7 @@ function generate(seed,profile='precision',theme='forest'){
  // Cosmetic dressing gets its own seeded stream. Adding visual variety must
  // never consume the gameplay RNG or move platforms, pickups, hazards or enemies.
  const themeSalt={forest:0x13579bdf,ember:0x2468ace1,twilight:0x6a09e667}[theme];
- const decorRand=random((seed^themeSalt^0xd3c0a71)>>>0);
+ const decorRand=random((graphicsSeed^themeSalt^0xd3c0a71)>>>0);
  const decorations=platforms.map((p,i)=>{
   // Preserve the legacy gameplay RNG call count so later gameplay rolls remain
   // byte-for-byte stable; only visual coordinates use the isolated stream.
@@ -554,7 +555,7 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- const stage={seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
+ const stage={seed,graphicsSeed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
  // Never publish a generated mandatory route that fails actual ground-jump
  // physics. No regeneration with a different seed or invisible geometry edits.

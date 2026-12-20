@@ -796,3 +796,29 @@ for(const reduced of [false,true]){
  }
 }
 console.log('PASS: bounded seed-stable mist, reduced motion and render isolation');
+
+
+// The backdrop/terrain art stream is independent from gameplay randomness.
+// A graphics-seed change must alter the visual sample while preserving the
+// complete generated gameplay layout and all runtime state.
+{
+ const game=boot();
+ game.nodes.get('#seed').value='246810';game.nodes.get('#play-seed').fire('click');
+ const baseline=game.read(`(()=>({
+  gameplay:JSON.stringify({platforms:world.platforms,shards:world.shards,enemies:world.enemies,
+   hazards:world.hazards,movingPlatforms:world.movingPlatforms,relics:world.relics,
+   hearts:world.hearts,caches:world.caches,boss:world.boss}),
+  sample:backdropSample(17,4),graphicsSeed:world.graphicsSeed,seed
+ }))()`);
+ const changed=game.read(`(()=>{world.graphicsSeed=(world.graphicsSeed+1)>>>0;
+  return {gameplay:JSON.stringify({platforms:world.platforms,shards:world.shards,enemies:world.enemies,
+   hazards:world.hazards,movingPlatforms:world.movingPlatforms,relics:world.relics,
+   hearts:world.hearts,caches:world.caches,boss:world.boss}),
+   sample:backdropSample(17,4),graphicsSeed:world.graphicsSeed,seed};
+ })()`);
+ assert.notEqual(changed.sample,baseline.sample,'A different graphics seed must change backdrop detail');
+ assert.equal(changed.gameplay,baseline.gameplay,'Backdrop seed must not change generated gameplay');
+ assert.equal(changed.seed,baseline.seed,'Backdrop seed must not replace the gameplay seed');
+ assert.equal(game.read('backdropSample(17,4)'),changed.sample,'Identical graphics seed and sample coordinates must replay');
+}
+console.log('PASS: independent graphics-seed backdrop replay and gameplay isolation');
