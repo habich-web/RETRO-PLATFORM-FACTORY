@@ -754,7 +754,7 @@ function draw(){
  // Seeded, theme-specific ambient rain, ash or snowfall, bound to the
  // fixed simulation frame rather than render-refresh rate.
  for(let i=0;i<42;i++){
-  const p=PlatformFactory.weatherParticle(seed,world.theme,frame,i,W,H);
+  const p=PlatformFactory.weatherParticle(seed,world.theme,cameraMotionPreference?.matches?0:frame,i,W,H);
   ctx.globalAlpha=p.alpha;ctx.fillStyle=p.color;
   ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.w,p.h);
  }
