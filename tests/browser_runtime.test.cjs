@@ -56,7 +56,21 @@ function boot(reducedMotion=false,query=''){
 }
 // Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
 {
- // Background/resume must preserve one RAF chain, clear held input and require explicit resume.
+ // Backgrounding must also cancel captured legacy touch buttons and release their pointer ownership.
+{
+ const mobile=boot();
+ const left=mobile.touch.find(button=>button.dataset.key==='ArrowLeft');
+ left.fire('pointerdown',{pointerId:17});
+ assert.ok(mobile.read("keys.has('ArrowLeft')"),'Touch press must activate its movement key');
+ assert.ok(left.hasPointerCapture(17),'Touch button must capture its active pointer');
+ mobile.read('document.hidden=true');
+ mobile.events.get('document:visibilitychange')();
+ assert.equal(mobile.read('pointerCodes.size'),0,'Backgrounding clears touch pointer ownership');
+ assert.equal(mobile.read('keys.size'),0,'Backgrounding clears the held touch movement key');
+ assert.equal(left.hasPointerCapture(17),false,'Backgrounding releases the captured touch pointer');
+}
+
+// Background/resume must preserve one RAF chain, clear held input and require explicit resume.
 {
  const resumed=boot();
  assert.equal(resumed.frameRequests,1,'Startup creates exactly one animation-frame chain');
