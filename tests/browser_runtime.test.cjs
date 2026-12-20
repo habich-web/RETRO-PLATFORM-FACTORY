@@ -79,6 +79,10 @@ function boot(reducedMotion=false,query=''){
  resumed.events.get('document:visibilitychange')();
  assert.equal(resumed.read('keys.size'),0,'Backgrounding clears held controls');
  assert.equal(resumed.read('paused'),true,'Backgrounding pauses gameplay');
+ resumed.key('ArrowRight');
+ resumed.key('KeyP');
+ assert.equal(resumed.read('keys.size'),0,'Hidden keydown must not restore movement');
+ assert.equal(resumed.read('paused'),true,'Hidden keydown must not resume gameplay');
  resumed.read('document.hidden=false');
  resumed.events.get('document:visibilitychange')();
  assert.equal(resumed.read('paused'),true,'Returning to the tab must not unexpectedly unpause gameplay');
