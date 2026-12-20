@@ -244,6 +244,47 @@ assert.equal(restore.read('campaignLevel'),1,'A fresh tab must resume at saved s
 assert.equal(restore.read('rootSeed'),123456);
 assert.equal(restore.read('world.theme'),'ember');
 assert.equal(restore.read('won'),false);
+{
+ const timing=boot();
+ timing.read('bestTime=null');
+ for(const value of ['NaN','Infinity','-1','0','"5"']){
+  timing.read('saveBest('+value+')');
+  assert.equal(timing.read('bestTime'),null);
+ }
+ timing.read('saveBest(12.5)');
+ assert.equal(timing.read('bestTime'),12.5);
+ timing.read('saveBest(15)');
+ assert.equal(timing.read('bestTime'),12.5);
+ const key=timing.read('bestKey()');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(NaN)');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(10)');
+ assert.equal(timing.storage.get(key),'10');
+}
+// Storage corruption or denial must not prevent a playable fresh session.
+for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),version:999}), JSON.stringify({...JSON.parse(checkpoint),level:99}), JSON.stringify({...JSON.parse(checkpoint),rootSeed:-1}),JSON.stringify({...JSON.parse(checkpoint),health:999}),JSON.stringify({...JSON.parse(checkpoint),stats:{...JSON.parse(checkpoint).stats,frames:0.5}}),JSON.stringify({...JSON.parse(checkpoint),profile:'constructor'})]){
+ const fresh=boot();
+ fresh.storage.set('platform-v07-campaign-checkpoint',raw);
+ const seedBefore=fresh.read('seed');
+ assert.equal(fresh.read('resumeCampaign()'),false);
+ assert.equal(fresh.read('seed'),seedBefore);
+ assert.equal(fresh.storage.get('platform-v07-campaign-checkpoint'),raw);
+ fresh.frames(60,3);
+ assert.ok(fresh.read('elapsedFrames')>0);
+}
+{
+ const denied=boot();
+ denied.read("localStorage.getItem=()=>{throw new Error('storage denied')};localStorage.setItem=()=>{window.writeAttempts=(window.writeAttempts||0)+1;throw new Error('quota exceeded')}");
+ assert.equal(denied.read('resumeCampaign()'),false);
+ assert.equal(denied.read('campaignCount'),3);
+ assert.equal(denied.read('campaignLevel'),0);
+ denied.read('window.writeAttempts=0');
+ denied.read('saveCampaignCheckpoint()');
+ assert.equal(denied.read('window.writeAttempts'),1,'Checkpoint must attempt storage even when quota is exhausted');
+ denied.frames(60,3);
+ assert.ok(denied.read('elapsedFrames')>0);
+}
 const single=boot();
 single.nodes.get('#mode').value='single';
 single.nodes.get('#mode').fire('change');
@@ -945,3 +986,20 @@ console.log('PASS: independent graphics-seed backdrop replay and gameplay isolat
   })()`),true);
  }
  console.log('PASS: all three hero render paths preserve gameplay state and hitbox');
+
+// A viewport change releases captured touch input without regenerating the stage.
+{
+ const game=boot();
+ const left=game.touch.find(button=>button.dataset.key==='ArrowLeft');
+ const seed=game.read('seed');
+ left.fire('pointerdown',{pointerId:31});
+ assert.ok(left.hasPointerCapture(31));
+ game.events.get('resize')();
+ assert.equal(left.hasPointerCapture(31),false);
+ assert.equal(game.read('pointerCodes.size'),0);
+ assert.equal(game.read("keys.has('ArrowLeft')"),false);
+ assert.equal(game.read('seed'),seed);
+ const before=game.read('elapsedFrames');
+ game.frames(60,5);
+ assert.ok(game.read('elapsedFrames')>before);
+}
