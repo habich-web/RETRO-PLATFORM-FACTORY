@@ -876,3 +876,14 @@ console.log('PASS: bounded seed-stable mist, reduced motion and render isolation
  assert.equal(game.read('backdropSample(17,4)'),changed.sample,'Identical graphics seed and sample coordinates must replay');
 }
 console.log('PASS: independent graphics-seed backdrop replay and gameplay isolation');
+
+ // Rendering every hero class must leave the complete gameplay state unchanged.
+ for(const heroClass of ['strider','skybound','bulwark']){
+  const game=boot(false,'?seed=42&hero='+heroClass);
+  assert.equal(game.read('hero.heroClass'),heroClass);
+  assert.equal(game.read(`(()=>{const before=JSON.stringify(hero);
+   for(let t=0;t<32;t++)drawHeroSprite(hero,heroAnimation,t);
+   return before===JSON.stringify(hero)&&hero.w===28&&hero.h===42;
+  })()`),true);
+ }
+ console.log('PASS: all three hero render paths preserve gameplay state and hitbox');
