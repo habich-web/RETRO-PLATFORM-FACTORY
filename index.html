@@ -197,6 +197,7 @@ function updateCamera(snap=false){
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
+ if(!Number.isFinite(seconds)||seconds<=0)return;
  if(bestTime===null||seconds<bestTime){
   bestTime=seconds;try{localStorage.setItem(bestKey(),String(seconds))}catch{}
  }

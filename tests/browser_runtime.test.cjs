@@ -238,6 +238,24 @@ assert.equal(restore.read('campaignLevel'),1,'A fresh tab must resume at saved s
 assert.equal(restore.read('rootSeed'),123456);
 assert.equal(restore.read('world.theme'),'ember');
 assert.equal(restore.read('won'),false);
+{
+ const timing=boot();
+ timing.read('bestTime=null');
+ for(const value of ['NaN','Infinity','-1','0','"5"']){
+  timing.read('saveBest('+value+')');
+  assert.equal(timing.read('bestTime'),null);
+ }
+ timing.read('saveBest(12.5)');
+ assert.equal(timing.read('bestTime'),12.5);
+ timing.read('saveBest(15)');
+ assert.equal(timing.read('bestTime'),12.5);
+ const key=timing.read('bestKey()');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(NaN)');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(10)');
+ assert.equal(timing.storage.get(key),'10');
+}
 const single=boot();
 single.nodes.get('#mode').value='single';
 single.nodes.get('#mode').fire('change');
