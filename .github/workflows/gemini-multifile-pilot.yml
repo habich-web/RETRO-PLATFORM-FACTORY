@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: read
+  issues: write
 concurrency:
   group: platform-gemini-agent
   cancel-in-progress: false
@@ -65,7 +65,7 @@ jobs:
                           continue
                       body = issue.get('body') or ''
                       number = issue['number']
-                      if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
+                      if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge','agent-retry-blocked'}:
                           continue
                       if not any(line.startswith('Agent allowed files:') for line in body.splitlines()):
                           continue
@@ -97,3 +97,13 @@ jobs:
           GEMINI_MODEL: gemini-3.5-flash-lite
           ISSUE_NUMBER: ${{ steps.select.outputs.issue_number }}
         run: python3 tools/gemini_multifile_pilot.py
+
+      - name: Quarantine failed issue to prevent blind retries
+        if: failure() && steps.select.outputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ steps.select.outputs.issue_number }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --repo "$GH_REPO" --add-label blocked
+          gh issue comment "$ISSUE_NUMBER" --repo "$GH_REPO" --body "The automated agent attempt failed. This task is blocked from automatic retries until a maintainer reviews the failed run, fixes the cause, and removes the blocked label. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
