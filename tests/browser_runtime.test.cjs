@@ -881,9 +881,21 @@ console.log('PASS: independent graphics-seed backdrop replay and gameplay isolat
  for(const heroClass of ['strider','skybound','bulwark']){
   const game=boot(false,'?seed=42&hero='+heroClass);
   assert.equal(game.read('hero.heroClass'),heroClass);
-  assert.equal(game.read(`(()=>{const before=JSON.stringify(hero);
-   for(let t=0;t<32;t++)drawHeroSprite(hero,heroAnimation,t);
-   return before===JSON.stringify(hero)&&hero.w===28&&hero.h===42;
+  assert.equal(game.read(`(()=>{const states=[
+    ['idle',{}],['run',{vx:2}],['rise',{onGround:false,vy:-2}],
+    ['fall',{onGround:false,vy:2}],['land',{landTicks:6}],
+    ['dash',{dashFrames:5}],['hurt',{invuln:90}]
+   ];
+   for(const [state,props] of states){
+    Object.assign(hero,{vx:0,vy:0,onGround:true,landTicks:0,dashFrames:0,invuln:0},props);
+    const before=JSON.stringify(hero);
+    for(let t=0;t<32;t++){
+     if(PlatformFactory.sampleHeroPose(heroAnimation,hero,t).state!==state)return false;
+     drawHeroSprite(hero,heroAnimation,t);
+    }
+    if(before!==JSON.stringify(hero)||hero.w!==28||hero.h!==42)return false;
+   }
+   return true;
   })()`),true);
  }
  console.log('PASS: all three hero render paths preserve gameplay state and hitbox');
