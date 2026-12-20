@@ -102,6 +102,39 @@ const runnerSnapshot=JSON.stringify(runner);
 assert.equal(advanceEnemy(runner,-1,'precision'),false);
 assert.equal(JSON.stringify(runner),runnerSnapshot);
 assert.equal(advanceEnemy(runner,0,'precision'),true);
+ 
+// Invalid enemy update inputs must be rejected before any patrol/animation state changes.
+for(const frame of [NaN,Infinity,-Infinity,-1]){
+ const candidate={x:120,y:80,originY:80,phase:.4,min:100,max:200,dir:1,kind:'hopper'};
+ const before={...candidate};
+ assert.equal(advanceEnemy(candidate,frame,'precision'),false, 'Invalid animation frame rejected');
+ assert.deepEqual(candidate,before,'Invalid frame never mutates enemy state');
+}
+{
+ const candidate={x:120,y:80,min:100,max:200,dir:1,kind:'runner'};
+ const before={...candidate};
+ assert.equal(advanceEnemy(candidate,12,'unknown-profile'),false,'Unknown movement profile rejected');
+ assert.deepEqual(candidate,before,'Unknown profile never mutates enemy state');
+}
+{
+ const candidate={x:120,y:80,min:100,max:200,dir:1,kind:'dragon'};
+ const before={...candidate};
+ assert.equal(advanceEnemy(candidate,12,'precision'),false,'Unknown enemy kind rejected');
+ assert.deepEqual(candidate,before,'Unknown enemy kind never mutates enemy state');
+}
+// Existing supported enemy kinds continue to animate within their patrol corridors.
+{
+ const hopper={x:120,y:80,originY:80,phase:0,min:100,max:200,dir:1,kind:'hopper'};
+ assert.equal(advanceEnemy(hopper,12,'precision'),true);
+ assert.notEqual(hopper.y,hopper.originY);
+ assert.ok(hopper.x>=hopper.min&&hopper.x<=hopper.max);
+ const glider={x:120,y:80,originY:80,phase:0,min:100,max:200,dir:1,kind:'glider'};
+ assert.equal(advanceEnemy(glider,12,'precision'),true);
+ assert.notEqual(glider.y,glider.originY);
+ assert.ok(glider.x>=glider.min&&glider.x<=glider.max);
+}
+console.log('Invalid enemy update inputs preserve patrol state; runner, hopper and glider remain valid: PASS');
+
 
 console.log('Bounded enemy patrol turning behavior: PASS');
 console.log('Enemy stomp and side-contact classification: PASS');
