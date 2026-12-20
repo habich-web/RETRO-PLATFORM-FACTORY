@@ -23,7 +23,7 @@ class GateTests(unittest.TestCase):
         required = gate["REQUIRED"][project]
         sha, base = "candidate", "current-main"
         pr = dict(number=42, state="open", draft=False, mergeable=True, mergeable_state="clean",
-                  head={"repo": {"full_name": repo}, "sha": sha}, base={"ref": "main", "sha": base},
+                  head={"repo": {"full_name": repo}, "ref": "agent/test", "sha": sha}, base={"ref": "main", "sha": base},
                   labels=[{"name": "safe-auto-merge"}], user={"login": "coding-agent"},
                   requested_reviewers=[], requested_teams=[], changed_files=1)
         branch = {"protected": True, "commit": {"sha": base}, "protection": {
@@ -53,6 +53,23 @@ class GateTests(unittest.TestCase):
             calls.append(path)
             return deepcopy(routes[path])
         return repo, root, routes, get, calls
+
+    def test_source_task_human_review_requirement_blocks_auto_merge(self):
+        for mode in ("needs-human-label", "review-only-text", "missing-source"):
+            repo, root, routes, get, _ = self.fixture("RETRO-PLATFORM-FACTORY")
+            routes[f"{root}/pulls/42"]["head"]["ref"] = "fix/issue-220-review-only"
+            if mode == "missing-source":
+                def lookup(path):
+                    if path == f"{root}/issues/220":
+                        raise KeyError(path)
+                    return get(path)
+                check = lookup
+            else:
+                source = {"labels": [{"name": "needs-human"}] if mode == "needs-human-label" else [],
+                          "body": "Review-only PR; never push to main or merge automatically." if mode == "review-only-text" else ""}
+                routes[f"{root}/issues/220"] = source
+                check = get
+            self.assertIsNone(gate["evaluate"](check, repo, 42)[0], mode)
 
     def test_exact_verified_head_eligible_for_both(self):
         for project in gate["REQUIRED"]:
