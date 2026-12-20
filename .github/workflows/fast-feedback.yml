@@ -35,3 +35,17 @@ jobs:
           node tests/generator.test.cjs
           node tests/browser_runtime.test.cjs
           node tests/reachability_simulation.test.cjs
+
+  fast-tests:
+    needs: [python-tests, browser-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both test suites to succeed
+        env:
+          PYTHON_RESULT: ${{ needs.python-tests.result }}
+          BROWSER_RESULT: ${{ needs.browser-tests.result }}
+        run: |
+          test "$PYTHON_RESULT" = success
+          test "$BROWSER_RESULT" = success
