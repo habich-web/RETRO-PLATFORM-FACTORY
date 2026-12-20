@@ -133,6 +133,31 @@ assert.equal(advanceEnemy(runner,-1,'precision'),false);
 assert.equal(JSON.stringify(runner),runnerSnapshot);
 assert.equal(advanceEnemy(runner,0,'precision'),true);
 
+const invalidEnemyInputs=[
+ {name:'NaN frame',enemy:{x:120,min:100,max:200,dir:1,kind:'runner'},frame:NaN,profile:'precision'},
+ {name:'positive infinity frame',enemy:{x:120,min:100,max:200,dir:1,kind:'runner'},frame:Infinity,profile:'precision'},
+ {name:'negative infinity frame',enemy:{x:120,min:100,max:200,dir:1,kind:'runner'},frame:-Infinity,profile:'precision'},
+ {name:'unknown profile',enemy:{x:120,min:100,max:200,dir:1,kind:'runner'},frame:12,profile:'unknown-profile'},
+ {name:'unknown enemy kind',enemy:{x:120,min:100,max:200,dir:1,kind:'dragon',originY:90,phase:2},frame:12,profile:'precision'},
+ {name:'invalid hopper animation state',enemy:{x:120,min:100,max:200,dir:1,kind:'hopper',originY:NaN,phase:2},frame:12,profile:'precision'},
+ {name:'invalid glider animation state',enemy:{x:120,min:100,max:200,dir:1,kind:'glider',originY:90,phase:Infinity},frame:12,profile:'precision'}
+];
+for(const item of invalidEnemyInputs){
+ const snapshot=structuredClone(item.enemy);
+ assert.equal(advanceEnemy(item.enemy,item.frame,item.profile),false,item.name+' must be rejected');
+ assert.deepEqual(item.enemy,snapshot,item.name+' must not mutate any enemy field');
+}
+const validRunner={x:120,min:100,max:200,dir:1,kind:'runner',customState:'kept'};
+assert.equal(advanceEnemy(validRunner,10,'precision'),true);
+assert.equal(validRunner.x,121.3);
+assert.equal(validRunner.customState,'kept');
+const validHopper={x:120,min:100,max:200,dir:1,kind:'hopper',originY:90,phase:0};
+assert.equal(advanceEnemy(validHopper,10,'precision'),true);
+assert.ok(Math.abs(validHopper.y-(90-Math.abs(Math.sin(.52))*34))<1e-10);
+const validGlider={x:120,min:100,max:200,dir:1,kind:'glider',originY:90,phase:0};
+assert.equal(advanceEnemy(validGlider,10,'precision'),true);
+assert.ok(Math.abs(validGlider.y-(90+Math.sin(.39)*22))<1e-10);
+
 console.log('Bounded enemy patrol turning behavior: PASS');
 console.log('Enemy stomp and side-contact classification: PASS');
 console.log('Generator determinism, bounds, profile/theme matrix: PASS');
