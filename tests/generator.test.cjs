@@ -23,6 +23,17 @@ assert.deepEqual(visualA.decorations,visualB.decorations,'same seed and biome mu
 assert.notDeepEqual(visualA.decorations,visualOther.decorations,'different biomes must dress the level differently');
 assert.deepEqual(visualA.platforms,visualOther.platforms,'visual decoration stream must not alter gameplay geometry');
 assert.deepEqual(visualA.shards,visualOther.shards,'visual decoration stream must not alter collectible placement');
+// Graphics seed is independent from gameplay generation.
+const graphicsBase=generate(7654321,'precision','forest',111);
+const graphicsRepeat=generate(7654321,'precision','forest',111);
+const graphicsVariant=generate(7654321,'precision','forest',222);
+assert.equal(graphicsBase.graphicsSeed,111);
+assert.deepEqual(graphicsBase.decorations,graphicsRepeat.decorations,'same graphics seed reproduces decoration');
+assert.notDeepEqual(graphicsBase.decorations,graphicsVariant.decorations,'different graphics seed changes procedural decoration');
+for(const key of ['platforms','shards','enemies','hazards','movingPlatforms','relics','hearts','caches'])
+ assert.deepEqual(graphicsBase[key],graphicsVariant[key],'graphics seed must not change gameplay '+key);
+assert.throws(()=>generate(1,'precision','forest',-1),/Graphics seed/);
+assert.throws(()=>generate(1,'precision','forest',4294967296),/Graphics seed/);
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
