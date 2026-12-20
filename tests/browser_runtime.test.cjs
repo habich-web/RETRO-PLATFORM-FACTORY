@@ -70,6 +70,29 @@ function boot(reducedMotion=false,query=''){
  assert.equal(left.hasPointerCapture(17),false,'Backgrounding releases the captured touch pointer');
 }
 
+// Hidden tabs must not acquire new touch pointers or queue actions.
+{
+ const mobile=boot();
+ mobile.read('document.hidden=true');
+ mobile.events.get('document:visibilitychange')();
+ const stick=mobile.nodes.get('#mobile-stick'),action=mobile.nodes.get('#mobile-action');
+ stick.fire('pointerdown',{pointerId:21,clientX:10,clientY:10});
+ stick.fire('pointermove',{pointerId:21,clientX:60,clientY:10});
+ action.fire('pointerdown',{pointerId:22,clientX:10,clientY:10});
+ action.fire('pointermove',{pointerId:22,clientX:60,clientY:10});
+ action.fire('pointerup',{pointerId:22});
+ mobile.touch[1].fire('pointerdown',{pointerId:23});
+ assert.equal(mobile.read('stickPointer'),null);
+ assert.equal(mobile.read('actionPointer'),null);
+ assert.equal(mobile.read('keys.size'),0);
+ assert.equal(mobile.read('pointerCodes.size'),0);
+ assert.equal(mobile.read('pendingTap'),false);
+ assert.equal(mobile.read('pendingSwipe'),0);
+ assert.equal(stick.hasPointerCapture(21),false);
+ assert.equal(action.hasPointerCapture(22),false);
+ assert.equal(mobile.touch[1].hasPointerCapture(23),false);
+}
+
 // Background/resume must preserve one RAF chain, clear held input and require explicit resume.
 {
  const resumed=boot();
@@ -79,6 +102,10 @@ function boot(reducedMotion=false,query=''){
  resumed.events.get('document:visibilitychange')();
  assert.equal(resumed.read('keys.size'),0,'Backgrounding clears held controls');
  assert.equal(resumed.read('paused'),true,'Backgrounding pauses gameplay');
+ resumed.key('ArrowRight');
+ resumed.key('KeyP');
+ assert.equal(resumed.read('keys.size'),0,'Hidden keydown must not restore movement');
+ assert.equal(resumed.read('paused'),true,'Hidden keydown must not resume gameplay');
  resumed.read('document.hidden=false');
  resumed.events.get('document:visibilitychange')();
  assert.equal(resumed.read('paused'),true,'Returning to the tab must not unexpectedly unpause gameplay');
@@ -112,6 +139,19 @@ const game=boot();
   'Camera must clamp to zero for a viewport wider than the world');
  assert.equal(game.read('PlatformFactory.followCamera(100,{x:20,w:0,vx:0},2400,800)'),100,
   'Invalid hero geometry must not move the camera');
+}
+// Decorative weather must freeze for reduced-motion users without freezing physics.
+for(const reduced of [false,true]){
+ const game=boot(reduced);
+ game.read('globalThis.weatherFrames=[];globalThis.originalWeather=PlatformFactory.weatherParticle');
+ // The shared generator is restored even if the assertion fails.
+ try{
+  game.read('PlatformFactory.weatherParticle=(...args)=>{weatherFrames.push(args[2]);return originalWeather(...args)}');
+  game.frames(60,5);
+  assert.ok(game.read('weatherFrames.length')>0,'Weather must still render');
+  assert.equal(game.read('weatherFrames.every(value=>value===0)'),reduced,'Only reduced-motion weather should stay static');
+  assert.ok(game.read('elapsedFrames')>0,'Reduced motion must not freeze gameplay');
+ }finally{game.read('PlatformFactory.weatherParticle=originalWeather')}
 }
 const a=boot();
 assert.equal(a.read('world.hazards.length'),5);
