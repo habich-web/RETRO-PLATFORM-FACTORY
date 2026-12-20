@@ -172,13 +172,13 @@ function activateDash(hero,direction){
  if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0)hero.dashFrames=0;
  if(hero.dashCooldown>0||hero.dashFrames>0)return false;
  hero.dashDir=Math.sign(direction);
- hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
- hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
+ hero.dashFrames=Number.isSafeInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
+ hero.dashCooldown=Number.isSafeInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
  return true;
 }
 function stepDash(hero){
  if(!hero)return false;
- hero.dashCooldown=Math.max(0,Number.isFinite(hero.dashCooldown)?hero.dashCooldown-1:0);
+ hero.dashCooldown=Math.max(0,Number.isSafeInteger(hero.dashCooldown)?hero.dashCooldown-1:0);
  if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0){hero.dashFrames=0;return false;}
  if(hero.dashFrames>0&&(![1,-1].includes(hero.dashDir)||(hero.vy!==undefined&&!Number.isFinite(hero.vy)))){hero.dashFrames=0;return false;}
  if((hero.dashFrames||0)<=0)return false;

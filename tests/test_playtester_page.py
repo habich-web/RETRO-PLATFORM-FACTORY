@@ -21,10 +21,32 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertIn(probe, runtime)
         self.assertLess(runtime.index('else reset();'), runtime.index('root.PlatformPlaytester'))
         self.assertLess(runtime.index('root.PlatformPlaytester'), runtime.index(probe))
-        self.assertLess(runtime.index(probe), runtime.rindex('requestAnimationFrame(tick);'))
+        self.assertLess(runtime.index(probe), runtime.rindex('scheduleTick();'))
         self.assertNotIn('src="platform_playtester.js"', page)
         self.assertEqual(page.replace('\n'+policy+'\n'+probe+'\n', '', 1),source,
                          'QA insertion must not modify the ordinary game source')
+
+    def test_modern_touch_controls_keep_movement_and_action_pointers_independent(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        self.assertIn('let stickPointer=null,actionPointer=null', source)
+        self.assertIn('const keyboardCodes=new Set(),pointerCodes=new Map()', source)
+        self.assertIn('function modernHold(id,code)', source)
+        self.assertIn('pointerCodes.set(id,code);keys.add(code);', source)
+        self.assertIn('stick.setPointerCapture?.(e.pointerId);', source)
+        self.assertIn('action.setPointerCapture?.(e.pointerId);', source)
+        self.assertIn("stickPointer?.id!==e.pointerId", source)
+        self.assertIn('actionPointer!==e.pointerId', source)
+        self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener", source)
+        self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener", source)
+        self.assertIn('function releaseCode(code)', source)
+
+    def test_hidden_tab_scheduler_guards_pending_frame(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        self.assertIn('if(!document.hidden&&animationFrameId===null)', source)
+        self.assertIn('animationFrameId=requestAnimationFrame(tick)', source)
+        self.assertIn('animationFrameId=null;\n if(document.hidden)', source)
+        self.assertIn('cancelAnimationFrame(animationFrameId);animationFrameId=null;', source)
+        self.assertIn('}else{clock.reset();scheduleTick();}', source)
 
     def test_rejects_missing_or_ambiguous_startup_marker(self):
         for source in ('<script></script></html>',STARTUP+STARTUP):

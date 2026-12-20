@@ -248,3 +248,22 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Unsafe dash settings fall back to playable defaults.
+{
+ const {activateDash,stepDash}=require('../generator.js');
+ const hero={dashDuration:2**53,dashRecovery:2**53,vy:0};
+ assert.equal(activateDash(hero,1),true);
+ assert.equal(hero.dashFrames,11);
+ assert.equal(hero.dashCooldown,100);
+ assert.equal(stepDash(hero),true);
+ assert.equal(hero.dashFrames,10);
+ assert.equal(hero.dashCooldown,99);
+}
+
+// Corrupt cooldowns must not persist across gameplay ticks.
+for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
+ const hero={dashCooldown,dashFrames:0};
+ assert.equal(require('../generator.js').stepDash(hero),false);
+ assert.equal(hero.dashCooldown,0);
+}
