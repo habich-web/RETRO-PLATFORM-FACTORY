@@ -1157,6 +1157,7 @@ for(const button of document.querySelectorAll('[data-key]')){
 const query=(window.location&&window.location.search)||'';
 const themeMatch=/(?:[?&])theme=(forest|ember|twilight)(?:&|$)/.exec(query);
 const seedMatch=/(?:[?&])seed=(\d{1,10})(?:&|$)/.exec(query);
+const graphicsSeedMatch=/(?:[?&])gfxseed=(\d{1,10})(?:&|$)/.exec(query);
 const classMatch=/(?:[?&])hero=(strider|skybound|bulwark)(?:&|$)/.exec(query);
 if(themeMatch)themeSelect.value=themeMatch[1];
 if(classMatch)classSelect.value=classMatch[1];
