@@ -538,7 +538,9 @@ function drawMinimap(){
  ctx.fillText('POSITION '+Math.round(hero.x/world.finish*100)+'%  -  '+stageTitle(),94,517);
 }
 function backdropSample(index,layer){
- let n=(seed^Math.imul(index,0x9e3779b1)^Math.imul(layer+1,0x85ebca6b))>>>0;
+ // Background silhouettes, sky flecks and terrain texture are visual-only.
+ // Key them to the independent graphics seed, never the gameplay seed.
+ let n=(world.graphicsSeed^Math.imul(index,0x9e3779b1)^Math.imul(layer+1,0x85ebca6b))>>>0;
  n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
  return ((n^(n>>>16))>>>0)/4294967296;
 }
