@@ -3,7 +3,7 @@
 # Match the final startup schedule, not the requestAnimationFrame call inside
 # tick(). A separate external script permits a rendering opportunity between
 # runtime initialization and the probe, invalidating a fresh-spawn attempt.
-STARTUP = 'requestAnimationFrame(tick);\n\n</script></html>'
+STARTUP = 'scheduleTick();\n\n</script></html>'
 
 
 def inject_before_animation(source, policy, probe):
