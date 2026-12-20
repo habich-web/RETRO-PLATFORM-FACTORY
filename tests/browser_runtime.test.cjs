@@ -350,6 +350,27 @@ retryHealth.read('hero.health=1');retryHealth.key('KeyT');
 assert.equal(retryHealth.read('hero.health'),2,'Repeated retry retains stage entry health');
 console.log('PASS: stage retry restores entry health');
 
+// Two simultaneous modern touch pointers must keep movement and action ownership independent.
+const dual=boot(),dualStick=dual.nodes.get('#mobile-stick'),dualAction=dual.nodes.get('#mobile-action');
+dualStick.fire('pointerdown',{pointerId:41,clientX:50,clientY:50});
+dualStick.fire('pointermove',{pointerId:41,clientX:95,clientY:50});
+dualAction.fire('pointerdown',{pointerId:42,clientX:50,clientY:50});
+assert.ok(dual.read("keys.has('ArrowRight')"),'Movement pointer remains active while action pointer is held');
+dualAction.fire('pointercancel',{pointerId:42});
+assert.ok(dual.read("keys.has('ArrowRight')"),'Cancelling action pointer must not cancel movement pointer');
+assert.equal(dual.read('actionPointer'),null);
+dualStick.fire('pointerup',{pointerId:41});
+assert.equal(dual.read("keys.has('ArrowRight')"),false,'Movement releases when its own pointer ends');
+dualAction.fire('pointerdown',{pointerId:43,clientX:50,clientY:50});
+dualStick.fire('pointerdown',{pointerId:44,clientX:50,clientY:50});
+dualStick.fire('pointermove',{pointerId:44,clientX:95,clientY:50});
+dualAction.fire('pointerup',{pointerId:43});
+assert.equal(dual.read('pendingTap'),true,'A valid action tap survives simultaneous movement');
+assert.ok(dual.read("keys.has('ArrowRight')"),'Movement remains held after action tap release');
+dualStick.fire('pointercancel',{pointerId:44});
+assert.equal(dual.read("keys.has('ArrowRight')"),false);
+console.log('PASS: independent simultaneous modern movement and action pointers');
+
 const modern=boot(),stick=modern.nodes.get('#mobile-stick'),action=modern.nodes.get('#mobile-action');
 stick.fire('pointerdown',{clientX:50,clientY:50});stick.fire('pointermove',{clientX:90,clientY:50});assert.ok(modern.read("keys.has('ArrowRight')"));modern.key('ArrowRight');stick.fire('pointercancel');assert.ok(modern.read("keys.has('ArrowRight')"),'Keyboard ownership survives touch cancellation');modern.events.get('keyup')({code:'ArrowRight'});assert.equal(modern.read("keys.has('ArrowRight')"),false);action.fire('pointerdown',{clientX:50,clientY:50});action.fire('pointermove',{clientX:95,clientY:50});assert.ok(modern.read("keys.has('ShiftLeft')"));action.fire('pointerup');assert.equal(modern.read("keys.has('ShiftLeft')"),false);
 
