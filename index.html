@@ -141,6 +141,7 @@ const modeSelect=document.querySelector('#mode'),nextButton=document.querySelect
 const classSelect=document.querySelector('#hero-class'),mapButton=document.querySelector('#map-toggle');
 let world,hero,heroAnimation,won=false,camera=0,seed=1,score=0,frame=0,checkpointIndex=0,deaths=0;
 let paused=false,elapsedFrames=0,bestTime=null,particles=[],medal=null,showMap=false,combo={count:0,lastFrame:-10000,best:0},runStats={stomps:0,parries:0};
+let animationFrameId=0;
 let stageStartHealth=null;
 let rootSeed=1,rootGraphicsSeed=1,rootTheme='forest',campaignLevel=0,campaignCount=3,campaignStats={score:0,relics:0,retries:0,frames:0,caches:0,contracts:0};
 // Opt-in local QA. No storage, network traffic, RNG consumption, or physics changes.
@@ -1031,10 +1032,15 @@ function draw(){
  }
 }
 
+function scheduleTick(){
+ if(!document.hidden&&animationFrameId===0)animationFrameId=requestAnimationFrame(tick);
+}
 function tick(timestamp){
+ animationFrameId=0;
+ if(document.hidden){clock.reset();return;}
  if(paused||won)clock.reset();
  else clock.tick(timestamp);
- draw();requestAnimationFrame(tick);
+ draw();scheduleTick();
 }
 window.addEventListener('keydown',e=>{
  if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
@@ -1049,7 +1055,13 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
 window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(!paused&&!won)togglePause(true);}});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  clearInput();if(!paused&&!won)togglePause(true);
+  if(animationFrameId){cancelAnimationFrame(animationFrameId);animationFrameId=0;}
+  clock.reset();
+ }else{clock.reset();scheduleTick();}
+});
 document.querySelector('#generate').addEventListener('click',()=>reset());
 document.querySelector('#play-seed').addEventListener('click',playSeed);
 nextButton.addEventListener('click',nextStage);
@@ -1171,6 +1183,6 @@ if(Number.isInteger(qaSeed)||Number.isInteger(qaGraphicsSeed)){
  if(validQaSeed||validQaGraphicsSeed)reset(validQaSeed?qaSeed:undefined,validQaGraphicsSeed?qaGraphicsSeed:undefined);
  else reset();
 }else reset();
-requestAnimationFrame(tick);
+scheduleTick();
 
 </script></html>
