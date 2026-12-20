@@ -267,3 +267,12 @@ for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
  assert.equal(require('../generator.js').stepDash(hero),false);
  assert.equal(hero.dashCooldown,0);
 }
+
+// Invalid stride recipes must not emit nonfinite running poses.
+for(const stepPixels of [0,-1,NaN,Infinity,Number.MIN_VALUE]){
+ const style={...generateHeroAnimation(9,'strider'),stepPixels};
+ const hero={onGround:true,vx:2,gait:Number.MAX_VALUE};
+ const pose=sampleHeroPose(style,hero,15);
+ assert.equal(pose.state,'run');
+ for(const value of Object.values(pose))if(typeof value==='number')assert.ok(Number.isFinite(value));
+}
