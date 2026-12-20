@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
+const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,airborneJump,heroLoadout}=require('../generator.js');
 for(const profile of Object.keys(PROFILES)){
  for(const theme of Object.keys(THEMES)){
   const a=generate(12345,profile,theme),b=generate(12345,profile,theme);
@@ -26,6 +26,44 @@ assert.deepEqual(visualA.shards,visualOther.shards,'visual decoration stream mus
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
+// Air-jump state must be valid before any hero fields are mutated.
+const invalidAirJumpStates=[
+ {name:'negative airJumps',hero:{...heroLoadout('skybound'),onGround:false,airJumps:-1,coyoteFrames:0,vy:4,jumpBufferFrames:3}},
+ {name:'negative maxAirJumps',hero:{...heroLoadout('skybound'),onGround:false,maxAirJumps:-1,coyoteFrames:0,vy:4,jumpBufferFrames:3}},
+ {name:'NaN coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:NaN,vy:4,jumpBufferFrames:3}},
+ {name:'positive infinite coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:Infinity,vy:4,jumpBufferFrames:3}},
+ {name:'negative infinite coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:-Infinity,vy:4,jumpBufferFrames:3}},
+ {name:'negative coyoteFrames',hero:{...heroLoadout('skybound'),onGround:false,coyoteFrames:-1,vy:4,jumpBufferFrames:3}}
+];
+for(const item of invalidAirJumpStates){
+ const snapshot=structuredClone(item.hero);
+ assert.equal(airborneJump(item.hero,true,13),false,item.name+' must be rejected');
+ assert.deepEqual(item.hero,snapshot,item.name+' must not mutate the hero');
+}
+// A missing coyote counter remains a valid legacy state.
+const skybound=heroLoadout('skybound');
+skybound.onGround=false;skybound.vy=0;skybound.jumpBufferFrames=4;
+assert.equal(airborneJump(skybound,true,13),true);
+assert.equal(skybound.airJumps,1);
+assert.equal(skybound.vy,-13*.84);
+assert.equal(skybound.jumpBufferFrames,0);
+const exhaustedSkybound={...heroLoadout('skybound'),onGround:false,coyoteFrames:0,vy:5,jumpBufferFrames:2};
+const exhaustedSnapshot=structuredClone(exhaustedSkybound);
+assert.equal(airborneJump(exhaustedSkybound,true,13),false);
+assert.deepEqual(exhaustedSkybound,exhaustedSnapshot);
+// Grounded/coyote jump takes precedence over the midair jump.
+for(const flags of [{onGround:true,groundJumped:false},{onGround:false,groundJumped:true},{onGround:false,groundJumped:false,coyoteFrames:1}]){
+ const hero={...heroLoadout('skybound'),...flags,vy:0,jumpBufferFrames:5};
+ const snapshot=structuredClone(hero);
+ assert.equal(airborneJump(hero,true,13,Boolean(flags.groundJumped)),false);
+ assert.deepEqual(hero,snapshot);
+}
+// Classes without an air-jump allowance keep their existing behavior.
+for(const heroId of ['strider','bulwark']){
+ const hero={...heroLoadout(heroId),onGround:false,coyoteFrames:0,vy:0,jumpBufferFrames:0};
+ assert.equal(airborneJump(hero,true,13),false);
+ assert.equal(hero.airJumps,0);
+}
 // Coyote time allows a late jump after walking off a platform.
 const walker={onGround:true,jumpHeld:false,vy:0,coyoteFrames:0,jumpBufferFrames:0};
 assert.equal(advanceJumpAssist(walker,false,13),false);
