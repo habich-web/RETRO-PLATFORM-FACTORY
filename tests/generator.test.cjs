@@ -258,3 +258,10 @@ require('./playtester_diagnostics.test.cjs');
  assert.equal(hero.dashFrames,10);
  assert.equal(hero.dashCooldown,99);
 }
+
+// Corrupt cooldowns must not persist across gameplay ticks.
+for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
+ const hero={dashCooldown,dashFrames:0};
+ assert.equal(require('../generator.js').stepDash(hero),false);
+ assert.equal(hero.dashCooldown,0);
+}
