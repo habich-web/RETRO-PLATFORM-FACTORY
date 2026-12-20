@@ -28,6 +28,7 @@ jobs:
           if not n.isascii() or not n.isdecimal() or len(n)>10: raise SystemExit("Invalid PR")
           repo=os.environ["GITHUB_REPOSITORY"]
           path=f"repos/{repo}/pulls/{n}"
+          if json.loads(gh(f"repos/{repo}"))["private"] is not False: raise SystemExit("Pilot only permits public repositories")
           pr=json.loads(gh(path))
           if pr["state"]!="open" or pr["head"]["repo"]["full_name"]!=repo or pr["user"]["login"]!=repo.split("/")[0]:
               raise SystemExit("Only owner-authored same-repository open PRs allowed")
