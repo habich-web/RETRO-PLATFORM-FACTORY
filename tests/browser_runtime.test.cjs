@@ -962,3 +962,20 @@ console.log('PASS: independent graphics-seed backdrop replay and gameplay isolat
   })()`),true);
  }
  console.log('PASS: all three hero render paths preserve gameplay state and hitbox');
+
+// A viewport change releases captured touch input without regenerating the stage.
+{
+ const game=boot();
+ const left=game.touch.find(button=>button.dataset.key==='ArrowLeft');
+ const seed=game.read('seed');
+ left.fire('pointerdown',{pointerId:31});
+ assert.ok(left.hasPointerCapture(31));
+ game.events.get('resize')();
+ assert.equal(left.hasPointerCapture(31),false);
+ assert.equal(game.read('pointerCodes.size'),0);
+ assert.equal(game.read("keys.has('ArrowLeft')"),false);
+ assert.equal(game.read('seed'),seed);
+ const before=game.read('elapsedFrames');
+ game.frames(60,5);
+ assert.ok(game.read('elapsedFrames')>before);
+}
