@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
+const {generate,PROFILES,THEMES,advanceJumpAssist,airborneJump,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
 for(const profile of Object.keys(PROFILES)){
  for(const theme of Object.keys(THEMES)){
   const a=generate(12345,profile,theme),b=generate(12345,profile,theme);
@@ -50,6 +50,31 @@ for(let i=0;i<8;i++)advanceJumpAssist(expired,false,10);
 expired.onGround=true;
 assert.equal(advanceJumpAssist(expired,false,10),false);
 assert.equal(expired.vy,7);
+
+// Air-jump state must be valid before consuming the player's one midair jump.
+for(const invalid of [
+ {airJumps:-1,maxAirJumps:1,coyoteFrames:0},
+ {airJumps:0,maxAirJumps:-1,coyoteFrames:0},
+ ...[NaN,Infinity,-Infinity,-1].map(coyoteFrames=>({airJumps:0,maxAirJumps:1,coyoteFrames}))
+]){
+ const hero={x:100,y:120,onGround:false,airJumps:invalid.airJumps,maxAirJumps:invalid.maxAirJumps,
+  coyoteFrames:invalid.coyoteFrames,vy:4,jumpBufferFrames:5,marker:'unchanged'};
+ const before={...hero};
+ assert.equal(airborneJump(hero,true,15,false),false,'Invalid air-jump counters rejected');
+ assert.deepEqual(hero,before,'Rejected air-jump state must not mutate the hero');
+}
+{
+ const skybound={x:100,y:120,onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,vy:4,jumpBufferFrames:5};
+ assert.equal(airborneJump(skybound,true,15,false),true);
+ assert.equal(skybound.airJumps,1);
+ assert.equal(skybound.vy,-12.6);
+ assert.equal(skybound.jumpBufferFrames,0);
+ const groundedPriority={onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,vy:4,jumpBufferFrames:5};
+ const before={...groundedPriority};
+ assert.equal(airborneJump(groundedPriority,true,15,true),false,'Ground jump takes precedence over air jump');
+ assert.deepEqual(groundedPriority,before,'Grounded jump precedence must not mutate air-jump state');
+}
+console.log('Air-jump counter validation and Skybound midair/grounded precedence: PASS');
 
 // Enemy collision semantics: a falling top-down impact bounces, all other
 // overlaps damage, and a defeated enemy is inert. Keep this deterministic.
