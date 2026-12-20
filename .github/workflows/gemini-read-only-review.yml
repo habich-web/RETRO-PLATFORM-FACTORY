@@ -5,6 +5,7 @@ on:
       pr_number:
         required: true
         type: string
+        description: 'PR number, or 0 for metadata-only connection check'
 permissions:
   contents: read
   pull-requests: read
@@ -26,6 +27,18 @@ jobs:
               return subprocess.check_output(["gh", "api", *args], timeout=30)
           n=os.environ["PR_NUMBER"]
           if not n.isascii() or not n.isdecimal() or len(n)>10: raise SystemExit("Invalid PR")
+          if n=="0":
+              key=os.environ.get("GEMINI_API_KEY")
+              if not key: raise SystemExit("Missing review credential")
+              req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite",headers={"x-goog-api-key":key})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as response:
+                      metadata=json.load(response)
+                  if "generateContent" not in metadata.get("supportedGenerationMethods",[]): raise ValueError("Unsupported model")
+              except Exception:
+                  raise SystemExit("Reviewer metadata check unavailable")
+              print("Reviewer model metadata available; no generation or source transfer performed")
+              raise SystemExit(0)
           repo=os.environ["GITHUB_REPOSITORY"]
           path=f"repos/{repo}/pulls/{n}"
           if json.loads(gh(f"repos/{repo}"))["private"] is not False: raise SystemExit("Pilot only permits public repositories")
