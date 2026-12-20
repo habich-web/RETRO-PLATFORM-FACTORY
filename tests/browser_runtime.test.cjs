@@ -35,7 +35,7 @@ function boot(reducedMotion=false,query=''){
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;return n;
  });
- let nextFrame=null,frameRequests=0;
+ let nextFrame=null,frameRequests=0,pendingId=null;
  const window={location:{search:query},setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
@@ -44,15 +44,16 @@ function boot(reducedMotion=false,query=''){
   addEventListener:(name,fn)=>events.set('document:'+name,fn)
  };
  const sandbox={window,document,PlatformFactory,Date,Math,console,
-  requestAnimationFrame(fn){frameRequests++;nextFrame=fn},
+  requestAnimationFrame(fn){pendingId=frameRequests++;nextFrame=fn;return pendingId},
+  cancelAnimationFrame(id){if(id===pendingId){nextFrame=null;pendingId=null}},
   localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,val)=>storage.set(key,val)}
  };
  vm.createContext(sandbox);vm.runInContext(inline[1],sandbox,{filename:'index.html'});
  function read(expression){return vm.runInContext(expression,sandbox)}
  let time=0;
- function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;nextFrame(time)}}
+ function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;const fn=nextFrame;nextFrame=null;pendingId=null;fn(time)}}
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
- return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests}};
+ return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
 // Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
 {
@@ -100,6 +101,7 @@ function boot(reducedMotion=false,query=''){
  resumed.key('ArrowRight');
  resumed.read('document.hidden=true');
  resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.pendingFrame,false,'Backgrounding cancels pending frame, including ID zero');
  assert.equal(resumed.read('keys.size'),0,'Backgrounding clears held controls');
  assert.equal(resumed.read('paused'),true,'Backgrounding pauses gameplay');
  resumed.key('ArrowRight');
@@ -108,6 +110,10 @@ function boot(reducedMotion=false,query=''){
  assert.equal(resumed.read('paused'),true,'Hidden keydown must not resume gameplay');
  resumed.read('document.hidden=false');
  resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.pendingFrame,true,'Returning schedules a frame');
+ const resumedRequests=resumed.frameRequests;
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.frameRequests,resumedRequests,'Repeated visible event must not duplicate scheduling');
  assert.equal(resumed.read('paused'),true,'Returning to the tab must not unexpectedly unpause gameplay');
  resumed.key('KeyP');
  assert.equal(resumed.read('paused'),false,'Player can explicitly resume after returning');
