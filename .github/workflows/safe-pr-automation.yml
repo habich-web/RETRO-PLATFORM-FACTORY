@@ -35,7 +35,7 @@ jobs:
           """Fail-closed, exact-head and exact-base automatic integration."""
           import json
           import os
-import re
+          import re
           import subprocess
           import sys
           from urllib.parse import quote
