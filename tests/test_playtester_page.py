@@ -26,6 +26,20 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertEqual(page.replace('\n'+policy+'\n'+probe+'\n', '', 1),source,
                          'QA insertion must not modify the ordinary game source')
 
+    def test_modern_touch_controls_keep_movement_and_action_pointers_independent(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        self.assertIn('let stickPointer=null,actionPointer=null', source)
+        self.assertIn('const keyboardCodes=new Set(),pointerCodes=new Map()', source)
+        self.assertIn('function modernHold(id,code)', source)
+        self.assertIn('pointerCodes.set(id,code);keys.add(code);', source)
+        self.assertIn('stick.setPointerCapture?.(e.pointerId);', source)
+        self.assertIn('action.setPointerCapture?.(e.pointerId);', source)
+        self.assertIn("stickPointer?.id!==e.pointerId", source)
+        self.assertIn('actionPointer!==e.pointerId', source)
+        self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener", source)
+        self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener", source)
+        self.assertIn('function releaseCode(code)', source)
+
     def test_rejects_missing_or_ambiguous_startup_marker(self):
         for source in ('<script></script></html>',STARTUP+STARTUP):
             with self.subTest(source=source):
