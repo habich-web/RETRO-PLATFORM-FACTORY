@@ -42,7 +42,9 @@ jobs:
                   if any(part.startswith(".") for part in name.split("/")) or not name.endswith((".js",".html",".css",".py",".md")):
                       raise SystemExit("File outside pilot review scope")
               if "patch" not in item: raise SystemExit("Missing textual patch")
-          patch=gh(path,"-H","Accept: application/vnd.github.v3.diff")
+              lines=item["patch"].splitlines()
+              if sum(line.startswith("+") for line in lines)!=item["additions"] or sum(line.startswith("-") for line in lines)!=item["deletions"]: raise SystemExit("Incomplete textual patch")
+          patch=json.dumps([{"filename":item["filename"],"patch":item["patch"]} for item in files],ensure_ascii=False).encode("utf-8")
           if json.loads(gh(path))["head"]["sha"]!=sha: raise SystemExit("PR changed before review")
           if len(patch)>40000: raise SystemExit("Patch exceeds byte budget")
           key=os.environ.get("GEMINI_API_KEY")
