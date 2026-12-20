@@ -28,6 +28,8 @@ assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
 // Coyote time allows a late jump after walking off a platform.
 const walker={onGround:true,jumpHeld:false,vy:0,coyoteFrames:0,jumpBufferFrames:0};
+assert.equal(advanceJumpAssist(null,true,13),false);
+for(const bad of [NaN,Infinity,-Infinity,0,-5]){const snap=JSON.stringify(walker);assert.equal(advanceJumpAssist(walker,true,bad),false);assert.equal(JSON.stringify(walker),snap);}
 assert.equal(advanceJumpAssist(walker,false,13),false);
 walker.onGround=false;
 assert.equal(advanceJumpAssist(walker,true,13),true);
