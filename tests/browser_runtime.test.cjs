@@ -35,7 +35,7 @@ function boot(reducedMotion=false,query=''){
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;return n;
  });
- let nextFrame=null;
+ let nextFrame=null,frameRequests=0;
  const window={location:{search:query},setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
@@ -44,7 +44,7 @@ function boot(reducedMotion=false,query=''){
   addEventListener:(name,fn)=>events.set('document:'+name,fn)
  };
  const sandbox={window,document,PlatformFactory,Date,Math,console,
-  requestAnimationFrame(fn){nextFrame=fn},
+  requestAnimationFrame(fn){frameRequests++;nextFrame=fn},
   localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,val)=>storage.set(key,val)}
  };
  vm.createContext(sandbox);vm.runInContext(inline[1],sandbox,{filename:'index.html'});
@@ -52,11 +52,30 @@ function boot(reducedMotion=false,query=''){
  let time=0;
  function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;nextFrame(time)}}
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
- return {read,frames,key,events,nodes,touch,storage};
+ return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests}};
 }
 // Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
 {
- const game=boot();
+ // Background/resume must preserve one RAF chain, clear held input and require explicit resume.
+{
+ const resumed=boot();
+ assert.equal(resumed.frameRequests,1,'Startup creates exactly one animation-frame chain');
+ resumed.key('ArrowRight');
+ resumed.read('document.hidden=true');
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.read('keys.size'),0,'Backgrounding clears held controls');
+ assert.equal(resumed.read('paused'),true,'Backgrounding pauses gameplay');
+ resumed.read('document.hidden=false');
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.read('paused'),true,'Returning to the tab must not unexpectedly unpause gameplay');
+ resumed.key('KeyP');
+ assert.equal(resumed.read('paused'),false,'Player can explicitly resume after returning');
+ const before=resumed.frameRequests;
+ resumed.frames(60,5);
+ assert.equal(resumed.frameRequests-before,5,'Each resumed frame schedules exactly one successor; no duplicate RAF loops');
+}
+
+const game=boot();
  const hero={x:420,w:32,vx:8};
  // The simulated browser runs in a separate VM. Set its hero explicitly.
  game.read('Object.assign(hero,'+JSON.stringify(hero)+')');
