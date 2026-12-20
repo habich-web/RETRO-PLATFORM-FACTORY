@@ -21,7 +21,7 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertIn(probe, runtime)
         self.assertLess(runtime.index('else reset();'), runtime.index('root.PlatformPlaytester'))
         self.assertLess(runtime.index('root.PlatformPlaytester'), runtime.index(probe))
-        self.assertLess(runtime.index(probe), runtime.rindex('requestAnimationFrame(tick);'))
+        self.assertLess(runtime.index(probe), runtime.rindex('scheduleTick();'))
         self.assertNotIn('src="platform_playtester.js"', page)
         self.assertEqual(page.replace('\n'+policy+'\n'+probe+'\n', '', 1),source,
                          'QA insertion must not modify the ordinary game source')
