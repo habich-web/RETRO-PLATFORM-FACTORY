@@ -246,3 +246,13 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Invalid jump timers must never trigger a jump or mutate hero state.
+for(const key of ['coyoteFrames','jumpBufferFrames']){
+ for(const value of [-1,0.5,NaN,Infinity,'6',null]){
+  const hero={onGround:true,vy:0,coyoteFrames:0,jumpBufferFrames:0,jumpHeld:false,[key]:value};
+  const before={...hero};
+  assert.equal(advanceJumpAssist(hero,true,12),false);
+  assert.deepEqual(hero,before);
+ }
+}
