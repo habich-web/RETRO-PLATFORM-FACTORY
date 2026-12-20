@@ -37,7 +37,10 @@ function sampleHeroPose(style,hero,frame){
  const facing=(dash?hero.dashDir:hero.facing)===-1?-1:1;
  const state=dash?'dash':hero.invuln>75?'hurt':!ground?(vy<0?'rise':'fall'):
   hero.landTicks>0?'land':Math.abs(vx)>.08?'run':'idle';
- const stride=Math.floor((Number.isFinite(hero.gait)?Math.max(0,hero.gait):0)/style.stepPixels)%8;
+ const stepPixels=Number.isFinite(style.stepPixels)&&style.stepPixels>0?style.stepPixels:1;
+ const gait=Number.isFinite(hero.gait)?Math.max(0,hero.gait):0;
+ const phase=gait/stepPixels;
+ const stride=Number.isFinite(phase)?Math.floor(phase)%8:0;
  const wave=[0,1,2,1,0,-1,-2,-1][stride];
  const idle=Math.floor((t+style.idleOffset)/Math.max(1,Math.floor(style.idleTicks/4)))%4;
  const pose={state,facing,bob:0,lean:0,arm:0,footA:0,footB:0,
