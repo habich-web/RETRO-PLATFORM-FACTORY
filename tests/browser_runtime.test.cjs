@@ -251,9 +251,13 @@ for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),v
 }
 {
  const denied=boot();
- denied.read("localStorage.getItem=()=>{throw new Error('storage denied')};localStorage.setItem=()=>{throw new Error('quota exceeded')}");
+ denied.read("localStorage.getItem=()=>{throw new Error('storage denied')};localStorage.setItem=()=>{window.writeAttempts=(window.writeAttempts||0)+1;throw new Error('quota exceeded')}");
  assert.equal(denied.read('resumeCampaign()'),false);
+ assert.equal(denied.read('campaignCount'),3);
+ assert.equal(denied.read('campaignLevel'),0);
+ denied.read('window.writeAttempts=0');
  denied.read('saveCampaignCheckpoint()');
+ assert.equal(denied.read('window.writeAttempts'),1,'Checkpoint must attempt storage even when quota is exhausted');
  denied.frames(60,3);
  assert.ok(denied.read('elapsedFrames')>0);
 }
