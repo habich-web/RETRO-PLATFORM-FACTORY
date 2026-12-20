@@ -172,13 +172,13 @@ function activateDash(hero,direction){
  if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0)hero.dashFrames=0;
  if(hero.dashCooldown>0||hero.dashFrames>0)return false;
  hero.dashDir=Math.sign(direction);
- hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
- hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
+ hero.dashFrames=Number.isSafeInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
+ hero.dashCooldown=Number.isSafeInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
  return true;
 }
 function stepDash(hero){
  if(!hero)return false;
- hero.dashCooldown=Math.max(0,Number.isFinite(hero.dashCooldown)?hero.dashCooldown-1:0);
+ hero.dashCooldown=Math.max(0,Number.isSafeInteger(hero.dashCooldown)?hero.dashCooldown-1:0);
  if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0){hero.dashFrames=0;return false;}
  if(hero.dashFrames>0&&(![1,-1].includes(hero.dashDir)||(hero.vy!==undefined&&!Number.isFinite(hero.vy)))){hero.dashFrames=0;return false;}
  if((hero.dashFrames||0)<=0)return false;
@@ -541,7 +541,7 @@ function generate(seed,profile='precision',theme='forest',graphicsSeed=seed){
   // byte-for-byte stable; only visual coordinates use the isolated stream.
   rand();rand();
   return {x:p.x+25+Math.floor(decorRand()*Math.max(1,p.w-95)),
-   y:p.y,type:i%3,height:32+Math.floor(decorRand()*40)};
+   y:p.y,type:Math.floor(decorRand()*3),height:32+Math.floor(decorRand()*40)};
  });
  const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
  const biomeDevices=[1,7,10].map(platformIndex=>{

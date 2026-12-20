@@ -30,6 +30,8 @@ const graphicsVariant=generate(7654321,'precision','forest',222);
 assert.equal(graphicsBase.graphicsSeed,111);
 assert.deepEqual(graphicsBase.decorations,graphicsRepeat.decorations,'same graphics seed reproduces decoration');
 assert.notDeepEqual(graphicsBase.decorations,graphicsVariant.decorations,'different graphics seed changes procedural decoration');
+assert.notDeepEqual(graphicsBase.decorations.map(d=>d.type),graphicsVariant.decorations.map(d=>d.type),'different graphics seed changes decorative silhouettes');
+assert.deepEqual(graphicsBase.decorations.map(d=>d.type),graphicsRepeat.decorations.map(d=>d.type),'same graphics seed reproduces decorative silhouettes');
 for(const key of ['platforms','shards','enemies','hazards','movingPlatforms','relics','hearts','caches'])
  assert.deepEqual(graphicsBase[key],graphicsVariant[key],'graphics seed must not change gameplay '+key);
 assert.throws(()=>generate(1,'precision','forest',-1),/Graphics seed/);
@@ -246,3 +248,22 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Unsafe dash settings fall back to playable defaults.
+{
+ const {activateDash,stepDash}=require('../generator.js');
+ const hero={dashDuration:2**53,dashRecovery:2**53,vy:0};
+ assert.equal(activateDash(hero,1),true);
+ assert.equal(hero.dashFrames,11);
+ assert.equal(hero.dashCooldown,100);
+ assert.equal(stepDash(hero),true);
+ assert.equal(hero.dashFrames,10);
+ assert.equal(hero.dashCooldown,99);
+}
+
+// Corrupt cooldowns must not persist across gameplay ticks.
+for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
+ const hero={dashCooldown,dashFrames:0};
+ assert.equal(require('../generator.js').stepDash(hero),false);
+ assert.equal(hero.dashCooldown,0);
+}
