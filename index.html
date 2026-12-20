@@ -1165,8 +1165,10 @@ const qaSeed=seedMatch?Number(seedMatch[1]):NaN;
 const qaGraphicsSeed=graphicsSeedMatch?Number(graphicsSeedMatch[1]):NaN;
 const validQaSeed=Number.isInteger(qaSeed)&&qaSeed>=0&&qaSeed<=4294967295;
 const validQaGraphicsSeed=Number.isInteger(qaGraphicsSeed)&&qaGraphicsSeed>=0&&qaGraphicsSeed<=4294967295;
-if(validQaSeed||validQaGraphicsSeed)reset(validQaSeed?qaSeed:undefined,validQaGraphicsSeed?qaGraphicsSeed:undefined);
-else reset();
+if(Number.isInteger(qaSeed)||Number.isInteger(qaGraphicsSeed)){
+ if(validQaSeed||validQaGraphicsSeed)reset(validQaSeed?qaSeed:undefined,validQaGraphicsSeed?qaGraphicsSeed:undefined);
+ else reset();
+}else reset();
 requestAnimationFrame(tick);
 
 </script></html>
