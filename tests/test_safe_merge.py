@@ -5,13 +5,19 @@ import textwrap
 import unittest
 from unittest.mock import patch
 import os
+import re
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 workflow = ROOT / ".github/workflows/safe-pr-automation.yml"
 if not workflow.exists():
     workflow = Path(__file__).with_name("safe-pr-automation.yml")
-body = workflow.read_text(encoding="utf-8").split("python3 - <<'PY'\n", 1)[1].rsplit("\n          PY", 1)[0]
+workflow_text = workflow.read_text(encoding="utf-8")
+match = re.search(r"(?ms)^[ \t]*python3 - <<'PY'[ \t]*\r?\n(.*?)^[ \t]*PY[ \t]*$", workflow_text)
+if match is None:
+    raise RuntimeError("Could not extract inline safe-merge Python gate")
+body = match.group(1)
+gate = {"__name__": "safe_merge_gate"}
 gate = {"__name__": "safe_merge_gate"}
 exec(compile(textwrap.dedent(body), str(workflow), "exec"), gate)
 
