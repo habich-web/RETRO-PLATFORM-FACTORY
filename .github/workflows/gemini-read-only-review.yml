@@ -33,7 +33,16 @@ jobs:
               raise SystemExit("Only owner-authored same-repository open PRs allowed")
           sha=pr["head"]["sha"]
           if pr["changed_files"]>10 or pr["additions"]+pr["deletions"]>500: raise SystemExit("Patch exceeds review budget")
+          files=json.loads(gh(path+"/files?per_page=100"))
+          if len(files)!=pr["changed_files"]: raise SystemExit("Incomplete file list")
+          for item in files:
+              for name in (item["filename"],item.get("previous_filename","")):
+                  if not name: continue
+                  if name.startswith(".") or not name.endswith((".js",".html",".css",".py",".md")):
+                      raise SystemExit("File outside pilot review scope")
+              if "patch" not in item: raise SystemExit("Missing textual patch")
           patch=gh(path,"-H","Accept: application/vnd.github.v3.diff")
+          if json.loads(gh(path))["head"]["sha"]!=sha: raise SystemExit("PR changed before review")
           if len(patch)>40000: raise SystemExit("Patch exceeds byte budget")
           key=os.environ.get("GEMINI_API_KEY")
           if not key: raise SystemExit("Missing review credential")
