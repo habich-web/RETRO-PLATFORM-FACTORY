@@ -75,8 +75,12 @@ function heroLoadout(heroId){
 // Allows one optional midair jump only to Skybound and never auto-repeats.
 function airborneJump(hero,jumpPressed,impulse,groundJumped=false){
  if(!hero||!jumpPressed||groundJumped||hero.onGround||
-    !Number.isFinite(impulse)||impulse<=0||!Number.isInteger(hero.maxAirJumps)||
-    !Number.isInteger(hero.airJumps)||hero.airJumps>=hero.maxAirJumps||hero.coyoteFrames>0)return false;
+    !Number.isFinite(impulse)||impulse<=0||
+    !Number.isInteger(hero.maxAirJumps)||hero.maxAirJumps<0||
+    !Number.isInteger(hero.airJumps)||hero.airJumps<0||
+    (hero.coyoteFrames!==undefined&&
+     (!Number.isFinite(hero.coyoteFrames)||hero.coyoteFrames<0))||
+    hero.airJumps>=hero.maxAirJumps||hero.coyoteFrames>0)return false;
  hero.airJumps++;
  hero.vy=-impulse*.84;hero.jumpBufferFrames=0;
  return true;
@@ -103,6 +107,7 @@ function campaignStageTheme(firstTheme,index){
 function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
 // Input grace windows keep late and early jump presses responsive at 60 FPS.
 function advanceJumpAssist(hero,jump,impulse){
+ if(!hero||!Number.isFinite(impulse)||impulse<=0)return false;
  if(hero.onGround)hero.coyoteFrames=6;
  else hero.coyoteFrames=Math.max(0,(hero.coyoteFrames||0)-1);
  if(jump&&!hero.jumpHeld)hero.jumpBufferFrames=7;

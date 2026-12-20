@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {generate,PROFILES,THEMES,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
+const {generate,PROFILES,THEMES,advanceJumpAssist,airborneJump,resolveEnemyContact,advanceEnemyPatrol}=require('../generator.js');
 for(const profile of Object.keys(PROFILES)){
  for(const theme of Object.keys(THEMES)){
   const a=generate(12345,profile,theme),b=generate(12345,profile,theme);
@@ -26,6 +26,36 @@ assert.deepEqual(visualA.shards,visualOther.shards,'visual decoration stream mus
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
+// Invalid jump impulses must be rejected before coyote/buffer/held state changes.
+assert.equal(advanceJumpAssist(null,true,13),false,'Missing hero is rejected');
+for(const impulse of [NaN,Infinity,-Infinity,0,-1]){
+ const hero={onGround:true,jumpHeld:false,vy:4,coyoteFrames:2,jumpBufferFrames:3,
+  x:80,y:120,animation:7,customState:'preserved'};
+ const before={...hero};
+ assert.equal(advanceJumpAssist(hero,true,impulse),false,'Invalid jump impulse is rejected');
+ assert.deepEqual(hero,before,'Invalid impulse must not mutate any hero field');
+}
+// Malformed air-jump counters and coyote time must be rejected without mutation.
+for(const patch of [
+ {airJumps:-1,maxAirJumps:1,coyoteFrames:0},
+ {airJumps:0,maxAirJumps:-1,coyoteFrames:0},
+ {airJumps:0,maxAirJumps:1,coyoteFrames:NaN},
+ {airJumps:0,maxAirJumps:1,coyoteFrames:Infinity},
+ {airJumps:0,maxAirJumps:1,coyoteFrames:-1}
+]){
+ const hero={onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,
+  jumpBufferFrames:4,vy:6,customState:'preserved',...patch};
+ const before={...hero};
+ assert.equal(airborneJump(hero,true,14,false),false,'Invalid air-jump state is rejected');
+ assert.deepEqual(hero,before,'Invalid air-jump state must not mutate hero');
+}
+const skybound={onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,jumpBufferFrames:5,vy:7};
+assert.equal(airborneJump(skybound,true,15,false),true,'Valid Skybound midair jump remains available');
+assert.equal(skybound.airJumps,1);
+assert.equal(skybound.vy,-12.6);
+const groundedPrecedence={onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,jumpBufferFrames:5,vy:7};
+assert.equal(airborneJump(groundedPrecedence,true,15,true),false,'Ground jump takes precedence over air jump');
+assert.equal(groundedPrecedence.airJumps,0);
 // Coyote time allows a late jump after walking off a platform.
 const walker={onGround:true,jumpHeld:false,vy:0,coyoteFrames:0,jumpBufferFrames:0};
 assert.equal(advanceJumpAssist(walker,false,13),false);
