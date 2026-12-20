@@ -545,7 +545,7 @@ function generate(seed,profile='precision',theme='forest',graphicsSeed=seed){
   // byte-for-byte stable; only visual coordinates use the isolated stream.
   rand();rand();
   return {x:p.x+25+Math.floor(decorRand()*Math.max(1,p.w-95)),
-   y:p.y,type:i%3,height:32+Math.floor(decorRand()*40)};
+   y:p.y,type:Math.floor(decorRand()*3),height:32+Math.floor(decorRand()*40)};
  });
  const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
  const biomeDevices=[1,7,10].map(platformIndex=>{

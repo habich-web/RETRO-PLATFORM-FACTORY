@@ -30,6 +30,8 @@ const graphicsVariant=generate(7654321,'precision','forest',222);
 assert.equal(graphicsBase.graphicsSeed,111);
 assert.deepEqual(graphicsBase.decorations,graphicsRepeat.decorations,'same graphics seed reproduces decoration');
 assert.notDeepEqual(graphicsBase.decorations,graphicsVariant.decorations,'different graphics seed changes procedural decoration');
+assert.notDeepEqual(graphicsBase.decorations.map(d=>d.type),graphicsVariant.decorations.map(d=>d.type),'different graphics seed changes decorative silhouettes');
+assert.deepEqual(graphicsBase.decorations.map(d=>d.type),graphicsRepeat.decorations.map(d=>d.type),'same graphics seed reproduces decorative silhouettes');
 for(const key of ['platforms','shards','enemies','hazards','movingPlatforms','relics','hearts','caches'])
  assert.deepEqual(graphicsBase[key],graphicsVariant[key],'graphics seed must not change gameplay '+key);
 assert.throws(()=>generate(1,'precision','forest',-1),/Graphics seed/);
