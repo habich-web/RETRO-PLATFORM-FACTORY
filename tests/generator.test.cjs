@@ -49,9 +49,12 @@ for(const impulse of [NaN,Infinity,-Infinity,0,-1]){
 // Malformed air-jump counters and coyote time must be rejected without mutation.
 for(const patch of [
  {airJumps:-1,maxAirJumps:1,coyoteFrames:0},
+ {airJumps:0.5,maxAirJumps:1,coyoteFrames:0},
  {airJumps:0,maxAirJumps:-1,coyoteFrames:0},
+ {airJumps:0,maxAirJumps:1.5,coyoteFrames:0},
  {airJumps:0,maxAirJumps:1,coyoteFrames:NaN},
  {airJumps:0,maxAirJumps:1,coyoteFrames:Infinity},
+ {airJumps:0,maxAirJumps:1,coyoteFrames:-Infinity},
  {airJumps:0,maxAirJumps:1,coyoteFrames:-1}
 ]){
  const hero={onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,
