@@ -754,7 +754,7 @@ function draw(){
  // Seeded, theme-specific ambient rain, ash or snowfall, bound to the
  // fixed simulation frame rather than render-refresh rate.
  for(let i=0;i<42;i++){
-  const p=PlatformFactory.weatherParticle(seed,world.theme,frame,i,W,H);
+  const p=PlatformFactory.weatherParticle(seed,world.theme,cameraMotionPreference?.matches?0:frame,i,W,H);
   ctx.globalAlpha=p.alpha;ctx.fillStyle=p.color;
   ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.w,p.h);
  }
@@ -1037,6 +1037,7 @@ function tick(timestamp){
  draw();requestAnimationFrame(tick);
 }
 window.addEventListener('keydown',e=>{
+ if(document.hidden)return;
  if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code))e.preventDefault();
  if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'||e.code==='KeyM'))return;
