@@ -76,6 +76,15 @@ class GateTests(unittest.TestCase):
                 check = get
             self.assertIsNone(gate["evaluate"](check, repo, 42)[0], mode)
 
+    def test_standalone_local_reference_requires_review(self):
+        repo, root, routes, get, _ = self.fixture("RETRO-PLATFORM-FACTORY")
+        pr = routes[f"{root}/pulls/42"]
+        pr["body"] = "Refs #220"
+        routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
+        self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+        pr["body"] = "Refs other/repo#220"
+        self.assertFalse(gate["source_task_requires_human"](get, root, pr))
+
     def test_exact_verified_head_eligible_for_both(self):
         for project in gate["REQUIRED"]:
             repo, root, routes, get, calls = self.fixture(project)
