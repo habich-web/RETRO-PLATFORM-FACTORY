@@ -307,3 +307,12 @@ for(const idleTicks of [0,-1,NaN,Infinity]){
  assert.ok(Number.isFinite(pose.accessory));
  assert.deepEqual(pose,sampleHeroPose(style,hero,15));
 }
+
+// Imported animation recipes cannot create unbounded foot offsets.
+for(const lift of [NaN,Infinity,-1,0,Number.MAX_VALUE]){
+ const style={...generateHeroAnimation(9,'strider'),stepPixels:1,lift};
+ for(let gait=0;gait<8;gait++){
+  const pose=sampleHeroPose(style,{onGround:true,vx:2,gait},15);
+  for(const foot of [pose.footA,pose.footB])assert.ok(Number.isFinite(foot)&&foot>=-8&&foot<=0);
+ }
+}
