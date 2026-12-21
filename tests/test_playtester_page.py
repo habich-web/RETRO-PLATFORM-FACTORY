@@ -21,7 +21,7 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertIn(probe, runtime)
         self.assertLess(runtime.index('else reset();'), runtime.index('root.PlatformPlaytester'))
         self.assertLess(runtime.index('root.PlatformPlaytester'), runtime.index(probe))
-        self.assertLess(runtime.index(probe), runtime.rindex('requestAnimationFrame(tick);'))
+        self.assertLess(runtime.index(probe), runtime.rindex('scheduleTick();'))
         self.assertNotIn('src="platform_playtester.js"', page)
         self.assertEqual(page.replace('\n'+policy+'\n'+probe+'\n', '', 1),source,
                          'QA insertion must not modify the ordinary game source')
@@ -39,6 +39,24 @@ class PlaytesterPageTests(unittest.TestCase):
         self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener", source)
         self.assertIn("for(const type of ['pointerup','pointercancel','lostpointercapture'])action.addEventListener", source)
         self.assertIn('function releaseCode(code)', source)
+
+    def test_touch_controls_release_held_input_on_pointer_cancellation(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        cancel_events = "['pointerup','pointercancel','lostpointercapture']"
+        self.assertEqual(source.count(cancel_events), 3)
+        self.assertIn('modernHold(e.pointerId,null);stickPointer=null;', source)
+        self.assertIn("type!=='pointerup'", source)
+        self.assertIn('pointerCodes.delete(e.pointerId);releaseCode(key);', source)
+        self.assertIn('function cancelTouchInput()', source)
+        self.assertIn('resetModern();pendingSwipe=0;pendingTap=false;', source)
+
+    def test_hidden_tab_scheduler_guards_pending_frame(self):
+        source = (ROOT/'index.html').read_text(encoding='utf-8')
+        self.assertIn('if(!document.hidden&&animationFrameId===null)', source)
+        self.assertIn('animationFrameId=requestAnimationFrame(tick)', source)
+        self.assertIn('animationFrameId=null;\n if(document.hidden)', source)
+        self.assertIn('cancelAnimationFrame(animationFrameId);animationFrameId=null;', source)
+        self.assertIn('}else{clock.reset();scheduleTick();}', source)
 
     def test_rejects_missing_or_ambiguous_startup_marker(self):
         for source in ('<script></script></html>',STARTUP+STARTUP):
