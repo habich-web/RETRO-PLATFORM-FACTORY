@@ -228,6 +228,71 @@ with tempfile.TemporaryDirectory() as tmp:
     (OUT / "offline-storage-denied.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print("PASS: actual Chrome standalone startup and simulation with injected storage denial")
 
+
+# Check the actual standalone DOM and keyboard handlers. Programmatic focus and
+# synthetic KeyboardEvent dispatch do NOT establish native Tab order, assistive
+# technology compatibility, colour contrast or WCAG compliance.
+keyboard_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='offline-keyboard-result';document.body.append(report);
+ try {
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  const focusIds=['play-seed','pause','map-toggle','seed','profile'];
+  const styles=[];
+  for(const id of focusIds){
+   const el=document.getElementById(id);el.focus();
+   const style=getComputedStyle(el);
+   check(document.activeElement===el,'focus failed: '+id);
+   check(el.matches(':focus-visible')&&style.outlineStyle!=='none'&&parseFloat(style.outlineWidth)>=2,
+     'missing visible focus outline: '+id);
+   styles.push({id,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor});
+  }
+  const key=(target,type,code)=>target.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}));
+  const seedField=document.getElementById('seed');
+  seedField.focus();
+  key(seedField,'keydown','KeyP');key(seedField,'keyup','KeyP');
+  key(seedField,'keydown','ArrowRight');
+  check(!paused&&!keys.has('ArrowRight')&&document.activeElement===seedField,'seed input leaked gameplay keys');
+  key(seedField,'keyup','ArrowRight');
+  const profile=document.getElementById('profile');
+  profile.focus();key(profile,'keydown','ArrowRight');
+  check(!keys.has('ArrowRight')&&document.activeElement===profile,'select leaked gameplay keys');
+  key(profile,'keyup','ArrowRight');
+  const pauseControl=document.getElementById('pause');
+  pauseControl.focus();
+  key(pauseControl,'keydown','KeyP');key(pauseControl,'keyup','KeyP');
+  check(paused&&pauseControl.textContent==='Resume','keyboard pause failed');
+  key(pauseControl,'keydown','KeyP');key(pauseControl,'keyup','KeyP');
+  check(!paused&&pauseControl.textContent==='Pause','keyboard resume failed');
+  key(pauseControl,'keydown','ArrowRight');
+  for(let i=0;i<4;i++)update();
+  check(hero.vx>0&&keys.has('ArrowRight'),'keyboard movement failed');
+  key(pauseControl,'keyup','ArrowRight');
+  check(!keys.has('ArrowRight')&&!keyboardCodes.has('ArrowRight'),'keyboard release failed');
+  check(document.activeElement===pauseControl,'gameplay moved DOM focus');
+  report.textContent=JSON.stringify({styles,seedInputIsolated:true,selectIsolated:true,
+    pauseResume:true,movementRelease:true,focusRetained:true,synthetic:true});
+ }catch(error){report.textContent='FAIL: '+String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "offline-keyboard.html"
+    offline = (ROOT / "dist/retro-platform-factory-offline.html").read_text(encoding="utf-8")
+    page.write_text(offline.replace("</html>", keyboard_probe + "</html>", 1), encoding="utf-8")
+    dom = run(["--dump-dom"], page.as_uri() + "?seed=18484&theme=forest&hero=strider").stdout
+    match = re.search(r'<pre id="offline-keyboard-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith("{"):
+        (OUT / "offline-keyboard-failure.html").write_text(dom, encoding="utf-8")
+        sys.exit("FAIL: standalone keyboard focus and operation: " + (match[1][:500] if match else "missing result"))
+    result = json.loads(match[1])
+    if (len(result["styles"]) != 5 or not all(result.get(field) is True for field in
+            ("seedInputIsolated", "selectIsolated", "pauseResume", "movementRelease", "focusRetained", "synthetic"))):
+        sys.exit("FAIL: incomplete keyboard focus evidence")
+    (OUT / "offline-keyboard.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print("PASS: actual Chrome standalone programmatic focus and synthetic keyboard operation")
+
 # Actual Canvas rendering of all generated sprite poses; this gallery is
 # explicitly a QA contact sheet, not a gameplay screenshot or playthrough.
 animation_probe = r"""
