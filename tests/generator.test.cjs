@@ -297,3 +297,13 @@ for(const stepPixels of [0,-1,NaN,Infinity,Number.MIN_VALUE]){
   assert.deepEqual(enemy,before);
  }
 }
+
+// Malformed idle recipes must still produce finite deterministic poses.
+for(const idleTicks of [0,-1,NaN,Infinity]){
+ const style={...generateHeroAnimation(9,'strider'),idleTicks,idleOffset:Infinity};
+ const hero={onGround:true,vx:0};
+ const pose=sampleHeroPose(style,hero,15);
+ assert.equal(pose.state,'idle');
+ assert.ok(Number.isFinite(pose.accessory));
+ assert.deepEqual(pose,sampleHeroPose(style,hero,15));
+}
