@@ -157,7 +157,7 @@ function advanceEnemyPatrol(enemy,speed){
 // Distinct movement patterns remain deterministic even after retrying a seed.
 // Runner patrols the floor, hopper jumps periodically, glider patrols in midair.
 function advanceEnemy(enemy,frame,profile='precision'){
- if(!enemy||!Number.isFinite(frame)||frame<0||!PROFILES[profile])return false;
+ if(!enemy||!Number.isFinite(frame)||frame<0||typeof profile!=='string'||!Object.hasOwn(PROFILES,profile))return false;
  const kind=enemy.kind||'runner';
  if(!['runner','hopper','glider'].includes(kind))return false;
  if(kind!=='runner'&&![enemy.originY,enemy.phase].every(Number.isFinite))return false;

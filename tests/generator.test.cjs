@@ -286,3 +286,14 @@ for(const stepPixels of [0,-1,NaN,Infinity,Number.MIN_VALUE]){
  assert.equal(pose.state,'run');
  for(const value of Object.values(pose))if(typeof value==='number')assert.ok(Number.isFinite(value));
 }
+
+// Reject undeclared and coerced enemy movement profiles without mutation.
+{
+ const moveEnemy=require('../generator.js').advanceEnemy;
+ for(const profile of ['constructor','toString','__proto__','unknown',null,['precision'],{}]){
+  const enemy={kind:'runner',x:10,min:0,max:100,dir:1};
+  const before={...enemy};
+  assert.equal(moveEnemy(enemy,1,profile),false);
+  assert.deepEqual(enemy,before);
+ }
+}
