@@ -160,6 +160,26 @@ for(const reduced of [false,true]){
   assert.ok(game.read('elapsedFrames')>0,'Reduced motion must not freeze gameplay');
  }finally{game.read('PlatformFactory.weatherParticle=originalWeather')}
 }
+// Reduced motion suppresses decorative pickup bob and particle bursts, not game state.
+for(const reduced of [false,true]){
+ const game=boot(reduced);
+ game.read('frame=13;particles=[]');
+ for(const [rate,amplitude] of [[.07,3],[.08,4],[.045,5]]){
+  const y=game.read(`pickupVisualY(220,100,${rate},${amplitude})`);
+  assert.equal(y,reduced?220:220+Math.sin(13*rate+100)*amplitude,'Pickup bob follows motion preference');
+ }
+ const before=game.read('JSON.stringify({hero,world,score})');
+ game.read("burst(100,220,'#ffecaa',5)");
+ assert.equal(game.read('particles.length'),reduced?0:5,'Only decorative bursts are suppressed');
+ assert.equal(game.read('JSON.stringify({hero,world,score})'),before,'Visual helpers cannot change gameplay state');
+ game.frames(60,5);
+ assert.ok(game.read('elapsedFrames')>0,'Physics must continue under both motion preferences');
+ // A live preference change takes effect without restarting the run.
+ game.read('cameraMotionPreference.matches=true;particles=[]');
+ game.read("burst(100,220,'#ffecaa',5)");
+ assert.equal(game.read('particles.length'),0);
+ assert.equal(game.read('pickupVisualY(220,100,.07,3)'),220);
+}
 const a=boot();
 assert.equal(a.read('world.hazards.length'),5);
 assert.equal(a.read('showMap'),false);
