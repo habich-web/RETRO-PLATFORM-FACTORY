@@ -9,7 +9,7 @@ const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
 const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
-function boot(reducedMotion=false,query=''){
+function boot(reducedMotion=false,query='',storageDenied=false){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
   const listeners=new Map(),captured=new Set();
@@ -48,6 +48,7 @@ function boot(reducedMotion=false,query=''){
   cancelAnimationFrame(id){if(id===pendingId){nextFrame=null;pendingId=null}},
   localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,val)=>storage.set(key,val)}
  };
+ if(storageDenied)Object.defineProperty(sandbox,'localStorage',{get(){throw new Error('storage access denied')}});
  vm.createContext(sandbox);vm.runInContext(inline[1],sandbox,{filename:'index.html'});
  function read(expression){return vm.runInContext(expression,sandbox)}
  let time=0;
@@ -284,6 +285,17 @@ for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),v
  assert.equal(denied.read('window.writeAttempts'),1,'Checkpoint must attempt storage even when quota is exhausted');
  denied.frames(60,3);
  assert.ok(denied.read('elapsedFrames')>0);
+}
+// Browsers can deny the localStorage property itself before the first script runs.
+{
+ const deniedAtBoot=boot(false,'',true);
+ assert.equal(deniedAtBoot.read('bestTime'),null,'Unavailable storage must not produce a best time');
+ assert.equal(deniedAtBoot.read('campaignLevel'),0);
+ assert.equal(deniedAtBoot.read('resumeCampaign()'),false);
+ assert.equal(deniedAtBoot.pendingFrame,true,'Unavailable storage must not prevent startup');
+ deniedAtBoot.frames(60,4);
+ assert.ok(deniedAtBoot.read('elapsedFrames')>0,'Fresh gameplay remains playable without storage');
+ assert.equal(deniedAtBoot.storage.size,0);
 }
 const single=boot();
 single.nodes.get('#mode').value='single';
