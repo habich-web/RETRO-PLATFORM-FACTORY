@@ -197,6 +197,7 @@ function updateCamera(snap=false){
 function bestKey(){return 'retro-platform-v08:'+classSelect.value+':'+world.profile+':'+world.theme+':'+seed}
 function loadBest(){try{const value=Number(localStorage.getItem(bestKey()));return Number.isFinite(value)&&value>0?value:null}catch{return null}}
 function saveBest(seconds){
+ if(!Number.isFinite(seconds)||seconds<=0)return;
  if(bestTime===null||seconds<bestTime){
   bestTime=seconds;try{localStorage.setItem(bestKey(),String(seconds))}catch{}
  }
@@ -1031,10 +1032,16 @@ function draw(){
  }
 }
 
+let animationFrameId=null;
+function scheduleTick(){
+ if(!document.hidden&&animationFrameId===null)animationFrameId=requestAnimationFrame(tick);
+}
 function tick(timestamp){
+ animationFrameId=null;
+ if(document.hidden){clock.reset();return;}
  if(paused||won)clock.reset();
  else clock.tick(timestamp);
- draw();requestAnimationFrame(tick);
+ draw();scheduleTick();
 }
 window.addEventListener('keydown',e=>{
  if(document.hidden)return;
@@ -1049,8 +1056,15 @@ window.addEventListener('keydown',e=>{
  else {keyboardCodes.add(e.code);keys.add(e.code);}
 });
 window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
+window.addEventListener('resize',()=>{cancelTouchInput();});
 window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(!paused&&!won)togglePause(true);}});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  clearInput();if(!paused&&!won)togglePause(true);
+  if(animationFrameId!==null){cancelAnimationFrame(animationFrameId);animationFrameId=null;}
+  clock.reset();
+ }else{clock.reset();scheduleTick();}
+});
 document.querySelector('#generate').addEventListener('click',()=>reset());
 document.querySelector('#play-seed').addEventListener('click',playSeed);
 nextButton.addEventListener('click',nextStage);
@@ -1172,6 +1186,6 @@ if(Number.isInteger(qaSeed)||Number.isInteger(qaGraphicsSeed)){
  if(validQaSeed||validQaGraphicsSeed)reset(validQaSeed?qaSeed:undefined,validQaGraphicsSeed?qaGraphicsSeed:undefined);
  else reset();
 }else reset();
-requestAnimationFrame(tick);
+scheduleTick();
 
 </script></html>

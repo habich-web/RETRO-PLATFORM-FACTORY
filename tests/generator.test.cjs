@@ -267,3 +267,13 @@ for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
  assert.equal(require('../generator.js').stepDash(hero),false);
  assert.equal(hero.dashCooldown,0);
 }
+
+// Invalid jump timers must never trigger a jump or mutate hero state.
+for(const key of ['coyoteFrames','jumpBufferFrames']){
+ for(const value of [-1,0.5,NaN,Infinity,'6',null,2**53]){
+  const hero={onGround:true,vy:0,coyoteFrames:0,jumpBufferFrames:0,jumpHeld:false,[key]:value};
+  const before={...hero};
+  assert.equal(advanceJumpAssist(hero,true,12),false);
+  assert.deepEqual(hero,before);
+ }
+}
