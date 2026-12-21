@@ -277,3 +277,33 @@ for(const key of ['coyoteFrames','jumpBufferFrames']){
   assert.deepEqual(hero,before);
  }
 }
+
+// Invalid stride recipes must not emit nonfinite running poses.
+for(const stepPixels of [0,-1,NaN,Infinity,Number.MIN_VALUE]){
+ const style={...generateHeroAnimation(9,'strider'),stepPixels};
+ const hero={onGround:true,vx:2,gait:Number.MAX_VALUE};
+ const pose=sampleHeroPose(style,hero,15);
+ assert.equal(pose.state,'run');
+ for(const value of Object.values(pose))if(typeof value==='number')assert.ok(Number.isFinite(value));
+}
+
+// Reject undeclared and coerced enemy movement profiles without mutation.
+{
+ const moveEnemy=require('../generator.js').advanceEnemy;
+ for(const profile of ['constructor','toString','__proto__','unknown',null,['precision'],{}]){
+  const enemy={kind:'runner',x:10,min:0,max:100,dir:1};
+  const before={...enemy};
+  assert.equal(moveEnemy(enemy,1,profile),false);
+  assert.deepEqual(enemy,before);
+ }
+}
+
+// Malformed idle recipes must still produce finite deterministic poses.
+for(const idleTicks of [0,-1,NaN,Infinity]){
+ const style={...generateHeroAnimation(9,'strider'),idleTicks,idleOffset:Infinity};
+ const hero={onGround:true,vx:0};
+ const pose=sampleHeroPose(style,hero,15);
+ assert.equal(pose.state,'idle');
+ assert.ok(Number.isFinite(pose.accessory));
+ assert.deepEqual(pose,sampleHeroPose(style,hero,15));
+}
