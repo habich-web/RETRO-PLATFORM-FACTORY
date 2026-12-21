@@ -30,6 +30,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: retro-platform-factory-android-offline
-          path: dist/retro-platform-factory-offline.html
+          path: |
+            dist/retro-platform-factory-offline.html
+            dist/retro-platform-factory-offline.html.sha256
           if-no-files-found: error
           retention-days: 14
