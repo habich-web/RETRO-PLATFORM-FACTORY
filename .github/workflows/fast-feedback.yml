@@ -11,15 +11,41 @@ concurrency:
   group: fast-platform-feedback-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  fast-tests:
+  python-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Python unit checks
         run: python -m unittest discover -s tests -v
+
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Deterministic generator and browser runtime checks
         run: |
           node tests/generator.test.cjs
           node tests/browser_runtime.test.cjs
           node tests/reachability_simulation.test.cjs
+
+  fast-tests:
+    needs: [python-tests, browser-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both test suites to succeed
+        env:
+          PYTHON_RESULT: ${{ needs.python-tests.result }}
+          BROWSER_RESULT: ${{ needs.browser-tests.result }}
+        run: |
+          test "$PYTHON_RESULT" = success
+          test "$BROWSER_RESULT" = success

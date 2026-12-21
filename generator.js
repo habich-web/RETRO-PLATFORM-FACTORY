@@ -108,6 +108,10 @@ function random(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904
 // Input grace windows keep late and early jump presses responsive at 60 FPS.
 function advanceJumpAssist(hero,jump,impulse){
  if(!hero||!Number.isFinite(impulse)||impulse<=0)return false;
+ for(const key of ['coyoteFrames','jumpBufferFrames']){
+  const value=hero[key];
+  if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))return false;
+ }
  if(hero.onGround)hero.coyoteFrames=6;
  else hero.coyoteFrames=Math.max(0,(hero.coyoteFrames||0)-1);
  if(jump&&!hero.jumpHeld)hero.jumpBufferFrames=7;
@@ -172,13 +176,13 @@ function activateDash(hero,direction){
  if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0)hero.dashFrames=0;
  if(hero.dashCooldown>0||hero.dashFrames>0)return false;
  hero.dashDir=Math.sign(direction);
- hero.dashFrames=Number.isInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
- hero.dashCooldown=Number.isInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
+ hero.dashFrames=Number.isSafeInteger(hero.dashDuration)&&hero.dashDuration>0?hero.dashDuration:11;
+ hero.dashCooldown=Number.isSafeInteger(hero.dashRecovery)&&hero.dashRecovery>0?hero.dashRecovery:100;
  return true;
 }
 function stepDash(hero){
  if(!hero)return false;
- hero.dashCooldown=Math.max(0,Number.isFinite(hero.dashCooldown)?hero.dashCooldown-1:0);
+ hero.dashCooldown=Math.max(0,Number.isSafeInteger(hero.dashCooldown)?hero.dashCooldown-1:0);
  if(!Number.isSafeInteger(hero.dashFrames)||hero.dashFrames<0){hero.dashFrames=0;return false;}
  if(hero.dashFrames>0&&(![1,-1].includes(hero.dashDir)||(hero.vy!==undefined&&!Number.isFinite(hero.vy)))){hero.dashFrames=0;return false;}
  if((hero.dashFrames||0)<=0)return false;
@@ -490,8 +494,9 @@ function simulateMovingPlatformTransfers(stage,profile,options={}){
  }
  return {ok:failures.length===0,checked,failures};
 }
-function generate(seed,profile='precision',theme='forest'){
+function generate(seed,profile='precision',theme='forest',graphicsSeed=seed){
  if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be uint32');
+ if(!Number.isInteger(graphicsSeed)||graphicsSeed<0||graphicsSeed>4294967295)throw Error('Graphics seed must be uint32');
  if(!Object.hasOwn(PROFILES,profile)||!Object.hasOwn(THEMES,theme))throw Error('Unknown profile or theme');
  const rand=random(seed),ground=470,platforms=[{x:0,y:ground,w:540,h:100}],shards=[],enemies=[],springs=[],movingPlatforms=[],hazards=[],relics=[],hearts=[],caches=[];
  let end=540,lastY=ground;
@@ -534,13 +539,13 @@ function generate(seed,profile='precision',theme='forest'){
  // Cosmetic dressing gets its own seeded stream. Adding visual variety must
  // never consume the gameplay RNG or move platforms, pickups, hazards or enemies.
  const themeSalt={forest:0x13579bdf,ember:0x2468ace1,twilight:0x6a09e667}[theme];
- const decorRand=random((seed^themeSalt^0xd3c0a71)>>>0);
+ const decorRand=random((graphicsSeed^themeSalt^0xd3c0a71)>>>0);
  const decorations=platforms.map((p,i)=>{
   // Preserve the legacy gameplay RNG call count so later gameplay rolls remain
   // byte-for-byte stable; only visual coordinates use the isolated stream.
   rand();rand();
   return {x:p.x+25+Math.floor(decorRand()*Math.max(1,p.w-95)),
-   y:p.y,type:i%3,height:32+Math.floor(decorRand()*40)};
+   y:p.y,type:Math.floor(decorRand()*3),height:32+Math.floor(decorRand()*40)};
  });
  const biomeKind={forest:'mushroom',ember:'vent',twilight:'updraft'}[theme];
  const biomeDevices=[1,7,10].map(platformIndex=>{
@@ -554,7 +559,7 @@ function generate(seed,profile='precision',theme='forest'){
  const boss={x:end-85-96,y:final.y-58,w:56,h:58,originY:final.y-58,
   min:end-85-106,max:end-85-80,dir:1,health:3,maxHealth:3,
   hitCooldown:0,attackTimer:0,shots:[],defeated:false,kind:'sentinel',variant:theme};
- const stage={seed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
+ const stage={seed,graphicsSeed,profile,theme,platforms,skyLedges:skyRoutes(seed,platforms),shards,enemies,springs,movingPlatforms,
   checkpoints,hazards,relics,hearts,caches,decorations,biomeDevices,boss,contract:makeContract(seed,theme),finish:end-85,length:end};
  // Never publish a generated mandatory route that fails actual ground-jump
  // physics. No regeneration with a different seed or invisible geometry edits.

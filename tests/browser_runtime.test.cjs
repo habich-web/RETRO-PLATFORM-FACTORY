@@ -9,7 +9,7 @@ const scripts=[...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
 const inline=scripts[scripts.length-1];
 assert.ok(inline,'Browser gameplay script must be present');
 
-function boot(reducedMotion=false,query=''){
+function boot(reducedMotion=false,query='',storageDenied=false){
  const events=new Map(),storage=new Map(),nodes=new Map();
  function makeNode(value=''){
   const listeners=new Map(),captured=new Set();
@@ -35,7 +35,7 @@ function boot(reducedMotion=false,query=''){
  const touch=['ArrowLeft','ArrowRight','Space','ShiftLeft'].map(key=>{
   const n=makeNode();n.dataset.key=key;return n;
  });
- let nextFrame=null;
+ let nextFrame=null,frameRequests=0,pendingId=null;
  const window={location:{search:query},setTimeout(){},matchMedia:()=>({matches:reducedMotion}),addEventListener:(name,fn)=>events.set(name,fn)};
  const document={
   hidden:false,
@@ -44,19 +44,86 @@ function boot(reducedMotion=false,query=''){
   addEventListener:(name,fn)=>events.set('document:'+name,fn)
  };
  const sandbox={window,document,PlatformFactory,Date,Math,console,
-  requestAnimationFrame(fn){nextFrame=fn},
+  requestAnimationFrame(fn){pendingId=frameRequests++;nextFrame=fn;return pendingId},
+  cancelAnimationFrame(id){if(id===pendingId){nextFrame=null;pendingId=null}},
   localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,val)=>storage.set(key,val)}
  };
+ if(storageDenied)Object.defineProperty(sandbox,'localStorage',{get(){throw new Error('storage access denied')}});
  vm.createContext(sandbox);vm.runInContext(inline[1],sandbox,{filename:'index.html'});
  function read(expression){return vm.runInContext(expression,sandbox)}
  let time=0;
- function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;nextFrame(time)}}
+ function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;const fn=nextFrame;nextFrame=null;pendingId=null;fn(time)}}
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
- return {read,frames,key,events,nodes,touch,storage};
+ return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
 // Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
 {
- const game=boot();
+ // Backgrounding must also cancel captured legacy touch buttons and release their pointer ownership.
+{
+ const mobile=boot();
+ const left=mobile.touch.find(button=>button.dataset.key==='ArrowLeft');
+ left.fire('pointerdown',{pointerId:17});
+ assert.ok(mobile.read("keys.has('ArrowLeft')"),'Touch press must activate its movement key');
+ assert.ok(left.hasPointerCapture(17),'Touch button must capture its active pointer');
+ mobile.read('document.hidden=true');
+ mobile.events.get('document:visibilitychange')();
+ assert.equal(mobile.read('pointerCodes.size'),0,'Backgrounding clears touch pointer ownership');
+ assert.equal(mobile.read('keys.size'),0,'Backgrounding clears the held touch movement key');
+ assert.equal(left.hasPointerCapture(17),false,'Backgrounding releases the captured touch pointer');
+}
+
+// Hidden tabs must not acquire new touch pointers or queue actions.
+{
+ const mobile=boot();
+ mobile.read('document.hidden=true');
+ mobile.events.get('document:visibilitychange')();
+ const stick=mobile.nodes.get('#mobile-stick'),action=mobile.nodes.get('#mobile-action');
+ stick.fire('pointerdown',{pointerId:21,clientX:10,clientY:10});
+ stick.fire('pointermove',{pointerId:21,clientX:60,clientY:10});
+ action.fire('pointerdown',{pointerId:22,clientX:10,clientY:10});
+ action.fire('pointermove',{pointerId:22,clientX:60,clientY:10});
+ action.fire('pointerup',{pointerId:22});
+ mobile.touch[1].fire('pointerdown',{pointerId:23});
+ assert.equal(mobile.read('stickPointer'),null);
+ assert.equal(mobile.read('actionPointer'),null);
+ assert.equal(mobile.read('keys.size'),0);
+ assert.equal(mobile.read('pointerCodes.size'),0);
+ assert.equal(mobile.read('pendingTap'),false);
+ assert.equal(mobile.read('pendingSwipe'),0);
+ assert.equal(stick.hasPointerCapture(21),false);
+ assert.equal(action.hasPointerCapture(22),false);
+ assert.equal(mobile.touch[1].hasPointerCapture(23),false);
+}
+
+// Background/resume must preserve one RAF chain, clear held input and require explicit resume.
+{
+ const resumed=boot();
+ assert.equal(resumed.frameRequests,1,'Startup creates exactly one animation-frame chain');
+ resumed.key('ArrowRight');
+ resumed.read('document.hidden=true');
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.pendingFrame,false,'Backgrounding cancels pending frame, including ID zero');
+ assert.equal(resumed.read('keys.size'),0,'Backgrounding clears held controls');
+ assert.equal(resumed.read('paused'),true,'Backgrounding pauses gameplay');
+ resumed.key('ArrowRight');
+ resumed.key('KeyP');
+ assert.equal(resumed.read('keys.size'),0,'Hidden keydown must not restore movement');
+ assert.equal(resumed.read('paused'),true,'Hidden keydown must not resume gameplay');
+ resumed.read('document.hidden=false');
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.pendingFrame,true,'Returning schedules a frame');
+ const resumedRequests=resumed.frameRequests;
+ resumed.events.get('document:visibilitychange')();
+ assert.equal(resumed.frameRequests,resumedRequests,'Repeated visible event must not duplicate scheduling');
+ assert.equal(resumed.read('paused'),true,'Returning to the tab must not unexpectedly unpause gameplay');
+ resumed.key('KeyP');
+ assert.equal(resumed.read('paused'),false,'Player can explicitly resume after returning');
+ const before=resumed.frameRequests;
+ resumed.frames(60,5);
+ assert.equal(resumed.frameRequests-before,5,'Each resumed frame schedules exactly one successor; no duplicate RAF loops');
+}
+
+const game=boot();
  const hero={x:420,w:32,vx:8};
  // The simulated browser runs in a separate VM. Set its hero explicitly.
  game.read('Object.assign(hero,'+JSON.stringify(hero)+')');
@@ -79,6 +146,39 @@ function boot(reducedMotion=false,query=''){
   'Camera must clamp to zero for a viewport wider than the world');
  assert.equal(game.read('PlatformFactory.followCamera(100,{x:20,w:0,vx:0},2400,800)'),100,
   'Invalid hero geometry must not move the camera');
+}
+// Decorative weather must freeze for reduced-motion users without freezing physics.
+for(const reduced of [false,true]){
+ const game=boot(reduced);
+ game.read('globalThis.weatherFrames=[];globalThis.originalWeather=PlatformFactory.weatherParticle');
+ // The shared generator is restored even if the assertion fails.
+ try{
+  game.read('PlatformFactory.weatherParticle=(...args)=>{weatherFrames.push(args[2]);return originalWeather(...args)}');
+  game.frames(60,5);
+  assert.ok(game.read('weatherFrames.length')>0,'Weather must still render');
+  assert.equal(game.read('weatherFrames.every(value=>value===0)'),reduced,'Only reduced-motion weather should stay static');
+  assert.ok(game.read('elapsedFrames')>0,'Reduced motion must not freeze gameplay');
+ }finally{game.read('PlatformFactory.weatherParticle=originalWeather')}
+}
+// Reduced motion suppresses decorative pickup bob and particle bursts, not game state.
+for(const reduced of [false,true]){
+ const game=boot(reduced);
+ game.read('frame=13;particles=[]');
+ for(const [rate,amplitude] of [[.07,3],[.08,4],[.045,5]]){
+  const y=game.read(`pickupVisualY(220,100,${rate},${amplitude})`);
+  assert.equal(y,reduced?220:220+Math.sin(13*rate+100)*amplitude,'Pickup bob follows motion preference');
+ }
+ const before=game.read('JSON.stringify({hero,world,score})');
+ game.read("burst(100,220,'#ffecaa',5)");
+ assert.equal(game.read('particles.length'),reduced?0:5,'Only decorative bursts are suppressed');
+ assert.equal(game.read('JSON.stringify({hero,world,score})'),before,'Visual helpers cannot change gameplay state');
+ game.frames(60,5);
+ assert.ok(game.read('elapsedFrames')>0,'Physics must continue under both motion preferences');
+ // A live preference change takes effect without restarting the run.
+ game.read('cameraMotionPreference.matches=true;particles=[]');
+ game.read("burst(100,220,'#ffecaa',5)");
+ assert.equal(game.read('particles.length'),0);
+ assert.equal(game.read('pickupVisualY(220,100,.07,3)'),220);
 }
 const a=boot();
 assert.equal(a.read('world.hazards.length'),5);
@@ -165,6 +265,58 @@ assert.equal(restore.read('campaignLevel'),1,'A fresh tab must resume at saved s
 assert.equal(restore.read('rootSeed'),123456);
 assert.equal(restore.read('world.theme'),'ember');
 assert.equal(restore.read('won'),false);
+{
+ const timing=boot();
+ timing.read('bestTime=null');
+ for(const value of ['NaN','Infinity','-1','0','"5"']){
+  timing.read('saveBest('+value+')');
+  assert.equal(timing.read('bestTime'),null);
+ }
+ timing.read('saveBest(12.5)');
+ assert.equal(timing.read('bestTime'),12.5);
+ timing.read('saveBest(15)');
+ assert.equal(timing.read('bestTime'),12.5);
+ const key=timing.read('bestKey()');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(NaN)');
+ assert.equal(timing.storage.get(key),'12.5');
+ timing.read('saveBest(10)');
+ assert.equal(timing.storage.get(key),'10');
+}
+// Storage corruption or denial must not prevent a playable fresh session.
+for(const raw of ['{', 'null', '[]', JSON.stringify({...JSON.parse(checkpoint),version:999}), JSON.stringify({...JSON.parse(checkpoint),level:99}), JSON.stringify({...JSON.parse(checkpoint),rootSeed:-1}),JSON.stringify({...JSON.parse(checkpoint),health:999}),JSON.stringify({...JSON.parse(checkpoint),stats:{...JSON.parse(checkpoint).stats,frames:0.5}}),JSON.stringify({...JSON.parse(checkpoint),profile:'constructor'})]){
+ const fresh=boot();
+ fresh.storage.set('platform-v07-campaign-checkpoint',raw);
+ const seedBefore=fresh.read('seed');
+ assert.equal(fresh.read('resumeCampaign()'),false);
+ assert.equal(fresh.read('seed'),seedBefore);
+ assert.equal(fresh.storage.get('platform-v07-campaign-checkpoint'),raw);
+ fresh.frames(60,3);
+ assert.ok(fresh.read('elapsedFrames')>0);
+}
+{
+ const denied=boot();
+ denied.read("localStorage.getItem=()=>{throw new Error('storage denied')};localStorage.setItem=()=>{window.writeAttempts=(window.writeAttempts||0)+1;throw new Error('quota exceeded')}");
+ assert.equal(denied.read('resumeCampaign()'),false);
+ assert.equal(denied.read('campaignCount'),3);
+ assert.equal(denied.read('campaignLevel'),0);
+ denied.read('window.writeAttempts=0');
+ denied.read('saveCampaignCheckpoint()');
+ assert.equal(denied.read('window.writeAttempts'),1,'Checkpoint must attempt storage even when quota is exhausted');
+ denied.frames(60,3);
+ assert.ok(denied.read('elapsedFrames')>0);
+}
+// Browsers can deny the localStorage property itself before the first script runs.
+{
+ const deniedAtBoot=boot(false,'',true);
+ assert.equal(deniedAtBoot.read('bestTime'),null,'Unavailable storage must not produce a best time');
+ assert.equal(deniedAtBoot.read('campaignLevel'),0);
+ assert.equal(deniedAtBoot.read('resumeCampaign()'),false);
+ assert.equal(deniedAtBoot.pendingFrame,true,'Unavailable storage must not prevent startup');
+ deniedAtBoot.frames(60,4);
+ assert.ok(deniedAtBoot.read('elapsedFrames')>0,'Fresh gameplay remains playable without storage');
+ assert.equal(deniedAtBoot.storage.size,0);
+}
 const single=boot();
 single.nodes.get('#mode').value='single';
 single.nodes.get('#mode').fire('change');
@@ -349,6 +501,27 @@ assert.equal(retryHealth.read('campaignLevel'),1);
 retryHealth.read('hero.health=1');retryHealth.key('KeyT');
 assert.equal(retryHealth.read('hero.health'),2,'Repeated retry retains stage entry health');
 console.log('PASS: stage retry restores entry health');
+
+// Two simultaneous modern touch pointers must keep movement and action ownership independent.
+const dual=boot(),dualStick=dual.nodes.get('#mobile-stick'),dualAction=dual.nodes.get('#mobile-action');
+dualStick.fire('pointerdown',{pointerId:41,clientX:50,clientY:50});
+dualStick.fire('pointermove',{pointerId:41,clientX:95,clientY:50});
+dualAction.fire('pointerdown',{pointerId:42,clientX:50,clientY:50});
+assert.ok(dual.read("keys.has('ArrowRight')"),'Movement pointer remains active while action pointer is held');
+dualAction.fire('pointercancel',{pointerId:42});
+assert.ok(dual.read("keys.has('ArrowRight')"),'Cancelling action pointer must not cancel movement pointer');
+assert.equal(dual.read('actionPointer'),null);
+dualStick.fire('pointerup',{pointerId:41});
+assert.equal(dual.read("keys.has('ArrowRight')"),false,'Movement releases when its own pointer ends');
+dualAction.fire('pointerdown',{pointerId:43,clientX:50,clientY:50});
+dualStick.fire('pointerdown',{pointerId:44,clientX:50,clientY:50});
+dualStick.fire('pointermove',{pointerId:44,clientX:95,clientY:50});
+dualAction.fire('pointerup',{pointerId:43});
+assert.equal(dual.read('pendingTap'),true,'A valid action tap survives simultaneous movement');
+assert.ok(dual.read("keys.has('ArrowRight')"),'Movement remains held after action tap release');
+dualStick.fire('pointercancel',{pointerId:44});
+assert.equal(dual.read("keys.has('ArrowRight')"),false);
+console.log('PASS: independent simultaneous modern movement and action pointers');
 
 const modern=boot(),stick=modern.nodes.get('#mobile-stick'),action=modern.nodes.get('#mobile-action');
 stick.fire('pointerdown',{clientX:50,clientY:50});stick.fire('pointermove',{clientX:90,clientY:50});assert.ok(modern.read("keys.has('ArrowRight')"));modern.key('ArrowRight');stick.fire('pointercancel');assert.ok(modern.read("keys.has('ArrowRight')"),'Keyboard ownership survives touch cancellation');modern.events.get('keyup')({code:'ArrowRight'});assert.equal(modern.read("keys.has('ArrowRight')"),false);action.fire('pointerdown',{clientX:50,clientY:50});action.fire('pointermove',{clientX:95,clientY:50});assert.ok(modern.read("keys.has('ShiftLeft')"));action.fire('pointerup');assert.equal(modern.read("keys.has('ShiftLeft')"),false);
@@ -796,3 +969,69 @@ for(const reduced of [false,true]){
  }
 }
 console.log('PASS: bounded seed-stable mist, reduced motion and render isolation');
+
+
+// The backdrop/terrain art stream is independent from gameplay randomness.
+// A graphics-seed change must alter the visual sample while preserving the
+// complete generated gameplay layout and all runtime state.
+{
+ const game=boot();
+ game.nodes.get('#seed').value='246810';game.nodes.get('#play-seed').fire('click');
+ const baseline=game.read(`(()=>({
+  gameplay:JSON.stringify({platforms:world.platforms,shards:world.shards,enemies:world.enemies,
+   hazards:world.hazards,movingPlatforms:world.movingPlatforms,relics:world.relics,
+   hearts:world.hearts,caches:world.caches,boss:world.boss}),
+  sample:backdropSample(17,4),graphicsSeed:world.graphicsSeed,seed
+ }))()`);
+ const changed=game.read(`(()=>{world.graphicsSeed=(world.graphicsSeed+1)>>>0;
+  return {gameplay:JSON.stringify({platforms:world.platforms,shards:world.shards,enemies:world.enemies,
+   hazards:world.hazards,movingPlatforms:world.movingPlatforms,relics:world.relics,
+   hearts:world.hearts,caches:world.caches,boss:world.boss}),
+   sample:backdropSample(17,4),graphicsSeed:world.graphicsSeed,seed};
+ })()`);
+ assert.notEqual(changed.sample,baseline.sample,'A different graphics seed must change backdrop detail');
+ assert.equal(changed.gameplay,baseline.gameplay,'Backdrop seed must not change generated gameplay');
+ assert.equal(changed.seed,baseline.seed,'Backdrop seed must not replace the gameplay seed');
+ assert.equal(game.read('backdropSample(17,4)'),changed.sample,'Identical graphics seed and sample coordinates must replay');
+}
+console.log('PASS: independent graphics-seed backdrop replay and gameplay isolation');
+
+ // Rendering every hero class must leave the complete gameplay state unchanged.
+ for(const heroClass of ['strider','skybound','bulwark']){
+  const game=boot(false,'?seed=42&hero='+heroClass);
+  assert.equal(game.read('hero.heroClass'),heroClass);
+  assert.equal(game.read(`(()=>{const states=[
+    ['idle',{}],['run',{vx:2}],['rise',{onGround:false,vy:-2}],
+    ['fall',{onGround:false,vy:2}],['land',{landTicks:6}],
+    ['dash',{dashFrames:5}],['hurt',{invuln:90}]
+   ];
+   for(const [state,props] of states){
+    Object.assign(hero,{vx:0,vy:0,onGround:true,landTicks:0,dashFrames:0,invuln:0},props);
+    const before=JSON.stringify(hero);
+    for(let t=0;t<32;t++){
+     if(PlatformFactory.sampleHeroPose(heroAnimation,hero,t).state!==state)return false;
+     drawHeroSprite(hero,heroAnimation,t);
+    }
+    if(before!==JSON.stringify(hero)||hero.w!==28||hero.h!==42)return false;
+   }
+   return true;
+  })()`),true);
+ }
+ console.log('PASS: all three hero render paths preserve gameplay state and hitbox');
+
+// A viewport change releases captured touch input without regenerating the stage.
+{
+ const game=boot();
+ const left=game.touch.find(button=>button.dataset.key==='ArrowLeft');
+ const seed=game.read('seed');
+ left.fire('pointerdown',{pointerId:31});
+ assert.ok(left.hasPointerCapture(31));
+ game.events.get('resize')();
+ assert.equal(left.hasPointerCapture(31),false);
+ assert.equal(game.read('pointerCodes.size'),0);
+ assert.equal(game.read("keys.has('ArrowLeft')"),false);
+ assert.equal(game.read('seed'),seed);
+ const before=game.read('elapsedFrames');
+ game.frames(60,5);
+ assert.ok(game.read('elapsedFrames')>before);
+}

@@ -23,6 +23,19 @@ assert.deepEqual(visualA.decorations,visualB.decorations,'same seed and biome mu
 assert.notDeepEqual(visualA.decorations,visualOther.decorations,'different biomes must dress the level differently');
 assert.deepEqual(visualA.platforms,visualOther.platforms,'visual decoration stream must not alter gameplay geometry');
 assert.deepEqual(visualA.shards,visualOther.shards,'visual decoration stream must not alter collectible placement');
+// Graphics seed is independent from gameplay generation.
+const graphicsBase=generate(7654321,'precision','forest',111);
+const graphicsRepeat=generate(7654321,'precision','forest',111);
+const graphicsVariant=generate(7654321,'precision','forest',222);
+assert.equal(graphicsBase.graphicsSeed,111);
+assert.deepEqual(graphicsBase.decorations,graphicsRepeat.decorations,'same graphics seed reproduces decoration');
+assert.notDeepEqual(graphicsBase.decorations,graphicsVariant.decorations,'different graphics seed changes procedural decoration');
+assert.notDeepEqual(graphicsBase.decorations.map(d=>d.type),graphicsVariant.decorations.map(d=>d.type),'different graphics seed changes decorative silhouettes');
+assert.deepEqual(graphicsBase.decorations.map(d=>d.type),graphicsRepeat.decorations.map(d=>d.type),'same graphics seed reproduces decorative silhouettes');
+for(const key of ['platforms','shards','enemies','hazards','movingPlatforms','relics','hearts','caches'])
+ assert.deepEqual(graphicsBase[key],graphicsVariant[key],'graphics seed must not change gameplay '+key);
+assert.throws(()=>generate(1,'precision','forest',-1),/Graphics seed/);
+assert.throws(()=>generate(1,'precision','forest',4294967296),/Graphics seed/);
 assert.notDeepEqual(generate(1),generate(2),'different seeds should change level');
 assert.throws(()=>generate(-1),/Seed/);
 assert.throws(()=>generate(5,'unknown'),/Unknown/);
@@ -38,9 +51,12 @@ for(const impulse of [NaN,Infinity,-Infinity,0,-1]){
 // Malformed air-jump counters and coyote time must be rejected without mutation.
 for(const patch of [
  {airJumps:-1,maxAirJumps:1,coyoteFrames:0},
+ {airJumps:0.5,maxAirJumps:1,coyoteFrames:0},
  {airJumps:0,maxAirJumps:-1,coyoteFrames:0},
+ {airJumps:0,maxAirJumps:1.5,coyoteFrames:0},
  {airJumps:0,maxAirJumps:1,coyoteFrames:NaN},
  {airJumps:0,maxAirJumps:1,coyoteFrames:Infinity},
+ {airJumps:0,maxAirJumps:1,coyoteFrames:-Infinity},
  {airJumps:0,maxAirJumps:1,coyoteFrames:-1}
 ]){
  const hero={onGround:false,airJumps:0,maxAirJumps:1,coyoteFrames:0,
@@ -232,3 +248,32 @@ require('./agqe_start_offset.test.cjs');
 require('./agqe_state_handoff.test.cjs');
 
 require('./playtester_diagnostics.test.cjs');
+
+// Unsafe dash settings fall back to playable defaults.
+{
+ const {activateDash,stepDash}=require('../generator.js');
+ const hero={dashDuration:2**53,dashRecovery:2**53,vy:0};
+ assert.equal(activateDash(hero,1),true);
+ assert.equal(hero.dashFrames,11);
+ assert.equal(hero.dashCooldown,100);
+ assert.equal(stepDash(hero),true);
+ assert.equal(hero.dashFrames,10);
+ assert.equal(hero.dashCooldown,99);
+}
+
+// Corrupt cooldowns must not persist across gameplay ticks.
+for(const dashCooldown of [2**54,0.5,NaN,Infinity,-1]){
+ const hero={dashCooldown,dashFrames:0};
+ assert.equal(require('../generator.js').stepDash(hero),false);
+ assert.equal(hero.dashCooldown,0);
+}
+
+// Invalid jump timers must never trigger a jump or mutate hero state.
+for(const key of ['coyoteFrames','jumpBufferFrames']){
+ for(const value of [-1,0.5,NaN,Infinity,'6',null,2**53]){
+  const hero={onGround:true,vy:0,coyoteFrames:0,jumpBufferFrames:0,jumpHeld:false,[key]:value};
+  const before={...hero};
+  assert.equal(advanceJumpAssist(hero,true,12),false);
+  assert.deepEqual(hero,before);
+ }
+}
