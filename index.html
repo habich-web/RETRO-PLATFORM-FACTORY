@@ -315,7 +315,12 @@ function togglePause(force){
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
+// Decorative effects respect the existing live OS motion preference; gameplay is unchanged.
+function pickupVisualY(y,x,rate,amplitude){
+ return cameraMotionPreference?.matches?y:y+Math.sin(frame*rate+x)*amplitude;
+}
 function burst(x,y,color,count=9){
+ if(cameraMotionPreference?.matches)return;
  for(let i=0;i<count;i++){
   const angle=(Math.PI*2*i/count),speed=1.1+(i%3)*.65;
   particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-1,life:24,color});
@@ -905,13 +910,13 @@ function draw(){
   }
  }
  for(const g of world.shards)if(!g.got){
-  const x=g.x-camera,y=g.y+Math.sin(frame*.07+g.x)*3;
+  const x=g.x-camera,y=pickupVisualY(g.y,g.x,.07,3);
   ctx.fillStyle=palette.gem;ctx.beginPath();
   ctx.moveTo(x,y-14);ctx.lineTo(x+11,y);ctx.lineTo(x,y+14);ctx.lineTo(x-11,y);ctx.fill();
   ctx.strokeStyle='#a95756';ctx.stroke();
  }
  for(const heart of world.hearts)if(!heart.got){
-  const x=heart.x-camera,y=heart.y+Math.sin(frame*.08+heart.x)*4;
+  const x=heart.x-camera,y=pickupVisualY(heart.y,heart.x,.08,4);
   ctx.fillStyle='#ff668f';ctx.beginPath();
   ctx.moveTo(x,y+12);ctx.lineTo(x-13,y-1);
   ctx.lineTo(x-11,y-11);ctx.lineTo(x-3,y-13);ctx.lineTo(x,y-8);
@@ -919,7 +924,7 @@ function draw(){
   ctx.fillStyle='#ffe2ed';ctx.fillRect(x-7,y-8,5,4);
  }
  for(const relic of world.relics)if(!relic.got){
-  const x=relic.x-camera,y=relic.y+Math.sin(frame*.045+relic.x)*5;
+  const x=relic.x-camera,y=pickupVisualY(relic.y,relic.x,.045,5);
   ctx.fillStyle='#c37dff';ctx.beginPath();
   ctx.moveTo(x,y-20);ctx.lineTo(x+13,y);ctx.lineTo(x,y+20);ctx.lineTo(x-13,y);ctx.fill();
   ctx.fillStyle='#fff0bb';ctx.fillRect(x-3,y-9,6,18);
@@ -980,7 +985,7 @@ function draw(){
  // The seeded animation rig is visual-only; the gameplay hitbox is unchanged.
  const hcfg=PlatformFactory.HEROES[hero.heroClass];
  drawHeroSprite(hero,heroAnimation,frame);
- for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
+ if(!cameraMotionPreference?.matches)for(const p of particles){ctx.globalAlpha=p.life/24;rect(p.x,p.y,5,5,p.color);}
  ctx.globalAlpha=1;
  ctx.fillStyle='#14132bed';ctx.fillRect(10,9,940,74);
  ctx.fillStyle='#8174b3';ctx.fillRect(10,9,940,2);
