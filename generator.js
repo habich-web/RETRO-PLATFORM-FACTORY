@@ -42,9 +42,11 @@ function sampleHeroPose(style,hero,frame){
  const phase=gait/stepPixels;
  const stride=Number.isFinite(phase)?Math.floor(phase)%8:0;
  const wave=[0,1,2,1,0,-1,-2,-1][stride];
- const idle=Math.floor((t+style.idleOffset)/Math.max(1,Math.floor(style.idleTicks/4)))%4;
+ const idleTicks=Number.isFinite(style.idleTicks)&&style.idleTicks>0?Math.min(style.idleTicks,3600):36;
+ const idleOffset=Number.isFinite(style.idleOffset)?Math.max(0,style.idleOffset)%3600:0;
+ const idle=Math.floor((t% (Math.max(1,Math.floor(idleTicks/4))*4)+idleOffset)/Math.max(1,Math.floor(idleTicks/4)))%4;
  const pose={state,facing,bob:0,lean:0,arm:0,footA:0,footB:0,
-  spread:0,accessory:0,blink:((t+style.idleOffset)%Math.max(60,style.idleTicks*3))<3};
+  spread:0,accessory:0,blink:((t%Math.max(60,idleTicks*3)+idleOffset)%Math.max(60,idleTicks*3))<3};
  if(state==='idle'){pose.bob=idle===1?1:0;pose.accessory=idle%2;}
  if(state==='run'){
   pose.bob=Math.abs(wave)===2?-1:0;pose.lean=1;pose.arm=wave;pose.spread=wave;
