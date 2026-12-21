@@ -50,7 +50,8 @@ function sampleHeroPose(style,hero,frame){
  if(state==='idle'){pose.bob=idle===1?1:0;pose.accessory=idle%2;}
  if(state==='run'){
   pose.bob=Math.abs(wave)===2?-1:0;pose.lean=1;pose.arm=wave;pose.spread=wave;
-  pose.footA=-Math.max(0,wave)*style.lift/2;pose.footB=-Math.max(0,-wave)*style.lift/2;
+  const lift=Number.isFinite(style.lift)&&style.lift>0?Math.min(style.lift,8):HERO_MOTION[style.heroId].lift;
+  pose.footA=-Math.max(0,wave)*lift/2;pose.footB=-Math.max(0,-wave)*lift/2;
   pose.footA=Math.round(pose.footA)||0;pose.footB=Math.round(pose.footB)||0;
   pose.accessory=Math.abs(wave)+1;
  }
