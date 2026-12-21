@@ -526,6 +526,71 @@ with tempfile.TemporaryDirectory() as tmp:
 # including hard seeds that the initial policy cannot yet solve.
 from playtester_page import inject_before_animation
 
+# Real DOM dispatch of synthetic PointerEvents. Because synthetic IDs do not
+# represent active OS contacts, stub capture only on the tested elements.
+# This exercises actual listeners/physics, not native Android capture behavior.
+pointer_probe = r"""
+(() => {
+ const result=document.createElement('pre');result.id='pointer-cancel-result';document.body.append(result);
+ try {
+  const legacy=document.querySelector('[data-key="ArrowRight"]');
+  for(const el of [stick,action,legacy])el.setPointerCapture=()=>{};
+  const send=(el,type,id,x=40)=>el.dispatchEvent(new PointerEvent(type,{
+   bubbles:true,cancelable:true,pointerType:'touch',pointerId:id,clientX:x,clientY:40}));
+  const key=(type)=>window.dispatchEvent(new KeyboardEvent(type,{code:'ArrowRight'}));
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  const rows=[];
+  for(const type of ['pointercancel','lostpointercapture']){
+   for(const first of ['stick','action']){
+    clearInput();reset(18484);mobileMode.value='modern';setTouchMode();
+    send(stick,'pointerdown',11);send(stick,'pointermove',11,80);
+    for(let i=0;i<4;i++)update();
+    check(hero.vx>0&&keys.has('ArrowRight'),'stick failed to move');
+    send(action,'pointerdown',22);send(action,'pointermove',22,90);
+    check(keys.has('ShiftLeft')&&pendingSwipe===1,'action gesture not owned');
+    if(first==='stick'){
+     send(stick,type,11);
+     check(!keys.has('ArrowRight')&&keys.has('ShiftLeft'),'stick release lost action');
+     send(action,type,22);
+    }else{
+     send(action,type,22);
+     check(keys.has('ArrowRight')&&!keys.has('ShiftLeft'),'action release lost stick');
+     send(stick,type,11);
+    }
+    check(!keys.has('ArrowRight')&&!keys.has('ShiftLeft')&&!pointerCodes.size&&
+      stickPointer===null&&actionPointer===null&&pendingSwipe===0&&!pendingTap,'stale gesture');
+    let frames=0;
+    while(hero.vx!==0&&frames<60){update();frames++;}
+    check(hero.vx===0&&hero.dashFrames===0,'movement did not settle');
+    rows.push({event:type,first,settledFrames:frames});
+   }
+   clearInput();reset(18484);mobileMode.value='legacy';setTouchMode();
+   key('keydown');send(legacy,'pointerdown',33);send(legacy,type,33);
+   check(keys.has('ArrowRight')&&keyboardCodes.has('ArrowRight'),'lost keyboard ownership');
+   key('keyup');check(!keys.has('ArrowRight')&&!pointerCodes.size,'legacy input stuck');
+   rows.push({event:type,first:'legacy-keyboard',settledFrames:0});
+  }
+  result.textContent=JSON.stringify(rows);
+ }catch(error){result.textContent='FAIL: '+String(error);}
+})();
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'pointer-cancel.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    page.write_text(inject_before_animation(source, '', pointer_probe), encoding='utf-8')
+    dom = run(['--dump-dom'], page.as_uri() + '?seed=18484&theme=forest&hero=strider').stdout
+    match = re.search(r'<pre id="pointer-cancel-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('['):
+        (OUT / 'pointer-cancel-failure.html').write_text(dom, encoding='utf-8')
+        sys.exit('FAIL: Chrome pointer cancellation: ' + (match[1][:500] if match else 'missing result'))
+    rows = json.loads(match[1])
+    if len({(row['event'],row['first']) for row in rows}) != 6:
+        sys.exit('FAIL: incomplete Chrome pointer cancellation cases')
+    (OUT / 'pointer-cancel.json').write_text(json.dumps(rows, indent=2), encoding='utf-8')
+    print('PASS: Chrome synthetic PointerEvent cancellation, motion settling and independent keyboard ownership')
+
+
 bot_probe = r"""
 (() => {
  const report=document.createElement('pre');report.id='playtester-result';document.body.append(report);
