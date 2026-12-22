@@ -20,6 +20,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  }
  const ctx=new Proxy({},{
   get(target,key){
+   if(Object.hasOwn(target,key))return target[key];
    if(key==='createLinearGradient')return ()=>({addColorStop(){}});
    if(['fillRect','fillText','beginPath','moveTo','lineTo','fill','stroke'].includes(key))return ()=>{};
    return target[key];
@@ -57,6 +58,38 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
 
+// Spike artwork should match the hazard's collision rectangle at the camera offset.
+{
+ const game=boot();
+ const before=game.read('JSON.stringify({world,hero,camera})');
+ const samples=JSON.parse(game.read(`(()=>{
+  const original=rect,move=ctx.moveTo,line=ctx.lineTo,savedCamera=camera;
+  camera=37.25;
+  const rows=[];
+  try{
+   for(const h of [world.hazards[0],{x:100,y:300,w:25,h:13}]){
+    const paths=[],bases=[];
+    rect=(x,y,w,h,c)=>bases.push([x,y,w,h]);
+    ctx.moveTo=(x,y)=>paths.push([x,y]);
+    ctx.lineTo=(x,y)=>paths.push([x,y]);
+    drawSpikeHazard(h);
+    rows.push({h,camera,paths,bases});
+   }
+   return JSON.stringify(rows);
+  }finally{rect=original;ctx.moveTo=move;ctx.lineTo=line;camera=savedCamera;}
+ })()`));
+ for(const {h,camera,paths,bases} of samples){
+  const left=h.x-camera,right=left+h.w,bottom=h.y+h.h;
+  assert.equal(paths.length,Math.ceil(h.w/11)*3);
+  assert.ok(paths.every(([x,y])=>x>=left-1e-8&&x<=right+1e-8&&y>=h.y&&y<=bottom));
+  assert.equal(paths[1][1],h.y,'Spike top is the collision top');
+  assert.equal(paths.at(-1)[0],right,'Final spike stops at hazard edge');
+  assert.deepEqual(bases,[[h.x,bottom-Math.min(5,h.h),h.w,Math.min(5,h.h)]]);
+ }
+ assert.equal(game.read('JSON.stringify({world,hero,camera})'),before,'Draw must not mutate gameplay');
+ game.read('draw()');
+}
+console.log('PASS: spike silhouette matches collision bounds');
 // Fixed checkpoint symbols remain distinct without color or animation.
 {
  const game=boot();
