@@ -56,6 +56,35 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
  return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
+
+// Fixed checkpoint symbols remain distinct without color or animation.
+{
+ const game=boot();
+ const snapshot=game.read('JSON.stringify({world,hero,checkpointIndex})');
+ const samples=JSON.parse(game.read(`(()=>{
+  const original=rect;const rows=[];
+  try{
+   for(const active of [false,true]){
+    const calls=[];rect=(x,y,w,h,c)=>calls.push([x,y,w,h,c]);
+    drawCheckpointFlag({flagX:100,y:300},active);
+    rows.push({active,calls});
+   }
+   return JSON.stringify(rows);
+  }finally{rect=original;}
+ })()`));
+ const [inactive,active]=samples;
+ assert.notDeepEqual(inactive.calls.map(x=>x.slice(0,4)),active.calls.map(x=>x.slice(0,4)),
+  'Checkpoint state must remain distinguishable without color');
+ for(const sample of samples){
+  assert.ok(sample.calls.some(x=>x[4]==='#23213b'),'Dark border present');
+  assert.ok(sample.calls.some(x=>x[4]==='#fff5d5'),'Light state marker present');
+  assert.ok(sample.calls.every(([x,y,w,h])=>x>=99&&x+w<=126&&y>=234&&y+h<=300),
+    'Checkpoint illustration remains bounded');
+ }
+ assert.equal(game.read('JSON.stringify({world,hero,checkpointIndex})'),snapshot,'Visuals must not mutate gameplay');
+ game.read('draw()');
+}
+console.log('PASS: outlined checkpoint flag state symbols are static and visual-only');
 // Adaptive camera contract: bounded, deterministic and respectful of reduced motion.
 {
  // Backgrounding must also cancel captured legacy touch buttons and release their pointer ownership.

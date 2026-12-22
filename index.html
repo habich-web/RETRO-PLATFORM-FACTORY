@@ -508,6 +508,25 @@ function update(){
 }
 
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.floor(x-camera),Math.floor(y),w,h)}
+// Fixed pixel markers: an outlined empty square means inactive; a tick means active.
+// A dark border and pale marker remain visible independently of the flag color.
+function drawCheckpointFlag(cp,active){
+ const x=cp.flagX,y=cp.y-65,ink='#23213b',marker='#fff5d5';
+ rect(x-1,y-1,6,66,ink);
+ rect(x,y,4,65,active?'#ffe394':'#b9d1e4');
+ rect(x+3,y-1,23,17,ink);
+ rect(x+4,y,21,15,active?'#ffd36b':'#6aa8ee');
+ rect(x+9,y+2,11,11,ink);
+ if(active){
+  rect(x+11,y+7,2,2,marker);
+  rect(x+13,y+9,3,2,marker);
+  rect(x+15,y+7,2,2,marker);
+  rect(x+17,y+4,2,4,marker);
+ }else{
+  rect(x+11,y+4,7,7,marker);
+  rect(x+13,y+6,3,3,ink);
+ }
+}
 // Optional compact stage navigation: the map uses only generated stage state,
 // so it stays consistent with every seed, profile, biome and campaign level.
 function drawMinimap(){
@@ -897,9 +916,7 @@ function draw(){
   rect(c.x+11,c.y+12,5,5,'#fef5b9');
  }
  for(let i=0;i<world.checkpoints.length;i++){
-  const cp=world.checkpoints[i],active=i<=checkpointIndex;
-  rect(cp.flagX,cp.y-65,4,65,active?'#ffe394':'#b9d1e4');
-  rect(cp.flagX+4,cp.y-65,21,15,active?'#ffd36b':'#6aa8ee');
+  drawCheckpointFlag(world.checkpoints[i],i<=checkpointIndex);
  }
  for(const h of world.hazards){
   rect(h.x,h.y+8,h.w,5,'#4e2649');
