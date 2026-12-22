@@ -1119,3 +1119,51 @@ console.log('PASS: independent graphics-seed backdrop replay and gameplay isolat
  game.frames(60,5);
  assert.ok(game.read('elapsedFrames')>before);
 }
+
+ // Render-only viewport culling: world state and partially visible edges stay intact.
+{
+ const game=boot(false,'?seed=42&theme=forest');
+ const results=JSON.parse(game.read(`(()=>{
+  const names=['caches','checkpoints','hazards','shards','hearts','relics'];
+  const originals=names.map(n=>world[n]),methods=['fillRect','beginPath','moveTo','lineTo','fill','stroke'];
+  const saved=methods.map(n=>ctx[n]),oldCamera=camera,oldMap=showMap;
+  const samples=[
+   {x:0,y:300,w:28,h:28,opened:true},
+   {flagX:0,y:350},
+   {x:0,y:340,w:25,h:13},
+   {x:0,y:300,got:false},{x:0,y:300,got:false},{x:0,y:300,got:false}
+  ];
+  let calls=[];
+  function trace(){
+   calls=[];const before=JSON.stringify({world,hero,frame,score,camera});
+   draw();
+   if(before!==JSON.stringify({world,hero,frame,score,camera}))throw new Error('render mutated state');
+   return JSON.stringify(calls);
+  }
+  try{
+   methods.forEach(n=>ctx[n]=(...args)=>calls.push([n,...args]));
+   camera=100000;showMap=false;
+   const offscreen=trace();
+   names.forEach(n=>world[n]=[]);
+   const empty=trace(),edges=[];
+   names.forEach((n,i)=>world[n]=[{...samples[i],[n==='checkpoints'?'flagX':'x']:camera+W+100}]);
+   const farRight=trace();names.forEach(n=>world[n]=[]);
+   for(let i=0;i<names.length;i++){
+    const n=names[i],sample=samples[i],key=n==='checkpoints'?'flagX':'x';
+    // Origin just beyond either viewport edge, but the art still intersects it.
+    const left={...sample,[key]:camera-1};
+    const right={...sample,[key]:camera+W+(n==='hazards'||n==='checkpoints'?-1:1)};
+    world[n]=[left];const leftVisible=trace()!==empty;
+    world[n]=[right];const rightVisible=trace()!==empty;
+    world[n]=[];edges.push({name:n,leftVisible,rightVisible});
+   }
+   return JSON.stringify({offscreen:offscreen===empty&&farRight===empty,edges});
+  }finally{
+   names.forEach((n,i)=>world[n]=originals[i]);
+   methods.forEach((n,i)=>ctx[n]=saved[i]);camera=oldCamera;showMap=oldMap;
+  }
+ })()`));
+ assert.equal(results.offscreen,true,'Offscreen objects must submit no canvas commands');
+ assert.ok(results.edges.every(e=>e.leftVisible&&e.rightVisible),JSON.stringify(results.edges));
+}
+console.log('PASS: offscreen static objects skip canvas commands; both edges and simulation state preserved');
