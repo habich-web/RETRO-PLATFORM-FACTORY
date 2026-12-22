@@ -527,6 +527,18 @@ function drawCheckpointFlag(cp,active){
   rect(x+13,y+6,3,3,ink);
  }
 }
+// Keep the visible spike silhouette within the actual hazard rectangle.
+// The final tooth can be narrower; visual geometry never changes collision.
+function drawSpikeHazard(h){
+ const base=Math.min(5,h.h),bottom=h.y+h.h;
+ rect(h.x,bottom-base,h.w,base,'#4e2649');
+ ctx.fillStyle='#ff7e80';
+ for(let i=0;i<h.w;i+=11){
+  const x=h.x+i-camera,span=Math.min(11,h.w-i);
+  ctx.beginPath();
+  ctx.moveTo(x,bottom);ctx.lineTo(x+span*.5,h.y);ctx.lineTo(x+span,bottom);ctx.fill();
+ }
+}
 // Optional compact stage navigation: the map uses only generated stage state,
 // so it stays consistent with every seed, profile, biome and campaign level.
 function drawMinimap(){
@@ -918,14 +930,7 @@ function draw(){
  for(let i=0;i<world.checkpoints.length;i++){
   drawCheckpointFlag(world.checkpoints[i],i<=checkpointIndex);
  }
- for(const h of world.hazards){
-  rect(h.x,h.y+8,h.w,5,'#4e2649');
-  for(let i=0;i<h.w;i+=11){
-   const x=h.x+i-camera;
-   ctx.fillStyle='#ff7e80';ctx.beginPath();
-   ctx.moveTo(x,h.y+12);ctx.lineTo(x+5,h.y-8);ctx.lineTo(x+11,h.y+12);ctx.fill();
-  }
- }
+ for(const h of world.hazards)drawSpikeHazard(h);
  for(const g of world.shards)if(!g.got){
   const x=g.x-camera,y=pickupVisualY(g.y,g.x,.07,3);
   ctx.fillStyle=palette.gem;ctx.beginPath();
