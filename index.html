@@ -795,6 +795,8 @@ function drawValleyMist(target){
  }
  target.globalAlpha=previousAlpha;target.fillStyle=previousColor;
 }
+// Conservative world-space bounds: keep edge pixels and strokes visible.
+function visibleRenderSpan(left,right){return right>=camera-2&&left<=camera+W+2;}
 function draw(){
  const palette=PlatformFactory.THEMES[world.theme];
  const sky=ctx.createLinearGradient(0,0,0,H);
@@ -937,6 +939,7 @@ function draw(){
   }
  }
  for(const c of world.caches){
+  if(!visibleRenderSpan(c.x-3,c.x+c.w+3))continue;
   if(c.opened){
    rect(c.x,c.y+19,c.w,9,'#694f55');
    rect(c.x-3,c.y+15,c.w+6,5,'#deb67c');
@@ -949,16 +952,17 @@ function draw(){
   rect(c.x+11,c.y+12,5,5,'#fef5b9');
  }
  for(let i=0;i<world.checkpoints.length;i++){
-  drawCheckpointFlag(world.checkpoints[i],i<=checkpointIndex);
+  const cp=world.checkpoints[i];
+  if(visibleRenderSpan(cp.flagX-1,cp.flagX+26))drawCheckpointFlag(cp,i<=checkpointIndex);
  }
- for(const h of world.hazards)drawSpikeHazard(h);
- for(const g of world.shards)if(!g.got){
+ for(const h of world.hazards)if(visibleRenderSpan(h.x,h.x+h.w))drawSpikeHazard(h);
+ for(const g of world.shards)if(!g.got&&visibleRenderSpan(g.x-11,g.x+11)){
   const x=g.x-camera,y=pickupVisualY(g.y,g.x,.07,3);
   ctx.fillStyle=palette.gem;ctx.beginPath();
   ctx.moveTo(x,y-14);ctx.lineTo(x+11,y);ctx.lineTo(x,y+14);ctx.lineTo(x-11,y);ctx.fill();
   ctx.strokeStyle='#a95756';ctx.stroke();
  }
- for(const heart of world.hearts)if(!heart.got){
+ for(const heart of world.hearts)if(!heart.got&&visibleRenderSpan(heart.x-13,heart.x+13)){
   const x=heart.x-camera,y=pickupVisualY(heart.y,heart.x,.08,4);
   ctx.fillStyle='#ff668f';ctx.beginPath();
   ctx.moveTo(x,y+12);ctx.lineTo(x-13,y-1);
@@ -966,7 +970,7 @@ function draw(){
   ctx.lineTo(x+3,y-13);ctx.lineTo(x+11,y-11);ctx.lineTo(x+13,y-1);ctx.fill();
   ctx.fillStyle='#ffe2ed';ctx.fillRect(x-7,y-8,5,4);
  }
- for(const relic of world.relics)if(!relic.got){
+ for(const relic of world.relics)if(!relic.got&&visibleRenderSpan(relic.x-13,relic.x+13)){
   const x=relic.x-camera,y=pickupVisualY(relic.y,relic.x,.045,5);
   ctx.fillStyle='#c37dff';ctx.beginPath();
   ctx.moveTo(x,y-20);ctx.lineTo(x+13,y);ctx.lineTo(x,y+20);ctx.lineTo(x-13,y);ctx.fill();
