@@ -884,7 +884,7 @@ function draw(){
  }
  ctx.globalAlpha=1;
  for(const p of world.skyLedges){
-  if(p.timer<0)continue;
+  if(p.timer<0||!visibleRenderSpan(p.x,p.x+p.w))continue;
   rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
   if(p.w>4&&p.h>2){
    rect(p.x+2,p.y+1,p.w-4,2,p.fragile?'#ffe1a0':'#c6f5ff');
@@ -980,10 +980,13 @@ function draw(){
  // Each themed world changes the actual gameplay as well as the scenery.
  for(const d of world.biomeDevices){
   if(d.kind==='mushroom'){
+   // Mushroom cap extends beyond the collision rectangle.
+   if(!visibleRenderSpan(d.x-3,d.x+Math.max(d.w,39)))continue;
    rect(d.x+13,d.y+3,10,12,'#e1e9aa');
    rect(d.x-3,d.y-9,42,13,d.used?'#9c7bc8':'#ef84b7');
    rect(d.x+8,d.y-5,6,5,'#fff0ce');rect(d.x+25,d.y-5,6,5,'#fff0ce');
   }else if(d.kind==='vent'){
+   if(!visibleRenderSpan(d.x,d.x+Math.max(d.w,30)))continue;
    const lit=PlatformFactory.isVentActive(d,frame);
    rect(d.x,d.y+d.h-10,d.w,10,'#4e283f');
    rect(d.x+3,d.y+d.h-16,26,6,lit?'#ff8b40':'#95505b');
@@ -993,6 +996,7 @@ function draw(){
     rect(d.x+7+i*9,d.y+d.h-12-height,4,height*.5,'#fff4a8');
    }
   }else if(d.kind==='updraft'){
+   if(!visibleRenderSpan(d.x,d.x+Math.max(d.w,48)))continue;
    ctx.globalAlpha=.22;rect(d.x,d.y,d.w,d.h,'#a4f7ff');ctx.globalAlpha=1;
    for(let i=0;i<5;i++){
     const yy=d.y+d.h-8-((frame*2+i*31)%(d.h+20));
@@ -1002,6 +1006,7 @@ function draw(){
   }
  }
  for(const m of world.movingPlatforms){
+  if(!visibleRenderSpan(m.x,m.x+m.w))continue;
   rect(m.x,m.y,m.w,m.h,'#8cf1de');
   if(m.w>14&&m.h>4)rect(m.x+7,m.y+4,m.w-14,Math.min(4,m.h-4),'#3a7895');
   for(let k=4;k<m.w-4;k+=12){
@@ -1010,6 +1015,7 @@ function draw(){
   }
  }
  for(const spring of world.springs){
+  if(!visibleRenderSpan(spring.x,spring.x+Math.max(spring.w,23)))continue;
   rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');
   rect(spring.x+5,spring.y-6,18,6,'#c975d9');
  }
