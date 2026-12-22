@@ -1167,3 +1167,60 @@ console.log('PASS: independent graphics-seed backdrop replay and gameplay isolat
  assert.ok(results.edges.every(e=>e.leftVisible&&e.rightVisible),JSON.stringify(results.edges));
 }
 console.log('PASS: offscreen static objects skip canvas commands; both edges and simulation state preserved');
+
+
+// Moving and animated world art uses current visual bounds, not spawn positions.
+{
+ const game=boot(false,'?seed=42&theme=forest');
+ const result=JSON.parse(game.read(`(()=>{
+  const names=['skyLedges','movingPlatforms','springs','biomeDevices'];
+  const original=names.map(n=>world[n]),oldCamera=camera,oldMap=showMap,oldFrame=frame;
+  const methods=['fillRect','beginPath','moveTo','lineTo','fill','stroke'],saved=methods.map(n=>ctx[n]);
+  const samples=[
+   ['skyLedges',{x:0,y:240,w:64,h:14,timer:1,fragile:true},64,0],
+   ['movingPlatforms',{x:0,y:260,w:64,h:14,originX:-10000},64,0],
+   ['springs',{x:0,y:345,w:28,h:14},28,0],
+   ['biomeDevices',{kind:'mushroom',x:0,y:310,w:36,h:12,used:false},39,-3],
+   ['biomeDevices',{kind:'vent',x:0,y:300,w:32,h:54,phase:0},32,0],
+   ['biomeDevices',{kind:'updraft',x:0,y:230,w:56,h:130},56,0]
+  ];
+  let count=0;
+  function trace(){
+   count=0;const before=JSON.stringify({world,hero,frame,camera,score});
+   draw();
+   if(before!==JSON.stringify({world,hero,frame,camera,score}))throw Error('draw changed simulation');
+   return count;
+  }
+  try{
+   methods.forEach(n=>ctx[n]=()=>count++);
+   showMap=false;camera=100000;
+   names.forEach(n=>world[n]=[]);
+   const rows=[];
+   for(const tick of [0,90]){
+    frame=tick;
+    const empty=trace();
+    for(const [name,sample,right,left] of samples){
+     const positions=[camera-right-10,camera-right+1,camera+W-left-1,camera+W-left+10];
+     const object={...sample};world[name]=[object];
+     const calls=positions.map(x=>{object.x=x;return trace()-empty});
+     world[name]=[];
+     rows.push({name:sample.kind||name,tick,calls});
+    }
+    const ledge={...samples[0][1],x:camera+50,timer:-1};
+    world.skyLedges=[ledge];
+    if(trace()!==empty)throw Error('expired ledge rendered');
+    world.skyLedges=[];
+   }
+   return JSON.stringify(rows);
+  }finally{
+   names.forEach((n,i)=>world[n]=original[i]);methods.forEach((n,i)=>ctx[n]=saved[i]);
+   camera=oldCamera;showMap=oldMap;frame=oldFrame;
+  }
+ })()`));
+ for(const row of result){
+  assert.equal(row.calls[0],0,JSON.stringify(row));
+  assert.ok(row.calls[1]>0&&row.calls[2]>0,JSON.stringify(row));
+  assert.equal(row.calls[3],0,JSON.stringify(row));
+ }
+ console.log('PASS: animated object drawing outside viewport is skipped; edge/reentry and active/inactive frames preserved',JSON.stringify(result));
+}
