@@ -541,32 +541,53 @@ function drawSpikeHazard(h){
 }
 // Optional compact stage navigation: the map uses only generated stage state,
 // so it stays consistent with every seed, profile, biome and campaign level.
+// A route-map marker uses a distinct silhouette as well as color.
+function drawRouteMarker(kind,x,y,w=10,h=12){
+ const colors={secret:'#ffdb81',spikes:'#ff8288',checkpoint:'#9ff2ff',exit:'#a5efae'};
+ ctx.fillStyle=colors[kind];
+ if(kind==='checkpoint'){
+  ctx.fillRect(x,y,3,h);ctx.fillRect(x+3,y,w-3,Math.min(7,h));
+ }else if(kind==='exit'){
+  ctx.fillRect(x,y,2,h);ctx.fillRect(x+w-2,y,2,h);ctx.fillRect(x,y,w,2);
+ }else{
+  ctx.beginPath();
+  if(kind==='secret'){
+   ctx.moveTo(x+w*.5,y);ctx.lineTo(x+w,y+h*.5);ctx.lineTo(x+w*.5,y+h);ctx.lineTo(x,y+h*.5);
+  }else{
+   ctx.moveTo(x,y+h);ctx.lineTo(x+w*.5,y);ctx.lineTo(x+w,y+h);
+  }
+  ctx.fill();
+ }
+}
 function drawMinimap(){
  ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
  ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
- ctx.fillText('STAGE ROUTE  -  GOLD: SECRET  RED: SPIKES  CYAN: CHECKPOINT  GREEN: EXIT',90,413);
+ ctx.fillText('STAGE ROUTE',90,413);
+ for(const [kind,x,label] of [['secret',220,'SECRET'],['spikes',345,'SPIKES'],['checkpoint',470,'CHECKPOINT'],['exit',650,'EXIT']]){
+  drawRouteMarker(kind,x,401);
+  ctx.fillStyle='#f7eeff';ctx.fillText(label,x+16,413);
+ }
  const sx=95,scale=768/world.length,baseY=476;
  for(const p of world.platforms){
   ctx.fillStyle='#82789f';
   ctx.fillRect(sx+p.x*scale,baseY+(p.y-470)*.23,Math.max(3,p.w*scale),7);
  }
  for(const cp of world.checkpoints){
-  ctx.fillStyle='#9ff2ff';ctx.fillRect(sx+cp.flagX*scale,429,3,44);
+  drawRouteMarker('checkpoint',sx+cp.flagX*scale,429,10,44);
  }
  for(const h of world.hazards){
-  ctx.fillStyle='#ff8288';ctx.fillRect(sx+h.x*scale,baseY+(h.y-470)*.23-5,Math.max(3,h.w*scale),5);
+  drawRouteMarker('spikes',sx+h.x*scale,baseY+(h.y-470)*.23-7,Math.max(6,h.w*scale),7);
  }
  for(const c of world.caches){
   if(c.opened)continue;
-  ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
+  drawRouteMarker('secret',sx+c.x*scale-4,baseY+(c.y-470)*.23-10,8,8);
  }
  // Show moving carriers and the exit on the route map.
  for(const mover of world.movingPlatforms||[]){
   ctx.fillStyle='#b9e8ff';
   ctx.fillRect(sx+mover.x*scale,baseY+(mover.y-470)*.23,Math.max(3,mover.w*scale),4);
  }
- ctx.fillStyle='#a5efae';
- ctx.fillRect(sx+world.finish*scale,429,4,44);
+ drawRouteMarker('exit',sx+world.finish*scale-4,429,8,44);
  ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
  ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
  ctx.fillStyle='#f9fff0';

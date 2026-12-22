@@ -58,6 +58,28 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
 
+// Route map legend and markers must differ by shape, not just color.
+{
+ const game=boot();
+ const before=game.read('JSON.stringify({world,hero,camera})');
+ const result=JSON.parse(game.read(`(()=>{
+  const names=['fillRect','moveTo','lineTo','fillText'],saved=names.map(n=>ctx[n]);
+  const shapes=[];let calls=[];
+  try{
+   for(const name of names)ctx[name]=(...args)=>calls.push([name,...args]);
+   for(const kind of ['secret','spikes','checkpoint','exit']){
+    calls=[];drawRouteMarker(kind,10,20,10,12);shapes.push(calls);
+   }
+   calls=[];drawMinimap();
+   return JSON.stringify({shapes,labels:calls.filter(c=>c[0]==='fillText').map(c=>c[1])});
+  }finally{names.forEach((name,i)=>ctx[name]=saved[i]);}
+ })()`));
+ assert.equal(new Set(result.shapes.map(s=>JSON.stringify(s))).size,4,'Four distinct monochrome silhouettes');
+ for(const label of ['STAGE ROUTE','SECRET','SPIKES','CHECKPOINT','EXIT'])assert.ok(result.labels.includes(label));
+ assert.equal(game.read('JSON.stringify({world,hero,camera})'),before,'Map rendering must not mutate gameplay');
+}
+console.log('PASS: route map has four distinct silhouettes and a matching legend');
+
 // Spike artwork should match the hazard's collision rectangle at the camera offset.
 {
  const game=boot();
