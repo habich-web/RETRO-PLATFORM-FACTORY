@@ -105,8 +105,9 @@ def main():
         )
     changes = proposal.get("changes")
     if changes == []:
-        print("Gemini proposed no safe changes; skipping without creating a PR")
-        return
+        # The existing workflow quarantines failed selected issues. A successful
+        # no-op would leave agent-ready set and spend quota on the same task.
+        raise ValueError("Gemini proposed no safe changes; review before retrying")
     if not isinstance(changes, list):
         raise ValueError(f"Invalid bounded change proposal: changes must be an array, got {type(changes).__name__}")
     if not 1 <= len(changes) <= MAX_CHANGES:
