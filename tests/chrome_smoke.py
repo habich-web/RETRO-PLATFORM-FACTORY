@@ -229,6 +229,44 @@ with tempfile.TemporaryDirectory() as tmp:
     print("PASS: actual Chrome standalone startup and simulation with injected storage denial")
 
 
+# Verify checkpoint graphics identity using the existing standalone Chrome harness.
+graphics_checkpoint_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='graphics-checkpoint-result';document.body.append(report);
+ try {
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  rootGraphicsSeed=987654321;
+  saveCampaignCheckpoint();
+  const raw=JSON.parse(localStorage.getItem(CAMPAIGN_SAVE));
+  check(raw.rootGraphicsSeed===987654321,'graphics seed not persisted');
+  rootGraphicsSeed=123;
+  check(resumeCampaign(),'resume failed');
+  check(rootGraphicsSeed===987654321,'graphics seed not restored');
+  check(world.graphicsSeed===PlatformFactory.campaignStageSeed(987654321,campaignLevel),'world graphics mismatch');
+  delete raw.rootGraphicsSeed;
+  localStorage.setItem(CAMPAIGN_SAVE,JSON.stringify(raw));
+  check(resumeCampaign(),'old checkpoint rejected');
+  check(rootGraphicsSeed===((Math.imul((raw.rootSeed^0xa5a5a5a5)>>>0,1664525)+1013904223)>>>0),'legacy fallback mismatch');
+  raw.rootGraphicsSeed=-1;
+  localStorage.setItem(CAMPAIGN_SAVE,JSON.stringify(raw));
+  check(readCampaignSave()===null,'invalid graphics seed accepted');
+  report.textContent='PASS';
+ }catch(error){report.textContent='FAIL: '+String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "graphics-checkpoint.html"
+    offline = (ROOT / "dist/retro-platform-factory-offline.html").read_text(encoding="utf-8")
+    page.write_text(offline.replace("</html>", graphics_checkpoint_probe + "</html>", 1), encoding="utf-8")
+    dom = run(["--dump-dom"], page.as_uri() + "?seed=18484&theme=forest&hero=strider").stdout
+    if '<pre id="graphics-checkpoint-result">PASS</pre>' not in dom:
+        (OUT / "graphics-checkpoint-failure.html").write_text(dom, encoding="utf-8")
+        sys.exit("FAIL: graphics checkpoint regression")
+    print("PASS: graphics checkpoint restoration, legacy fallback and invalid seed rejection")
+
+
 # Check the actual standalone DOM and keyboard handlers. Programmatic focus and
 # synthetic KeyboardEvent dispatch do NOT establish native Tab order, assistive
 # technology compatibility, colour contrast or WCAG compliance.
