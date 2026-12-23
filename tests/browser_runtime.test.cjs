@@ -20,6 +20,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  }
  const ctx=new Proxy({},{
   get(target,key){
+   if(Object.hasOwn(target,key))return target[key];
    if(key==='createLinearGradient')return ()=>({addColorStop(){}});
    if(['fillRect','fillText','beginPath','moveTo','lineTo','fill','stroke'].includes(key))return ()=>{};
    return target[key];
@@ -57,6 +58,60 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
 
+// Route map legend and markers must differ by shape, not just color.
+{
+ const game=boot();
+ const before=game.read('JSON.stringify({world,hero,camera})');
+ const result=JSON.parse(game.read(`(()=>{
+  const names=['fillRect','moveTo','lineTo','fillText'],saved=names.map(n=>ctx[n]);
+  const shapes=[];let calls=[];
+  try{
+   for(const name of names)ctx[name]=(...args)=>calls.push([name,...args]);
+   for(const kind of ['secret','spikes','checkpoint','exit']){
+    calls=[];drawRouteMarker(kind,10,20,10,12);shapes.push(calls);
+   }
+   calls=[];drawMinimap();
+   return JSON.stringify({shapes,labels:calls.filter(c=>c[0]==='fillText').map(c=>c[1])});
+  }finally{names.forEach((name,i)=>ctx[name]=saved[i]);}
+ })()`));
+ assert.equal(new Set(result.shapes.map(s=>JSON.stringify(s))).size,4,'Four distinct monochrome silhouettes');
+ for(const label of ['STAGE ROUTE','SECRET','SPIKES','CHECKPOINT','EXIT'])assert.ok(result.labels.includes(label));
+ assert.equal(game.read('JSON.stringify({world,hero,camera})'),before,'Map rendering must not mutate gameplay');
+}
+console.log('PASS: route map has four distinct silhouettes and a matching legend');
+
+// Spike artwork should match the hazard's collision rectangle at the camera offset.
+{
+ const game=boot();
+ const before=game.read('JSON.stringify({world,hero,camera})');
+ const samples=JSON.parse(game.read(`(()=>{
+  const original=rect,move=ctx.moveTo,line=ctx.lineTo,savedCamera=camera;
+  camera=37.25;
+  const rows=[];
+  try{
+   for(const h of [world.hazards[0],{x:100,y:300,w:25,h:13}]){
+    const paths=[],bases=[];
+    rect=(x,y,w,h,c)=>bases.push([x,y,w,h]);
+    ctx.moveTo=(x,y)=>paths.push([x,y]);
+    ctx.lineTo=(x,y)=>paths.push([x,y]);
+    drawSpikeHazard(h);
+    rows.push({h,camera,paths,bases});
+   }
+   return JSON.stringify(rows);
+  }finally{rect=original;ctx.moveTo=move;ctx.lineTo=line;camera=savedCamera;}
+ })()`));
+ for(const {h,camera,paths,bases} of samples){
+  const left=h.x-camera,right=left+h.w,bottom=h.y+h.h;
+  assert.equal(paths.length,Math.ceil(h.w/11)*3);
+  assert.ok(paths.every(([x,y])=>x>=left-1e-8&&x<=right+1e-8&&y>=h.y&&y<=bottom));
+  assert.equal(paths[1][1],h.y,'Spike top is the collision top');
+  assert.equal(paths.at(-1)[0],right,'Final spike stops at hazard edge');
+  assert.deepEqual(bases,[[h.x,bottom-Math.min(5,h.h),h.w,Math.min(5,h.h)]]);
+ }
+ assert.equal(game.read('JSON.stringify({world,hero,camera})'),before,'Draw must not mutate gameplay');
+ game.read('draw()');
+}
+console.log('PASS: spike silhouette matches collision bounds');
 // Fixed checkpoint symbols remain distinct without color or animation.
 {
  const game=boot();
@@ -1063,4 +1118,109 @@ console.log('PASS: independent graphics-seed backdrop replay and gameplay isolat
  const before=game.read('elapsedFrames');
  game.frames(60,5);
  assert.ok(game.read('elapsedFrames')>before);
+}
+
+ // Render-only viewport culling: world state and partially visible edges stay intact.
+{
+ const game=boot(false,'?seed=42&theme=forest');
+ const results=JSON.parse(game.read(`(()=>{
+  const names=['caches','checkpoints','hazards','shards','hearts','relics'];
+  const originals=names.map(n=>world[n]),methods=['fillRect','beginPath','moveTo','lineTo','fill','stroke'];
+  const saved=methods.map(n=>ctx[n]),oldCamera=camera,oldMap=showMap;
+  const samples=[
+   {x:0,y:300,w:28,h:28,opened:true},
+   {flagX:0,y:350},
+   {x:0,y:340,w:25,h:13},
+   {x:0,y:300,got:false},{x:0,y:300,got:false},{x:0,y:300,got:false}
+  ];
+  let calls=[];
+  function trace(){
+   calls=[];const before=JSON.stringify({world,hero,frame,score,camera});
+   draw();
+   if(before!==JSON.stringify({world,hero,frame,score,camera}))throw new Error('render mutated state');
+   return JSON.stringify(calls);
+  }
+  try{
+   methods.forEach(n=>ctx[n]=(...args)=>calls.push([n,...args]));
+   camera=100000;showMap=false;
+   const offscreen=trace();
+   names.forEach(n=>world[n]=[]);
+   const empty=trace(),edges=[];
+   names.forEach((n,i)=>world[n]=[{...samples[i],[n==='checkpoints'?'flagX':'x']:camera+W+100}]);
+   const farRight=trace();names.forEach(n=>world[n]=[]);
+   for(let i=0;i<names.length;i++){
+    const n=names[i],sample=samples[i],key=n==='checkpoints'?'flagX':'x';
+    // Origin just beyond either viewport edge, but the art still intersects it.
+    const left={...sample,[key]:camera-1};
+    const right={...sample,[key]:camera+W+(n==='hazards'||n==='checkpoints'?-1:1)};
+    world[n]=[left];const leftVisible=trace()!==empty;
+    world[n]=[right];const rightVisible=trace()!==empty;
+    world[n]=[];edges.push({name:n,leftVisible,rightVisible});
+   }
+   return JSON.stringify({offscreen:offscreen===empty&&farRight===empty,edges});
+  }finally{
+   names.forEach((n,i)=>world[n]=originals[i]);
+   methods.forEach((n,i)=>ctx[n]=saved[i]);camera=oldCamera;showMap=oldMap;
+  }
+ })()`));
+ assert.equal(results.offscreen,true,'Offscreen objects must submit no canvas commands');
+ assert.ok(results.edges.every(e=>e.leftVisible&&e.rightVisible),JSON.stringify(results.edges));
+}
+console.log('PASS: offscreen static objects skip canvas commands; both edges and simulation state preserved');
+
+
+// Moving and animated world art uses current visual bounds, not spawn positions.
+{
+ const game=boot(false,'?seed=42&theme=forest');
+ const result=JSON.parse(game.read(`(()=>{
+  const names=['skyLedges','movingPlatforms','springs','biomeDevices'];
+  const original=names.map(n=>world[n]),oldCamera=camera,oldMap=showMap,oldFrame=frame;
+  const methods=['fillRect','beginPath','moveTo','lineTo','fill','stroke'],saved=methods.map(n=>ctx[n]);
+  const samples=[
+   ['skyLedges',{x:0,y:240,w:64,h:14,timer:1,fragile:true},64,0],
+   ['movingPlatforms',{x:0,y:260,w:64,h:14,originX:-10000},64,0],
+   ['springs',{x:0,y:345,w:28,h:14},28,0],
+   ['biomeDevices',{kind:'mushroom',x:0,y:310,w:36,h:12,used:false},39,-3],
+   ['biomeDevices',{kind:'vent',x:0,y:300,w:32,h:54,phase:0},32,0],
+   ['biomeDevices',{kind:'updraft',x:0,y:230,w:56,h:130},56,0]
+  ];
+  let count=0;
+  function trace(){
+   count=0;const before=JSON.stringify({world,hero,frame,camera,score});
+   draw();
+   if(before!==JSON.stringify({world,hero,frame,camera,score}))throw Error('draw changed simulation');
+   return count;
+  }
+  try{
+   methods.forEach(n=>ctx[n]=()=>count++);
+   showMap=false;camera=100000;
+   names.forEach(n=>world[n]=[]);
+   const rows=[];
+   for(const tick of [0,90]){
+    frame=tick;
+    const empty=trace();
+    for(const [name,sample,right,left] of samples){
+     const positions=[camera-right-10,camera-right+1,camera+W-left-1,camera+W-left+10];
+     const object={...sample};world[name]=[object];
+     const calls=positions.map(x=>{object.x=x;return trace()-empty});
+     world[name]=[];
+     rows.push({name:sample.kind||name,tick,calls});
+    }
+    const ledge={...samples[0][1],x:camera+50,timer:-1};
+    world.skyLedges=[ledge];
+    if(trace()!==empty)throw Error('expired ledge rendered');
+    world.skyLedges=[];
+   }
+   return JSON.stringify(rows);
+  }finally{
+   names.forEach((n,i)=>world[n]=original[i]);methods.forEach((n,i)=>ctx[n]=saved[i]);
+   camera=oldCamera;showMap=oldMap;frame=oldFrame;
+  }
+ })()`));
+ for(const row of result){
+  assert.equal(row.calls[0],0,JSON.stringify(row));
+  assert.ok(row.calls[1]>0&&row.calls[2]>0,JSON.stringify(row));
+  assert.equal(row.calls[3],0,JSON.stringify(row));
+ }
+ console.log('PASS: animated object drawing outside viewport is skipped; edge/reentry and active/inactive frames preserved',JSON.stringify(result));
 }

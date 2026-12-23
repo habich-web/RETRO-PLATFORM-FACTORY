@@ -527,34 +527,67 @@ function drawCheckpointFlag(cp,active){
   rect(x+13,y+6,3,3,ink);
  }
 }
+// Keep the visible spike silhouette within the actual hazard rectangle.
+// The final tooth can be narrower; visual geometry never changes collision.
+function drawSpikeHazard(h){
+ const base=Math.min(5,h.h),bottom=h.y+h.h;
+ rect(h.x,bottom-base,h.w,base,'#4e2649');
+ ctx.fillStyle='#ff7e80';
+ for(let i=0;i<h.w;i+=11){
+  const x=h.x+i-camera,span=Math.min(11,h.w-i);
+  ctx.beginPath();
+  ctx.moveTo(x,bottom);ctx.lineTo(x+span*.5,h.y);ctx.lineTo(x+span,bottom);ctx.fill();
+ }
+}
 // Optional compact stage navigation: the map uses only generated stage state,
 // so it stays consistent with every seed, profile, biome and campaign level.
+// A route-map marker uses a distinct silhouette as well as color.
+function drawRouteMarker(kind,x,y,w=10,h=12){
+ const colors={secret:'#ffdb81',spikes:'#ff8288',checkpoint:'#9ff2ff',exit:'#a5efae'};
+ ctx.fillStyle=colors[kind];
+ if(kind==='checkpoint'){
+  ctx.fillRect(x,y,3,h);ctx.fillRect(x+3,y,w-3,Math.min(7,h));
+ }else if(kind==='exit'){
+  ctx.fillRect(x,y,2,h);ctx.fillRect(x+w-2,y,2,h);ctx.fillRect(x,y,w,2);
+ }else{
+  ctx.beginPath();
+  if(kind==='secret'){
+   ctx.moveTo(x+w*.5,y);ctx.lineTo(x+w,y+h*.5);ctx.lineTo(x+w*.5,y+h);ctx.lineTo(x,y+h*.5);
+  }else{
+   ctx.moveTo(x,y+h);ctx.lineTo(x+w*.5,y);ctx.lineTo(x+w,y+h);
+  }
+  ctx.fill();
+ }
+}
 function drawMinimap(){
  ctx.fillStyle='#171329ed';ctx.fillRect(74,392,812,138);
  ctx.fillStyle='#f7eeff';ctx.font='bold 15px monospace';
- ctx.fillText('STAGE ROUTE  -  GOLD: SECRET  RED: SPIKES  CYAN: CHECKPOINT  GREEN: EXIT',90,413);
+ ctx.fillText('STAGE ROUTE',90,413);
+ for(const [kind,x,label] of [['secret',220,'SECRET'],['spikes',345,'SPIKES'],['checkpoint',470,'CHECKPOINT'],['exit',650,'EXIT']]){
+  drawRouteMarker(kind,x,401);
+  ctx.fillStyle='#f7eeff';ctx.fillText(label,x+16,413);
+ }
  const sx=95,scale=768/world.length,baseY=476;
  for(const p of world.platforms){
   ctx.fillStyle='#82789f';
   ctx.fillRect(sx+p.x*scale,baseY+(p.y-470)*.23,Math.max(3,p.w*scale),7);
  }
  for(const cp of world.checkpoints){
-  ctx.fillStyle='#9ff2ff';ctx.fillRect(sx+cp.flagX*scale,429,3,44);
+  drawRouteMarker('checkpoint',sx+cp.flagX*scale,429,10,44);
  }
  for(const h of world.hazards){
-  ctx.fillStyle='#ff8288';ctx.fillRect(sx+h.x*scale,baseY+(h.y-470)*.23-5,Math.max(3,h.w*scale),5);
+  drawRouteMarker('spikes',sx+h.x*scale,baseY+(h.y-470)*.23-7,Math.max(6,h.w*scale),7);
  }
  for(const c of world.caches){
   if(c.opened)continue;
-  ctx.fillStyle='#ffdb81';ctx.fillRect(sx+c.x*scale-2,baseY+(c.y-470)*.23-10,6,6);
+  drawRouteMarker('secret',sx+c.x*scale-4,baseY+(c.y-470)*.23-10,8,8);
  }
  // Show moving carriers and the exit on the route map.
  for(const mover of world.movingPlatforms||[]){
   ctx.fillStyle='#b9e8ff';
   ctx.fillRect(sx+mover.x*scale,baseY+(mover.y-470)*.23,Math.max(3,mover.w*scale),4);
  }
- ctx.fillStyle='#a5efae';
- ctx.fillRect(sx+world.finish*scale,429,4,44);
+ drawRouteMarker('exit',sx+world.finish*scale-4,429,8,44);
  ctx.fillStyle=world.boss.defeated?'#9cf2ae':'#dc8ff5';
  ctx.fillRect(sx+world.boss.x*scale-3,438,9,38);
  ctx.fillStyle='#f9fff0';
@@ -762,6 +795,8 @@ function drawValleyMist(target){
  }
  target.globalAlpha=previousAlpha;target.fillStyle=previousColor;
 }
+// Conservative world-space bounds: keep edge pixels and strokes visible.
+function visibleRenderSpan(left,right){return right>=camera-2&&left<=camera+W+2;}
 function draw(){
  const palette=PlatformFactory.THEMES[world.theme];
  const sky=ctx.createLinearGradient(0,0,0,H);
@@ -849,7 +884,7 @@ function draw(){
  }
  ctx.globalAlpha=1;
  for(const p of world.skyLedges){
-  if(p.timer<0)continue;
+  if(p.timer<0||!visibleRenderSpan(p.x,p.x+p.w))continue;
   rect(p.x,p.y,p.w,p.h,p.fragile?'#d8a66f':'#7bb9d1');
   if(p.w>4&&p.h>2){
    rect(p.x+2,p.y+1,p.w-4,2,p.fragile?'#ffe1a0':'#c6f5ff');
@@ -904,6 +939,7 @@ function draw(){
   }
  }
  for(const c of world.caches){
+  if(!visibleRenderSpan(c.x-3,c.x+c.w+3))continue;
   if(c.opened){
    rect(c.x,c.y+19,c.w,9,'#694f55');
    rect(c.x-3,c.y+15,c.w+6,5,'#deb67c');
@@ -916,23 +952,17 @@ function draw(){
   rect(c.x+11,c.y+12,5,5,'#fef5b9');
  }
  for(let i=0;i<world.checkpoints.length;i++){
-  drawCheckpointFlag(world.checkpoints[i],i<=checkpointIndex);
+  const cp=world.checkpoints[i];
+  if(visibleRenderSpan(cp.flagX-1,cp.flagX+26))drawCheckpointFlag(cp,i<=checkpointIndex);
  }
- for(const h of world.hazards){
-  rect(h.x,h.y+8,h.w,5,'#4e2649');
-  for(let i=0;i<h.w;i+=11){
-   const x=h.x+i-camera;
-   ctx.fillStyle='#ff7e80';ctx.beginPath();
-   ctx.moveTo(x,h.y+12);ctx.lineTo(x+5,h.y-8);ctx.lineTo(x+11,h.y+12);ctx.fill();
-  }
- }
- for(const g of world.shards)if(!g.got){
+ for(const h of world.hazards)if(visibleRenderSpan(h.x,h.x+h.w))drawSpikeHazard(h);
+ for(const g of world.shards)if(!g.got&&visibleRenderSpan(g.x-11,g.x+11)){
   const x=g.x-camera,y=pickupVisualY(g.y,g.x,.07,3);
   ctx.fillStyle=palette.gem;ctx.beginPath();
   ctx.moveTo(x,y-14);ctx.lineTo(x+11,y);ctx.lineTo(x,y+14);ctx.lineTo(x-11,y);ctx.fill();
   ctx.strokeStyle='#a95756';ctx.stroke();
  }
- for(const heart of world.hearts)if(!heart.got){
+ for(const heart of world.hearts)if(!heart.got&&visibleRenderSpan(heart.x-13,heart.x+13)){
   const x=heart.x-camera,y=pickupVisualY(heart.y,heart.x,.08,4);
   ctx.fillStyle='#ff668f';ctx.beginPath();
   ctx.moveTo(x,y+12);ctx.lineTo(x-13,y-1);
@@ -940,7 +970,7 @@ function draw(){
   ctx.lineTo(x+3,y-13);ctx.lineTo(x+11,y-11);ctx.lineTo(x+13,y-1);ctx.fill();
   ctx.fillStyle='#ffe2ed';ctx.fillRect(x-7,y-8,5,4);
  }
- for(const relic of world.relics)if(!relic.got){
+ for(const relic of world.relics)if(!relic.got&&visibleRenderSpan(relic.x-13,relic.x+13)){
   const x=relic.x-camera,y=pickupVisualY(relic.y,relic.x,.045,5);
   ctx.fillStyle='#c37dff';ctx.beginPath();
   ctx.moveTo(x,y-20);ctx.lineTo(x+13,y);ctx.lineTo(x,y+20);ctx.lineTo(x-13,y);ctx.fill();
@@ -950,10 +980,13 @@ function draw(){
  // Each themed world changes the actual gameplay as well as the scenery.
  for(const d of world.biomeDevices){
   if(d.kind==='mushroom'){
+   // Mushroom cap extends beyond the collision rectangle.
+   if(!visibleRenderSpan(d.x-3,d.x+Math.max(d.w,39)))continue;
    rect(d.x+13,d.y+3,10,12,'#e1e9aa');
    rect(d.x-3,d.y-9,42,13,d.used?'#9c7bc8':'#ef84b7');
    rect(d.x+8,d.y-5,6,5,'#fff0ce');rect(d.x+25,d.y-5,6,5,'#fff0ce');
   }else if(d.kind==='vent'){
+   if(!visibleRenderSpan(d.x,d.x+Math.max(d.w,30)))continue;
    const lit=PlatformFactory.isVentActive(d,frame);
    rect(d.x,d.y+d.h-10,d.w,10,'#4e283f');
    rect(d.x+3,d.y+d.h-16,26,6,lit?'#ff8b40':'#95505b');
@@ -963,6 +996,7 @@ function draw(){
     rect(d.x+7+i*9,d.y+d.h-12-height,4,height*.5,'#fff4a8');
    }
   }else if(d.kind==='updraft'){
+   if(!visibleRenderSpan(d.x,d.x+Math.max(d.w,48)))continue;
    ctx.globalAlpha=.22;rect(d.x,d.y,d.w,d.h,'#a4f7ff');ctx.globalAlpha=1;
    for(let i=0;i<5;i++){
     const yy=d.y+d.h-8-((frame*2+i*31)%(d.h+20));
@@ -972,6 +1006,7 @@ function draw(){
   }
  }
  for(const m of world.movingPlatforms){
+  if(!visibleRenderSpan(m.x,m.x+m.w))continue;
   rect(m.x,m.y,m.w,m.h,'#8cf1de');
   if(m.w>14&&m.h>4)rect(m.x+7,m.y+4,m.w-14,Math.min(4,m.h-4),'#3a7895');
   for(let k=4;k<m.w-4;k+=12){
@@ -980,6 +1015,7 @@ function draw(){
   }
  }
  for(const spring of world.springs){
+  if(!visibleRenderSpan(spring.x,spring.x+Math.max(spring.w,23)))continue;
   rect(spring.x,spring.y,spring.w,spring.h,'#f8e58d');
   rect(spring.x+5,spring.y-6,18,6,'#c975d9');
  }
