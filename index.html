@@ -263,6 +263,8 @@ function readCampaignSave(){
     !Number.isInteger(saved.level)||saved.level<1||saved.level>2||
     !record(saved.stats)||!Number.isInteger(saved.health)||saved.health<1||
     saved.health>PlatformFactory.HEROES[heroClass].health)return null;
+  const graphicsSeed=Object.hasOwn(saved,'rootGraphicsSeed')?saved.rootGraphicsSeed:(Math.imul((saved.rootSeed^0xa5a5a5a5)>>>0,1664525)+1013904223)>>>0;
+  if(!Number.isInteger(graphicsSeed)||graphicsSeed<0||graphicsSeed>4294967295)return null;
   const stats={};
   for(const key of ['score','relics','retries','frames','caches','contracts']){
    const optionalLegacy=legacy&&(key==='caches'||key==='contracts')&&!Object.hasOwn(saved.stats,key);
@@ -270,14 +272,14 @@ function readCampaignSave(){
    if(!Number.isSafeInteger(value)||value<0||value>=1e9)return null;
    stats[key]=value;
   }
-  return {version:CAMPAIGN_SAVE_VERSION,rootSeed:saved.rootSeed,rootTheme:saved.rootTheme,
+  return {version:CAMPAIGN_SAVE_VERSION,rootSeed:saved.rootSeed,rootGraphicsSeed:graphicsSeed,rootTheme:saved.rootTheme,
    profile:saved.profile,heroClass,level:saved.level,health:saved.health,stats};
  }catch{return null;}
 }
 function saveCampaignCheckpoint(){
  if(campaignCount!==3||campaignLevel>=2)return;
  const t=campaignTotals();
- const saved={version:CAMPAIGN_SAVE_VERSION,rootSeed,rootTheme,profile:profileSelect.value,
+ const saved={version:CAMPAIGN_SAVE_VERSION,rootSeed,rootGraphicsSeed,rootTheme,profile:profileSelect.value,
   heroClass:classSelect.value,level:campaignLevel+1,stats:t,health:Math.max(2,hero.health)};
  try{localStorage.setItem(CAMPAIGN_SAVE,JSON.stringify(saved))}catch{}
 }
@@ -286,7 +288,7 @@ function resumeCampaign(){
  if(!saved){status.textContent='No saved campaign checkpoint yet. Complete a world first!';return false;}
  modeSelect.value='campaign';profileSelect.value=saved.profile;
  classSelect.value=saved.heroClass;
- rootSeed=saved.rootSeed;rootTheme=saved.rootTheme;campaignCount=3;
+ rootSeed=saved.rootSeed;rootGraphicsSeed=saved.rootGraphicsSeed;rootTheme=saved.rootTheme;campaignCount=3;
  campaignStats={...saved.stats};
  loadLevel(saved.level,saved.health);
  status.textContent='Campaign resumed! WORLD '+(campaignLevel+1)+'/3 · '+stageTitle();
