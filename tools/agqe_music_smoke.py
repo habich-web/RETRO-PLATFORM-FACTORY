@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-PIN = "9920f1476770ecc8782d9728f7e2c09af5640520"
+PIN = "2f57c49cf9a6d75ca7441cace4d1f31f4686fb72"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -24,7 +24,11 @@ def main():
                        "oscillator": "sine", "frequency_hz": 440, "gain": 0.5,
                        "envelope": {"attack_s": 0.1, "decay_s": 0.2,
                                     "sustain": 0.5, "release_s": 0.3}}]}}
-    report = module.measure_music_fixture(fixture)
+    revision = subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "HEAD"], text=True).strip()
+    report = module.measure_music_evidence({"factory": "platform", "revision": revision,
+                                            "seed": 1, "fixture": fixture})
+    if report["runtime_quality"] != "NOT_VERIFIED" or report["promotion_authorized"] is not False:
+        raise SystemExit("Unexpected synthetic evidence promotion")
     print(json.dumps({"agqe_revision": head, "evidence_kind": "synthetic_smoke",
                       "runtime_quality": "NOT_VERIFIED", "report": report}, sort_keys=True))
 
