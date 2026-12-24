@@ -93,6 +93,19 @@ class GateTests(unittest.TestCase):
             routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
             self.assertTrue(gate["source_task_requires_human"](get, root, pr))
 
+    def test_malformed_source_task_blocks_auto_merge(self):
+        for project in gate["REQUIRED"]:
+            for source in (None, {}, {"labels": []}, {"body": ""},
+                           {"labels": None, "body": ""},
+                           {"labels": [None], "body": ""},
+                           {"labels": [{}], "body": ""},
+                           {"labels": [], "body": 123}):
+                repo, root, routes, get, _ = self.fixture(project)
+                routes[f"{root}/pulls/42"]["body"] = "Refs #220"
+                routes[f"{root}/issues/220"] = source
+                self.assertTrue(gate["source_task_requires_human"](get, root, routes[f"{root}/pulls/42"]))
+                self.assertIsNone(gate["evaluate"](get, repo, 42)[0])
+
     def test_multiple_source_tasks_one_blocked(self):
         for project in gate["REQUIRED"]:
             for blocked in (220, 221):
