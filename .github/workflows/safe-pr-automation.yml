@@ -288,6 +288,8 @@ jobs:
               """Block auto-merge when the originating task requires owner review."""
               refs = set(re.findall(r"(?i)\bissue[-/](\d+)\b", pr.get("head", {}).get("ref", "")))
               refs.update(re.findall(r"(?<![\w/.-])#([1-9][0-9]*)\b", pr.get("body") or ""))
+              repo_name = root.removeprefix("repos/")
+              refs.update(re.findall(r"(?i)https://github\.com/" + re.escape(repo_name) + r"/issues/([1-9][0-9]*)\b", pr.get("body") or ""))
               for number in refs:
                   try:
                       source = get(f"{root}/issues/{number}")
