@@ -1,6 +1,6 @@
 """Offline smoke fixture for the shared AGQE music API; not generated gameplay evidence."""
 import argparse
-import importlib.util
+import types
 import json
 from pathlib import Path
 import subprocess
@@ -15,9 +15,9 @@ def main():
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN or subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True).strip():
         raise SystemExit("NOT_VERIFIED: expected clean pinned AGQE checkout")
-    spec = importlib.util.spec_from_file_location("agqe_audio_quality", root / "audio_quality.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    source = subprocess.check_output(["git", "-C", str(root), "show", PIN + ":audio_quality.py"])
+    module = types.ModuleType("agqe_audio_quality")
+    exec(compile(source, "pinned:audio_quality.py", "exec"), module.__dict__)
     fixture = {"melodies": [[60, 62, 64, 65]], "rhythms": [[1, 2]],
                "instrument_manifest": {"schema_version": 1, "seed": 1,
                    "instruments": [{"id": "smoke", "provenance": "original-procedural",
