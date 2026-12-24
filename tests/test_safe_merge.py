@@ -29,14 +29,16 @@ class GateTests(unittest.TestCase):
         sha, base = "candidate", "current-main"
         pr = dict(number=42, state="open", draft=False, mergeable=True, mergeable_state="clean",
                   head={"repo": {"full_name": repo}, "ref": "agent/test", "sha": sha}, base={"ref": "main", "sha": base},
-                  labels=[{"name": "safe-auto-merge"}], user={"login": "habich-web"},
+                  labels=[{"name": "safe-auto-merge"}], user={"login": "coding-agent"},
+                  body="Refs #219",
                   requested_reviewers=[], requested_teams=[], changed_files=1)
         branch = {"protected": True, "commit": {"sha": base}, "protection": {
             "enabled": True, "required_status_checks": {"enforcement_level": "everyone",
             "contexts": [item[2] for item in required]}}}
         review = dict(id=1, user={"login": "habich-web"}, state="APPROVED",
                       author_association="OWNER", commit_id=sha)
-        routes = {f"{root}/pulls/42": pr, f"{root}/branches/main": branch,
+        routes = {f"{root}/issues/219": {"labels": [], "body": ""},
+                  f"{root}/pulls/42": pr, f"{root}/branches/main": branch,
                   f"{root}/compare/{base}...{sha}": {"merge_base_commit": {"sha": base}, "behind_by": 0},
                   f"{root}/pulls/42/files": [{"filename": "engine.cpp"}],
                   f"{root}/pulls/42/reviews": [review],
@@ -83,6 +85,7 @@ class GateTests(unittest.TestCase):
         routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
         self.assertTrue(gate["source_task_requires_human"](get, root, pr))
         pr["body"] = "Refs other/repo#220"
+        pr["user"] = {"login": repo.split("/")[0]}
         self.assertFalse(gate["source_task_requires_human"](get, root, pr))
 
     def test_full_local_issue_url_requires_review(self):
