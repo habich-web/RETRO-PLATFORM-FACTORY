@@ -85,6 +85,14 @@ class GateTests(unittest.TestCase):
         pr["body"] = "Refs other/repo#220"
         self.assertFalse(gate["source_task_requires_human"](get, root, pr))
 
+    def test_full_local_issue_url_requires_review(self):
+        for project in gate["REQUIRED"]:
+            repo, root, routes, get, _ = self.fixture(project)
+            pr = routes[f"{root}/pulls/42"]
+            pr["body"] = f"Refs https://github.com/{repo}/issues/220"
+            routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
+            self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+
     def test_exact_verified_head_eligible_for_both(self):
         for project in gate["REQUIRED"]:
             repo, root, routes, get, calls = self.fixture(project)
