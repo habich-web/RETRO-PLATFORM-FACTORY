@@ -5,13 +5,18 @@ import textwrap
 import unittest
 from unittest.mock import patch
 import os
+import re
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 workflow = ROOT / ".github/workflows/safe-pr-automation.yml"
 if not workflow.exists():
     workflow = Path(__file__).with_name("safe-pr-automation.yml")
-body = workflow.read_text(encoding="utf-8").split("python3 - <<'PY'\n", 1)[1].rsplit("\n          PY", 1)[0]
+workflow_text = workflow.read_text(encoding="utf-8")
+match = re.search(r"(?ms)^[ \t]*python3 - <<'PY'[ \t]*\r?\n(.*?)^[ \t]*PY[ \t]*$", workflow_text)
+if match is None:
+    raise RuntimeError("Could not extract inline safe-merge Python gate")
+body = match.group(1)
 gate = {"__name__": "safe_merge_gate"}
 exec(compile(textwrap.dedent(body), str(workflow), "exec"), gate)
 
@@ -23,15 +28,17 @@ class GateTests(unittest.TestCase):
         required = gate["REQUIRED"][project]
         sha, base = "candidate", "current-main"
         pr = dict(number=42, state="open", draft=False, mergeable=True, mergeable_state="clean",
-                  head={"repo": {"full_name": repo}, "sha": sha}, base={"ref": "main", "sha": base},
+                  head={"repo": {"full_name": repo}, "ref": "agent/test", "sha": sha}, base={"ref": "main", "sha": base},
                   labels=[{"name": "safe-auto-merge"}], user={"login": "coding-agent"},
+                  body="Refs #219",
                   requested_reviewers=[], requested_teams=[], changed_files=1)
         branch = {"protected": True, "commit": {"sha": base}, "protection": {
             "enabled": True, "required_status_checks": {"enforcement_level": "everyone",
             "contexts": [item[2] for item in required]}}}
         review = dict(id=1, user={"login": "habich-web"}, state="APPROVED",
                       author_association="OWNER", commit_id=sha)
-        routes = {f"{root}/pulls/42": pr, f"{root}/branches/main": branch,
+        routes = {f"{root}/issues/219": {"labels": [], "body": ""},
+                  f"{root}/pulls/42": pr, f"{root}/branches/main": branch,
                   f"{root}/compare/{base}...{sha}": {"merge_base_commit": {"sha": base}, "behind_by": 0},
                   f"{root}/pulls/42/files": [{"filename": "engine.cpp"}],
                   f"{root}/pulls/42/reviews": [review],
@@ -53,6 +60,77 @@ class GateTests(unittest.TestCase):
             calls.append(path)
             return deepcopy(routes[path])
         return repo, root, routes, get, calls
+
+    def test_source_task_human_review_requirement_blocks_auto_merge(self):
+        for mode in ("needs-human-label", "review-only-text", "missing-source"):
+            repo, root, routes, get, _ = self.fixture("RETRO-PLATFORM-FACTORY")
+            routes[f"{root}/pulls/42"]["head"]["ref"] = "fix/issue-220-review-only"
+            if mode == "missing-source":
+                def lookup(path):
+                    if path == f"{root}/issues/220":
+                        raise KeyError(path)
+                    return get(path)
+                check = lookup
+            else:
+                source = {"labels": [{"name": "needs-human"}] if mode == "needs-human-label" else [],
+                          "body": "Review-only PR; never push to main or merge automatically." if mode == "review-only-text" else ""}
+                routes[f"{root}/issues/220"] = source
+                check = get
+            self.assertIsNone(gate["evaluate"](check, repo, 42)[0], mode)
+
+    def test_standalone_local_reference_requires_review(self):
+        repo, root, routes, get, _ = self.fixture("RETRO-PLATFORM-FACTORY")
+        pr = routes[f"{root}/pulls/42"]
+        pr["body"] = "Refs #220"
+        routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
+        self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+        pr["body"] = "Refs other/repo#220"
+        pr["user"] = {"login": repo.split("/")[0]}
+        self.assertFalse(gate["source_task_requires_human"](get, root, pr))
+
+    def test_full_local_issue_url_requires_review(self):
+        for project in gate["REQUIRED"]:
+            repo, root, routes, get, _ = self.fixture(project)
+            pr = routes[f"{root}/pulls/42"]
+            pr["body"] = f"Refs https://github.com/{repo}/issues/220"
+            routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
+            self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+
+    def test_non_owner_without_source_requires_review(self):
+        for project in gate["REQUIRED"]:
+            repo, root, routes, get, _ = self.fixture(project)
+            pr = routes[f"{root}/pulls/42"]
+            pr["body"] = ""
+            pr["user"] = {"login": "coding-agent"}
+            self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+            pr["user"] = {"login": repo.split("/")[0]}
+            self.assertFalse(gate["source_task_requires_human"](get, root, pr))
+
+    def test_malformed_source_task_blocks_auto_merge(self):
+        for project in gate["REQUIRED"]:
+            for source in (None, {}, {"labels": []}, {"body": ""},
+                           {"labels": None, "body": ""},
+                           {"labels": [None], "body": ""},
+                           {"labels": [{}], "body": ""},
+                           {"labels": [], "body": 123}):
+                repo, root, routes, get, _ = self.fixture(project)
+                routes[f"{root}/pulls/42"]["body"] = "Refs #220"
+                routes[f"{root}/issues/220"] = source
+                self.assertTrue(gate["source_task_requires_human"](get, root, routes[f"{root}/pulls/42"]))
+                self.assertIsNone(gate["evaluate"](get, repo, 42)[0])
+
+    def test_multiple_source_tasks_one_blocked(self):
+        for project in gate["REQUIRED"]:
+            for blocked in (220, 221):
+                repo, root, routes, get, _ = self.fixture(project)
+                pr = routes[f"{root}/pulls/42"]
+                pr["body"] = "Refs #220 and #221"
+                for number in (220, 221):
+                    routes[f"{root}/issues/{number}"] = {
+                        "labels": [{"name": "needs-human"}] if number == blocked else [],
+                        "body": ""}
+                self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+                self.assertIsNone(gate["evaluate"](get, repo, 42)[0])
 
     def test_exact_verified_head_eligible_for_both(self):
         for project in gate["REQUIRED"]:
