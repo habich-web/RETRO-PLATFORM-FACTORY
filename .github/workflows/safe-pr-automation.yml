@@ -295,7 +295,15 @@ jobs:
                       source = get(f"{root}/issues/{number}")
                   except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
                       return True
-                  labels = {item.get("name") for item in source.get("labels", [])}
+                  if not isinstance(source, dict) or "labels" not in source or "body" not in source:
+                      return True
+                  if not isinstance(source["labels"], list) or any(
+                          not isinstance(item, dict) or not isinstance(item.get("name"), str)
+                          for item in source["labels"]):
+                      return True
+                  if source["body"] is not None and not isinstance(source["body"], str):
+                      return True
+                  labels = {item["name"] for item in source["labels"]}
                   if labels & BLOCKING:
                       return True
                   body = (source.get("body") or "").casefold()
