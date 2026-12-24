@@ -93,6 +93,19 @@ class GateTests(unittest.TestCase):
             routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
             self.assertTrue(gate["source_task_requires_human"](get, root, pr))
 
+    def test_multiple_source_tasks_one_blocked(self):
+        for project in gate["REQUIRED"]:
+            for blocked in (220, 221):
+                repo, root, routes, get, _ = self.fixture(project)
+                pr = routes[f"{root}/pulls/42"]
+                pr["body"] = "Refs #220 and #221"
+                for number in (220, 221):
+                    routes[f"{root}/issues/{number}"] = {
+                        "labels": [{"name": "needs-human"}] if number == blocked else [],
+                        "body": ""}
+                self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+                self.assertIsNone(gate["evaluate"](get, repo, 42)[0])
+
     def test_exact_verified_head_eligible_for_both(self):
         for project in gate["REQUIRED"]:
             repo, root, routes, get, calls = self.fixture(project)
