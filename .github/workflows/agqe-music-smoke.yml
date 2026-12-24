@@ -1,0 +1,22 @@
+name: AGQE music smoke
+on:
+  pull_request:
+    paths:
+      - 'tools/agqe_music_smoke.py'
+      - '.github/workflows/agqe-music-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  music-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned public AGQE
+        run: |
+          git clone --no-checkout https://github.com/habich-web/ADAPTIVE-GENERATION-QUALITY-ENGINE-CLEAN.git "$RUNNER_TEMP/agqe"
+          git -C "$RUNNER_TEMP/agqe" checkout --detach 9920f1476770ecc8782d9728f7e2c09af5640520
+      - name: Run offline music smoke
+        run: python3 tools/agqe_music_smoke.py "$RUNNER_TEMP/agqe"
