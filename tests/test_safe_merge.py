@@ -29,7 +29,7 @@ class GateTests(unittest.TestCase):
         sha, base = "candidate", "current-main"
         pr = dict(number=42, state="open", draft=False, mergeable=True, mergeable_state="clean",
                   head={"repo": {"full_name": repo}, "ref": "agent/test", "sha": sha}, base={"ref": "main", "sha": base},
-                  labels=[{"name": "safe-auto-merge"}], user={"login": "coding-agent"},
+                  labels=[{"name": "safe-auto-merge"}], user={"login": "habich-web"},
                   requested_reviewers=[], requested_teams=[], changed_files=1)
         branch = {"protected": True, "commit": {"sha": base}, "protection": {
             "enabled": True, "required_status_checks": {"enforcement_level": "everyone",
@@ -92,6 +92,16 @@ class GateTests(unittest.TestCase):
             pr["body"] = f"Refs https://github.com/{repo}/issues/220"
             routes[f"{root}/issues/220"] = {"labels": [{"name": "needs-human"}], "body": ""}
             self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+
+    def test_non_owner_without_source_requires_review(self):
+        for project in gate["REQUIRED"]:
+            repo, root, routes, get, _ = self.fixture(project)
+            pr = routes[f"{root}/pulls/42"]
+            pr["body"] = ""
+            pr["user"] = {"login": "coding-agent"}
+            self.assertTrue(gate["source_task_requires_human"](get, root, pr))
+            pr["user"] = {"login": repo.split("/")[0]}
+            self.assertFalse(gate["source_task_requires_human"](get, root, pr))
 
     def test_malformed_source_task_blocks_auto_merge(self):
         for project in gate["REQUIRED"]:
