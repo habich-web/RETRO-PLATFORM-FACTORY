@@ -29,7 +29,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
@@ -1238,6 +1238,10 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(game.read('normalizeMusicVolume(200)'),100);
  const volume=game.nodes.get('#music-volume');
  volume.value='35';volume.fire('input');
+ assert.equal(game.read('musicVolume'),35);
+ assert.equal(game.read('effectsVolume'),100);
+ const effects=game.nodes.get('#effects-volume');effects.value='20';effects.fire('input');
+ assert.equal(game.read('effectsVolume'),20);
  assert.equal(game.read('musicVolume'),35);
  assert.equal(game.read("localStorage.getItem(MUSIC_VOLUME_KEY)"),'35');
  game.nodes.get('#music-toggle').fire('click');
