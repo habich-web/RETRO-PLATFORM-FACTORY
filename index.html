@@ -212,7 +212,7 @@ function campaignTotals(){
 }
 function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
 function loadLevel(index,carryHealth=null){
- stopMusicVoice();
+ stopSoundCue();stopMusicVoice();
  qaEndAttempt(false,'stage-replaced');
  campaignLevel=index;
  seed=PlatformFactory.campaignStageSeed(rootSeed,index);
@@ -1151,7 +1151,7 @@ function stopMusicVoice(){
  musicKey='';musicIndex=0;musicNext=0;musicMotif=null;
 }
 function musicTick(){
- if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopMusicVoice();return;}
+ if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopSoundCue();stopMusicVoice();return;}
  const boss=world.boss;
  const mode=PlatformFactory.isBossArenaActive(boss,hero)?'boss':'explore';
  const key=String(seed)+':'+mode;
@@ -1183,7 +1183,7 @@ musicButton.addEventListener('click',async()=>{
    musicContext=musicContext||new Audio();
    await musicContext.resume();
   }else {stopSoundCue();stopMusicVoice();}
- }catch{if(request===musicRequest){musicEnabled=false;stopMusicVoice();}}
+ }catch{if(request===musicRequest){musicEnabled=false;stopSoundCue();stopMusicVoice();}}
  if(request!==musicRequest)return;
  musicButton.textContent=musicEnabled?'Music on':'Music off';
  musicButton.setAttribute('aria-pressed',String(musicEnabled));
@@ -1199,7 +1199,7 @@ function tick(timestamp){
  if(document.hidden){clock.reset();return;}
  if(paused||won)clock.reset();
  else clock.tick(timestamp);
- try{musicTick();}catch{musicEnabled=false;stopMusicVoice();musicButton.textContent='Music off';musicButton.setAttribute('aria-pressed','false');}
+ try{musicTick();}catch{musicEnabled=false;stopSoundCue();stopMusicVoice();musicButton.textContent='Music off';musicButton.setAttribute('aria-pressed','false');}
  draw();scheduleTick();
 }
 window.addEventListener('keydown',e=>{
