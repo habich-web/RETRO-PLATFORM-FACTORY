@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-PIN = "06fe146dfcf6d80a25d0b53414d55c44d85de25b"
+PIN = "de999306e29bf83ec22f89e9e66b98bcb4384035"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,6 +39,9 @@ def main():
         fixture["melodies"] = [[n["midi"] for n in m["notes"]] for m in motifs]
         fixture["rhythms"] = [[n["ticks"] for n in m["notes"]] for m in motifs]
         fixture["instrument_manifest"]["instruments"] = [m["instrument"] for m in motifs]
+        alignment = module.measure_music_pair_alignment(fixture["melodies"], fixture["rhythms"])
+        if not alignment["all_aligned"]:
+            raise SystemExit("Generated music note/duration mismatch")
         kind = "generated_motifs_and_instruments"
     if args.evidence is not None:
         evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
