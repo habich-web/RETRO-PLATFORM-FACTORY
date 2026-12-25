@@ -1286,6 +1286,12 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.read("hero.invuln=10;hurt('test',false)");assert.equal(voices,7);
  game.read("hero.invuln=0;hero.health=3;hurt('test',false)");assert.equal(voices,8);
  assert.equal(game.read('hero.health'),2);
+ const effectsControl=game.nodes.get('#effects-volume');
+ effectsControl.value='0';effectsControl.fire('input');
+ assert.equal(game.read('cueVoice'),null,'Muting effects stops the active cue');
+ game.read("playSoundCue('jump')");assert.equal(voices,8,'Muted effects allocate no voice');
+ effectsControl.value='50';effectsControl.fire('input');
+ game.read("playSoundCue('jump')");assert.equal(voices,9,'Unmuting restores playback');
  await button.fire('click');assert.equal(game.read('cueVoice'),null);
  assert.equal(game.read('musicVoice'),null);
  assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
