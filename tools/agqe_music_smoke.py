@@ -38,8 +38,8 @@ def main():
             cwd=factory_root, text=True))
         fixture["melodies"] = [[n["midi"] for n in m["notes"]] for m in motifs]
         fixture["rhythms"] = [[n["ticks"] for n in m["notes"]] for m in motifs]
-        # Instrument remains a synthetic placeholder, not a generated audio preset.
-        kind = "generated_motifs_synthetic_instrument"
+        fixture["instrument_manifest"]["instruments"] = [m["instrument"] for m in motifs]
+        kind = "generated_motifs_and_instruments"
     if args.evidence is not None:
         evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
         if not isinstance(evidence, dict) or evidence.get("factory") != "platform" or evidence.get("revision") != revision:
