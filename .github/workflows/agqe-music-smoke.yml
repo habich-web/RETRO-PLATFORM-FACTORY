@@ -27,7 +27,8 @@ jobs:
           python3 - <<'PY'
           import json, os, pathlib
           report = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "generated-music.json").read_text())
-          assert report["evidence_kind"] == "generated_motifs_synthetic_instrument"
+          assert report["evidence_kind"] == "generated_motifs_and_instruments"
+          assert report["report"]["report"]["instruments"]["unique_recipe_count"] == 2
           assert report["runtime_quality"] == "NOT_VERIFIED"
           assert report["report"]["promotion_authorized"] is False
           PY
