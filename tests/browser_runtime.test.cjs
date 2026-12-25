@@ -1252,7 +1252,7 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.window.AudioContext=class {
   constructor(){this.state='running';this.currentTime=0;this.destination={};}
   async resume(){}
-  createOscillator(){voices++;return {frequency:{},connect(){},start(){},stop(){stops++},disconnect(){disconnects++}};}
+  createOscillator(){voices++;return {frequency:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},start(){},stop(){stops++},disconnect(){disconnects++}};}
   createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){disconnects++}};}
  };
  const button=game.nodes.get('#music-toggle');
@@ -1272,6 +1272,14 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(game.read('paused'),true);
  game.read('musicTick()');assert.equal(voices,3,'Returning to tab must not bypass pause');
  game.read('togglePause(false)');game.read('musicTick()');assert.equal(voices,4);
- await button.fire('click');assert.equal(game.read('musicVoice'),null);
+ game.read("playSoundCue('jump')");assert.equal(voices,5);
+ assert.ok(game.read('cueVoice!==null'));
+ game.read("playSoundCue('jump')");assert.equal(voices,6);
+ game.read('togglePause(true)');assert.equal(game.read('cueVoice'),null);
+ game.read("playSoundCue('jump')");assert.equal(voices,6);
+ game.read('togglePause(false)');
+ game.read("playSoundCue('jump')");assert.equal(voices,7);
+ await button.fire('click');assert.equal(game.read('cueVoice'),null);
+ assert.equal(game.read('musicVoice'),null);
  assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
 })().catch(error=>{console.error(error);process.exitCode=1;});
