@@ -11,7 +11,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("agqe_checkout", type=Path)
     parser.add_argument("--evidence", type=Path, help="External music evidence JSON; playback remains unverified")
+    parser.add_argument("--generated", action="store_true", help="Measure actual seeded generator output, not playback")
     args = parser.parse_args()
+    if args.generated and args.evidence is not None:
+        parser.error("--generated and --evidence are mutually exclusive")
     root = args.agqe_checkout.resolve()
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN or subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True).strip():
@@ -28,6 +31,15 @@ def main():
     revision = subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "HEAD"], text=True).strip()
     evidence = {"factory": "platform", "revision": revision, "seed": 1, "fixture": fixture}
     kind = "synthetic_smoke"
+    if args.generated:
+        factory_root = Path(__file__).resolve().parents[1]
+        motifs = json.loads(subprocess.check_output(
+            ["node", "-e", "const g=require('./generator.js'); console.log(JSON.stringify(['explore','boss'].map(m=>g.generateMusicMotif(1,m))))"],
+            cwd=factory_root, text=True))
+        fixture["melodies"] = [[n["midi"] for n in m["notes"]] for m in motifs]
+        fixture["rhythms"] = [[n["ticks"] for n in m["notes"]] for m in motifs]
+        # Instrument remains a synthetic placeholder, not a generated audio preset.
+        kind = "generated_motifs_synthetic_instrument"
     if args.evidence is not None:
         evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
         if not isinstance(evidence, dict) or evidence.get("factory") != "platform" or evidence.get("revision") != revision:
