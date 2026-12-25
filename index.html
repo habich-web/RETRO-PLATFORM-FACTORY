@@ -314,7 +314,7 @@ function toggleMap(){
 }
 function togglePause(force){
  if(won)return;
- paused=force===undefined?!paused:Boolean(force);if(paused)stopMusicVoice();clearInput();clock.reset();
+ paused=force===undefined?!paused:Boolean(force);if(paused){stopSoundCue();stopMusicVoice();}clearInput();clock.reset();
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
@@ -393,6 +393,7 @@ function update(){
  PlatformFactory.stepLedges(world.skyLedges,hero.support);
  const pressedJump=jump&&!hero.jumpHeld;
  const groundJumped=PlatformFactory.advanceJumpAssist(hero,jump,physics.jump);
+ if(groundJumped)playSoundCue('jump');
  if(groundJumped)qaRecordJump();
  if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump)){
   qaRecordJump();
@@ -1119,6 +1120,31 @@ musicVolumeInput.addEventListener('input',()=>{
  try{localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume));}catch{}
 });
 let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0,musicMotif=null,musicGain=null,musicRequest=0;
+let cueVoice=null,cueGain=null;
+function stopSoundCue(){
+ const voice=cueVoice,gain=cueGain;cueVoice=null;cueGain=null;
+ if(voice){try{voice.stop();}catch{}voice.disconnect();}
+ if(gain)gain.disconnect();
+}
+function playSoundCue(kind){
+ if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden)return;
+ try{
+  stopSoundCue();
+  const cue=PlatformFactory.generateSoundCue(kind,seed);
+  const now=musicContext.currentTime;
+  const osc=musicContext.createOscillator(),gain=musicContext.createGain();
+  cueVoice=osc;cueGain=gain;
+  osc.type=cue.oscillator;
+  osc.frequency.setValueAtTime(cue.startHz,now);
+  osc.frequency.linearRampToValueAtTime(cue.endHz,now+cue.duration);
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(cue.gain*musicVolume/100,now+.01);
+  gain.gain.linearRampToValueAtTime(0,now+cue.duration);
+  osc.connect(gain);gain.connect(musicContext.destination);
+  osc.onended=()=>{osc.disconnect();gain.disconnect();if(cueVoice===osc){cueVoice=null;cueGain=null;}};
+  osc.start(now);osc.stop(now+cue.duration);
+ }catch{stopSoundCue();}
+}
 function stopMusicVoice(){
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();musicVoice=null;}
  if(musicGain){musicGain.disconnect();musicGain=null;}
@@ -1156,14 +1182,14 @@ musicButton.addEventListener('click',async()=>{
    if(!Audio)throw Error('Audio unavailable');
    musicContext=musicContext||new Audio();
    await musicContext.resume();
-  }else stopMusicVoice();
+  }else {stopSoundCue();stopMusicVoice();}
  }catch{if(request===musicRequest){musicEnabled=false;stopMusicVoice();}}
  if(request!==musicRequest)return;
  musicButton.textContent=musicEnabled?'Music on':'Music off';
  musicButton.setAttribute('aria-pressed',String(musicEnabled));
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusicVoice();});
-window.addEventListener('blur',stopMusicVoice);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopSoundCue();stopMusicVoice();}});
+window.addEventListener('blur',()=>{stopSoundCue();stopMusicVoice();});
 let animationFrameId=null;
 function scheduleTick(){
  if(!document.hidden&&animationFrameId===null)animationFrameId=requestAnimationFrame(tick);
