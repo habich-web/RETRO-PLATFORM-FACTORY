@@ -1251,12 +1251,16 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(button['aria-pressed'],'true');
  game.read('musicTick()');game.read('musicTick()');
  assert.equal(voices,1);
+ game.read('hero.x=world.boss.min;musicTick()');assert.equal(voices,2);
+ assert.equal(game.read('musicMotif.bpm'),144);
+ game.read('world.boss.defeated=true;musicTick()');assert.equal(voices,3);
+ assert.equal(game.read('musicMotif.bpm'),96);
  game.document.hidden=true;game.events.get('document:visibilitychange')();
  assert.equal(game.read('musicVoice'),null);assert.ok(disconnects>=2);
  game.document.hidden=false;game.events.get('document:visibilitychange')();
  assert.equal(game.read('paused'),true);
- game.read('musicTick()');assert.equal(voices,1,'Returning to tab must not bypass pause');
- game.read('togglePause(false)');game.read('musicTick()');assert.equal(voices,2);
+ game.read('musicTick()');assert.equal(voices,3,'Returning to tab must not bypass pause');
+ game.read('togglePause(false)');game.read('musicTick()');assert.equal(voices,4);
  await button.fire('click');assert.equal(game.read('musicVoice'),null);
  assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
 })().catch(error=>{console.error(error);process.exitCode=1;});

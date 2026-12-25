@@ -1112,8 +1112,10 @@ function stopMusicVoice(){
 }
 function musicTick(){
  if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopMusicVoice();return;}
- const key=String(seed);
- if(key!==musicKey){stopMusicVoice();musicKey=key;musicMotif=PlatformFactory.generateMusicMotif(seed,'explore');}
+ const boss=world.boss;
+ const mode=boss&&!boss.defeated&&hero.x>boss.min-440&&hero.x<boss.max+100?'boss':'explore';
+ const key=String(seed)+':'+mode;
+ if(key!==musicKey){stopMusicVoice();musicKey=key;musicMotif=PlatformFactory.generateMusicMotif(seed,mode);}
  const now=musicContext.currentTime;
  if(now<musicNext)return;
  const motif=musicMotif;
