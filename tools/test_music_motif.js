@@ -12,3 +12,12 @@ for(const mode of ['explore','boss']){
 assert.throws(()=>generateMusicMotif(-1));
 assert.throws(()=>generateMusicMotif(1,'unknown'));
 console.log('Music motif checks passed');
+
+for(const mode of ['explore','boss']){
+ const p=generateMusicMotif(42,mode).instrument;
+ assert.equal(p.provenance,'original-procedural');
+ assert.ok(p.gain>0&&p.gain<=0.25);
+ assert.ok(['sine','triangle'].includes(p.oscillator));
+ assert.ok(p.envelope.attack_s+p.envelope.decay_s+p.envelope.release_s<0.25);
+}
+assert.notDeepEqual(generateMusicMotif(42,'explore').instrument,generateMusicMotif(42,'boss').instrument);
