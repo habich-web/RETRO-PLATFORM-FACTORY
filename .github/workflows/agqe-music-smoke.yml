@@ -18,7 +18,7 @@ jobs:
       - name: Fetch pinned public AGQE
         run: |
           git clone --no-checkout https://github.com/habich-web/ADAPTIVE-GENERATION-QUALITY-ENGINE-CLEAN.git "$RUNNER_TEMP/agqe"
-          git -C "$RUNNER_TEMP/agqe" checkout --detach 06fe146dfcf6d80a25d0b53414d55c44d85de25b
+          git -C "$RUNNER_TEMP/agqe" checkout --detach de999306e29bf83ec22f89e9e66b98bcb4384035
       - name: Run offline music smoke
         run: python3 tools/agqe_music_smoke.py "$RUNNER_TEMP/agqe"
       - name: Verify generated motif evidence
