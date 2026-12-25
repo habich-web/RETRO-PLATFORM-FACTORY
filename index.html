@@ -212,6 +212,7 @@ function campaignTotals(){
 }
 function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
 function loadLevel(index,carryHealth=null){
+ stopMusicVoice();
  qaEndAttempt(false,'stage-replaced');
  campaignLevel=index;
  seed=PlatformFactory.campaignStageSeed(rootSeed,index);
@@ -313,7 +314,7 @@ function toggleMap(){
 }
 function togglePause(force){
  if(won)return;
- paused=force===undefined?!paused:Boolean(force);clearInput();clock.reset();
+ paused=force===undefined?!paused:Boolean(force);if(paused)stopMusicVoice();clearInput();clock.reset();
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
@@ -1103,18 +1104,18 @@ function draw(){
 
 // Explicit opt-in; one bounded oscillator at a time, independent of game clock.
 const musicButton=document.querySelector('#music-toggle');
-let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0;
+let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0,musicMotif=null;
 function stopMusicVoice(){
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();musicVoice=null;}
- musicKey='';musicIndex=0;musicNext=0;
+ musicKey='';musicIndex=0;musicNext=0;musicMotif=null;
 }
 function musicTick(){
  if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopMusicVoice();return;}
  const key=String(seed);
- if(key!==musicKey){stopMusicVoice();musicKey=key;}
+ if(key!==musicKey){stopMusicVoice();musicKey=key;musicMotif=PlatformFactory.generateMusicMotif(seed,'explore');}
  const now=musicContext.currentTime;
  if(now<musicNext)return;
- const motif=PlatformFactory.generateMusicMotif(seed,'explore');
+ const motif=musicMotif;
  const note=motif.notes[musicIndex++%motif.notes.length];
  const duration=note.ticks*60/motif.bpm/motif.ticksPerBeat;
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();}
