@@ -18,7 +18,7 @@ jobs:
       - name: Fetch pinned public AGQE
         run: |
           git clone --no-checkout https://github.com/habich-web/ADAPTIVE-GENERATION-QUALITY-ENGINE-CLEAN.git "$RUNNER_TEMP/agqe"
-          git -C "$RUNNER_TEMP/agqe" checkout --detach 2f57c49cf9a6d75ca7441cace4d1f31f4686fb72
+          git -C "$RUNNER_TEMP/agqe" checkout --detach 06fe146dfcf6d80a25d0b53414d55c44d85de25b
       - name: Run offline music smoke
         run: python3 tools/agqe_music_smoke.py "$RUNNER_TEMP/agqe"
       - name: Verify generated motif evidence
@@ -29,6 +29,7 @@ jobs:
           report = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "generated-music.json").read_text())
           assert report["evidence_kind"] == "generated_motifs_and_instruments"
           assert report["report"]["report"]["instruments"]["unique_recipe_count"] == 2
+          assert report["report"]["report"]["rhythmic"]["varied_pattern_count"] == 2
           assert report["runtime_quality"] == "NOT_VERIFIED"
           assert report["report"]["promotion_authorized"] is False
           PY

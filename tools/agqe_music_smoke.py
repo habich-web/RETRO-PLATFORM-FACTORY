@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-PIN = "2f57c49cf9a6d75ca7441cace4d1f31f4686fb72"
+PIN = "06fe146dfcf6d80a25d0b53414d55c44d85de25b"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
