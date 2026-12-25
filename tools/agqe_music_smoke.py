@@ -10,6 +10,7 @@ PIN = "2f57c49cf9a6d75ca7441cace4d1f31f4686fb72"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("agqe_checkout", type=Path)
+    parser.add_argument("--evidence", type=Path, help="External music evidence JSON; playback remains unverified")
     args = parser.parse_args()
     root = args.agqe_checkout.resolve()
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
@@ -25,11 +26,17 @@ def main():
                        "envelope": {"attack_s": 0.1, "decay_s": 0.2,
                                     "sustain": 0.5, "release_s": 0.3}}]}}
     revision = subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "HEAD"], text=True).strip()
-    report = module.measure_music_evidence({"factory": "platform", "revision": revision,
-                                            "seed": 1, "fixture": fixture})
+    evidence = {"factory": "platform", "revision": revision, "seed": 1, "fixture": fixture}
+    kind = "synthetic_smoke"
+    if args.evidence is not None:
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+        if not isinstance(evidence, dict) or evidence.get("factory") != "platform" or evidence.get("revision") != revision:
+            raise SystemExit("NOT_VERIFIED: evidence factory or revision mismatch")
+        kind = "external_unverified"
+    report = module.measure_music_evidence(evidence)
     if report["runtime_quality"] != "NOT_VERIFIED" or report["promotion_authorized"] is not False:
-        raise SystemExit("Unexpected synthetic evidence promotion")
-    print(json.dumps({"agqe_revision": head, "evidence_kind": "synthetic_smoke",
+        raise SystemExit("Unexpected evidence promotion")
+    print(json.dumps({"agqe_revision": head, "evidence_kind": kind,
                       "runtime_quality": "NOT_VERIFIED", "report": report}, sort_keys=True))
 
 if __name__ == "__main__":

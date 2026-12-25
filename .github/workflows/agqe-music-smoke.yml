@@ -20,3 +20,30 @@ jobs:
           git -C "$RUNNER_TEMP/agqe" checkout --detach 2f57c49cf9a6d75ca7441cace4d1f31f4686fb72
       - name: Run offline music smoke
         run: python3 tools/agqe_music_smoke.py "$RUNNER_TEMP/agqe"
+      - name: Verify external evidence acceptance and rejection
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          cmd = [sys.executable, "tools/agqe_music_smoke.py", str(root / "agqe")]
+          revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          fixture = {"melodies": [[60, 62, 64, 65]], "rhythms": [[1, 2]],
+                     "instrument_manifest": {"schema_version": 1, "seed": 1,
+                         "instruments": [{"id": "test", "provenance": "original-procedural",
+                             "oscillator": "sine", "frequency_hz": 440, "gain": 0.5,
+                             "envelope": {"attack_s": 0.1, "decay_s": 0.2,
+                                          "sustain": 0.5, "release_s": 0.3}}]}}
+          evidence = {"factory": "platform", "revision": revision, "seed": 1, "fixture": fixture}
+          path = root / "music-evidence.json"
+          def run(value):
+              path.write_text(json.dumps(value), encoding="utf-8")
+              return subprocess.run(cmd + ["--evidence", str(path)], capture_output=True, text=True)
+          result = run(evidence)
+          assert result.returncode == 0, result.stderr
+          report = json.loads(result.stdout)
+          assert report["evidence_kind"] == "external_unverified"
+          assert report["report"]["promotion_authorized"] is False
+          for patch in ({"factory": "fps"}, {"revision": "0" * 40}, {"seed": 2}):
+              assert run(dict(evidence, **patch)).returncode != 0, patch
+          assert run([]).returncode != 0
+          PY
