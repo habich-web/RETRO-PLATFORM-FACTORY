@@ -874,7 +874,23 @@ function generateMusicMotif(seed, mode='explore'){
   envelope:{attack_s:0.01,decay_s:0.08,sustain:0.45,release_s:0.06}};
  return {seed,mode,ticksPerBeat:2,bpm:mode==='boss'?144:96,notes,instrument};
 }
-const api={generateMusicMotif,followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,isBossArenaActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+// Original bounded sound recipes; synthesis and playback are separate.
+function generateSoundCue(kind,seed=0){
+ if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new RangeError('Invalid cue seed');
+ const recipes={
+  jump:[220,440,0.12,'triangle'],
+  land:[140,65,0.09,'sine'],
+  pickup:[440,880,0.14,'sine'],
+  damage:[330,90,0.18,'triangle'],
+  secret:[392,784,0.28,'triangle']
+ };
+ if(!Object.prototype.hasOwnProperty.call(recipes,kind))throw new RangeError('Invalid cue kind');
+ const [start,end,duration,oscillator]=recipes[kind];
+ const pitch=1+((seed>>>0)%7-3)*0.015;
+ return {kind,seed,provenance:'original-procedural',oscillator,
+  startHz:start*pitch,endHz:end*pitch,duration,gain:0.15};
+}
+const api={generateSoundCue,generateMusicMotif,followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,isBossArenaActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
