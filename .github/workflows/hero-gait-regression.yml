@@ -35,3 +35,6 @@ jobs:
             assert(poses.some((p,i)=>i%8!==0 && p.footA!==poses[i-i%8].footA));
           }
           JS
+
+      - name: Check seeded music motifs
+        run: node tools/test_music_motif.js
