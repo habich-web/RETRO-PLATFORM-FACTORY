@@ -1231,6 +1231,15 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  const game=boot();
  assert.equal(game.read('musicEnabled'),false);
  assert.equal(game.read('musicContext'),null);
+ assert.equal(game.read('musicVolume'),100);
+ assert.equal(game.read('normalizeMusicVolume(null)'),100);
+ assert.equal(game.read('normalizeMusicVolume("bad")'),100);
+ assert.equal(game.read('normalizeMusicVolume(-1)'),0);
+ assert.equal(game.read('normalizeMusicVolume(200)'),100);
+ const volume=game.nodes.get('#music-volume');
+ volume.value='35';volume.fire('input');
+ assert.equal(game.read('musicVolume'),35);
+ assert.equal(game.read("localStorage.getItem(MUSIC_VOLUME_KEY)"),'35');
  game.nodes.get('#music-toggle').fire('click');
  assert.equal(game.read('musicEnabled'),false);
  assert.equal(game.nodes.get('#music-toggle')['aria-pressed'],'false');
