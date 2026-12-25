@@ -347,6 +347,7 @@ function hurt(reason,jump){
  combo.count=0;combo.lastFrame=-10000;
  hero.health--;
  if(hero.health<=0){die(reason,jump);return true;}
+ playSoundCue('damage');
  hero.invuln=85;hero.vy=-6;hero.vx=-3;hero.onGround=false;hero.support=null;
  hero.dashFrames=0;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
  status.textContent=reason+' '+hero.health+' hearts left!';
