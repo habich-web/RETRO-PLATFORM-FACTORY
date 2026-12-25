@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - generator.js
+      - tools/test_music_motif.js
       - .github/workflows/hero-gait-regression.yml
 permissions:
   contents: read
