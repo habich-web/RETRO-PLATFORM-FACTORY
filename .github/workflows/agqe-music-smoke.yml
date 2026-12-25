@@ -2,6 +2,7 @@ name: AGQE music smoke
 on:
   pull_request:
     paths:
+      - 'generator.js'
       - 'tools/agqe_music_smoke.py'
       - '.github/workflows/agqe-music-smoke.yml'
 permissions:
@@ -20,6 +21,16 @@ jobs:
           git -C "$RUNNER_TEMP/agqe" checkout --detach 2f57c49cf9a6d75ca7441cace4d1f31f4686fb72
       - name: Run offline music smoke
         run: python3 tools/agqe_music_smoke.py "$RUNNER_TEMP/agqe"
+      - name: Verify generated motif evidence
+        run: |
+          python3 tools/agqe_music_smoke.py "$RUNNER_TEMP/agqe" --generated > "$RUNNER_TEMP/generated-music.json"
+          python3 - <<'PY'
+          import json, os, pathlib
+          report = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "generated-music.json").read_text())
+          assert report["evidence_kind"] == "generated_motifs_synthetic_instrument"
+          assert report["runtime_quality"] == "NOT_VERIFIED"
+          assert report["report"]["promotion_authorized"] is False
+          PY
       - name: Verify external evidence acceptance and rejection
         run: |
           python3 - <<'PY'
