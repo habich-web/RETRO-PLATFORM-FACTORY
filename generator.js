@@ -850,7 +850,19 @@ function canJump(a,b,physics){
  }
  return false;
 }
-const api={followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+// Original deterministic musical motifs; no audio device or external assets.
+function generateMusicMotif(seed, mode='explore'){
+ if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new RangeError('Invalid music seed');
+ if(mode!=='explore'&&mode!=='boss')throw new RangeError('Invalid music mode');
+ let state=(seed^0x9e3779b9)>>>0;
+ const next=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state>>>16;};
+ const scale=mode==='boss'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];
+ const root=48+next()%12;
+ const notes=Array.from({length:16},(_,i)=>({midi:root+scale[next()%7]+(i%4===0?12:0),ticks:1}));
+ notes[15]={midi:root,ticks:1};
+ return {seed,mode,bpm:mode==='boss'?144:96,notes};
+}
+const api={generateMusicMotif,followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

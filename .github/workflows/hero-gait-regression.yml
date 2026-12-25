@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - generator.js
+      - tools/test_music_motif.js
       - .github/workflows/hero-gait-regression.yml
 permissions:
   contents: read
@@ -35,3 +36,6 @@ jobs:
             assert(poses.some((p,i)=>i%8!==0 && p.footA!==poses[i-i%8].footA));
           }
           JS
+
+      - name: Check seeded music motifs
+        run: node tools/test_music_motif.js
