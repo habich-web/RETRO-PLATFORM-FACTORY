@@ -1260,9 +1260,11 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(button['aria-pressed'],'true');
  game.read('musicTick()');game.read('musicTick()');
  assert.equal(voices,1);
- game.read('hero.x=world.boss.min;musicTick()');assert.equal(voices,2);
+ game.read('hero.x=world.boss.min;musicTick()');assert.equal(voices,1);
+ game.read('musicContext.currentTime=musicNext;musicTick()');assert.equal(voices,2);
  assert.equal(game.read('musicMotif.bpm'),144);
- game.read('world.boss.defeated=true;musicTick()');assert.equal(voices,3);
+ game.read('world.boss.defeated=true;musicTick()');assert.equal(voices,2);
+ game.read('musicContext.currentTime=musicNext;musicTick()');assert.equal(voices,3);
  assert.equal(game.read('musicMotif.bpm'),96);
  game.document.hidden=true;game.events.get('document:visibilitychange')();
  assert.equal(game.read('musicVoice'),null);assert.ok(disconnects>=2);

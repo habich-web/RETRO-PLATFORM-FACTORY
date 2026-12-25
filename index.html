@@ -1129,9 +1129,9 @@ function musicTick(){
  const boss=world.boss;
  const mode=PlatformFactory.isBossArenaActive(boss,hero)?'boss':'explore';
  const key=String(seed)+':'+mode;
- if(key!==musicKey){stopMusicVoice();musicKey=key;musicMotif=PlatformFactory.generateMusicMotif(seed,mode);}
  const now=musicContext.currentTime;
  if(now<musicNext)return;
+ if(key!==musicKey){stopMusicVoice();musicKey=key;musicMotif=PlatformFactory.generateMusicMotif(seed,mode);}
  const motif=musicMotif;
  const note=motif.notes[musicIndex++%motif.notes.length];
  const duration=note.ticks*60/motif.bpm/motif.ticksPerBeat;
