@@ -294,6 +294,10 @@ function completionMedal(deaths,relics,totalRelics,elapsedFrames){
  return 'BRONZE';
 }
 // A three-hit guardian guards the last platform and must be stomped to open the exit.
+function isBossArenaActive(boss,hero){
+ return !!(boss&&!boss.defeated&&hero&&Number.isFinite(hero.x)&&
+    hero.x>boss.min-440&&hero.x<boss.max+100);
+}
 function advanceBoss(boss,hero){
  if(!boss||boss.defeated)return false;
  boss.hitCooldown=Math.max(0,(boss.hitCooldown||0)-1);
@@ -301,8 +305,7 @@ function advanceBoss(boss,hero){
  // The guardian attacks only while the player is in its arena, with a clear
  // 30-frame wind-up. Attack frequency increases as guardian health drops.
  const period=160+(boss.health-3)*30;
- const nearby=hero&&Number.isFinite(hero.x)&&
-    hero.x>boss.min-440&&hero.x<boss.max+100;
+ const nearby=isBossArenaActive(boss,hero);
  boss.attackTimer=nearby?(boss.attackTimer||0)+1:0;
  if(boss.attackTimer>=period){
   boss.attackTimer=0;
@@ -871,7 +874,7 @@ function generateMusicMotif(seed, mode='explore'){
   envelope:{attack_s:0.01,decay_s:0.08,sustain:0.45,release_s:0.06}};
  return {seed,mode,ticksPerBeat:2,bpm:mode==='boss'?144:96,notes,instrument};
 }
-const api={generateMusicMotif,followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
+const api={generateMusicMotif,followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,isBossArenaActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.PlatformFactory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
