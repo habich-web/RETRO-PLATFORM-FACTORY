@@ -671,6 +671,15 @@ function drawBossSprite(e,t,recipe){
  }
  ctx.globalAlpha=Number.isFinite(originalAlpha)?originalAlpha:1;
  paint(0,-18,e.w,6,'#39243e');paint(0,-18,e.w*Math.max(0,Math.min(1,e.health/e.maxHealth)),6,'#ff8cac');
+ // A steady segmented charge meter gives a shape-based warning, independent of color.
+ if(pose.state==='windup'){
+  const filled=Math.min(6,Math.max(1,Math.ceil(pose.charge*6)));
+  const segment=Math.floor(e.w/6);
+  for(let i=0;i<6;i++){
+   paint(i*segment,-27,Math.max(1,segment-2),5,ink);
+   if(i<filled)paint(i*segment+1,-26,Math.max(1,segment-4),3,light);
+  }
+ }
 }
 // Motion and silhouette describe the enemy archetype independently of color.
 function drawEnemySprite(e,palette,t){
