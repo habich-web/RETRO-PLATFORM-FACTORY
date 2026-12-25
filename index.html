@@ -1128,6 +1128,7 @@ try{effectsVolume=normalizeMusicVolume(localStorage.getItem(EFFECTS_VOLUME_KEY))
 effectsVolumeInput.value=String(effectsVolume);
 effectsVolumeInput.addEventListener('input',()=>{
  effectsVolume=normalizeMusicVolume(effectsVolumeInput.value);
+ if(effectsVolume===0)stopSoundCue();
  try{localStorage.setItem(EFFECTS_VOLUME_KEY,String(effectsVolume));}catch{}
 });
 let cueVoice=null,cueGain=null;
@@ -1137,7 +1138,7 @@ function stopSoundCue(){
  if(gain)gain.disconnect();
 }
 function playSoundCue(kind){
- if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden)return;
+ if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden||effectsVolume===0)return;
  try{
   stopSoundCue();
   const cue=PlatformFactory.generateSoundCue(kind,seed);
