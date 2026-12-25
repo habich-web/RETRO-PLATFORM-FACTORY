@@ -1283,6 +1283,9 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.read("playSoundCue('jump')");assert.equal(voices,6);
  game.read('togglePause(false)');
  game.read("playSoundCue('jump')");assert.equal(voices,7);
+ game.read("hero.invuln=10;hurt('test',false)");assert.equal(voices,7);
+ game.read("hero.invuln=0;hero.health=3;hurt('test',false)");assert.equal(voices,8);
+ assert.equal(game.read('hero.health'),2);
  await button.fire('click');assert.equal(game.read('cueVoice'),null);
  assert.equal(game.read('musicVoice'),null);
  assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
