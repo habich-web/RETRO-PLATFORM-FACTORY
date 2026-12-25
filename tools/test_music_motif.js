@@ -33,3 +33,17 @@ assert.equal(isBossArenaActive({...arena,defeated:true},{x:1000}),false);
 assert.equal(isBossArenaActive(null,{x:1000}),false);
 assert.equal(isBossArenaActive(arena,null),false);
 console.log('Boss arena music boundary checks passed');
+
+
+const {generateSoundCue}=require('../generator.js');
+for(const kind of ['jump','land','pickup','damage','secret']){
+ const cue=generateSoundCue(kind,42);
+ assert.deepEqual(cue,generateSoundCue(kind,42));
+ assert.notDeepEqual(cue,generateSoundCue(kind,43));
+ assert.ok(cue.startHz>=50&&cue.endHz>=50&&cue.duration>0&&cue.duration<=0.3&&cue.gain<=0.2);
+ assert.equal(cue.provenance,'original-procedural');
+}
+assert.throws(()=>generateSoundCue('constructor',0),RangeError);
+assert.throws(()=>generateSoundCue('jump',-1),RangeError);
+assert.ok(generateSoundCue('jump').endHz>generateSoundCue('jump').startHz);
+assert.ok(generateSoundCue('damage').endHz<generateSoundCue('damage').startHz);
