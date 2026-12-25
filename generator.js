@@ -858,13 +858,18 @@ function generateMusicMotif(seed, mode='explore'){
  const next=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state>>>16;};
  const scale=mode==='boss'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];
  const root=48+next()%12;
- const notes=Array.from({length:16},(_,i)=>({midi:root+scale[next()%7]+(i%4===0?12:0),ticks:1}));
- notes[15]={midi:root,ticks:1};
+ const notes=Array.from({length:16},(_,i)=>({midi:root+scale[next()%7]+(i%4===0?12:0),ticks:2}));
+ // Integer half-beat ticks preserve loop duration and AGQE compatibility.
+ for(let i=0;i<12;i+=4){
+  const longFirst=mode==='boss'||next()%2===0;
+  notes[i].ticks=longFirst?3:1;notes[i+1].ticks=longFirst?1:3;
+ }
+ notes[15]={midi:root,ticks:2};
  const instrument={id:mode,provenance:'original-procedural',
   oscillator:mode==='boss'?'triangle':'sine',frequency_hz:440,
   gain:mode==='boss'?0.24:0.18,
   envelope:{attack_s:0.01,decay_s:0.08,sustain:0.45,release_s:0.06}};
- return {seed,mode,bpm:mode==='boss'?144:96,notes,instrument};
+ return {seed,mode,ticksPerBeat:2,bpm:mode==='boss'?144:96,notes,instrument};
 }
 const api={generateMusicMotif,followCamera,generateHeroAnimation,sampleHeroPose,skyRoutes,stepLedges,canJump,simulatePlatformTransfer,simulateMovingPlatformTransfers,createFixedClock,portalBounds,touchesPortal,simulateJumpReachability,PROFILES,THEMES,HEROES,CONTRACTS,makeContract,contractProgress,completeContract,advanceCombo,weatherParticle,heroLoadout,airborneJump,breakCaches,campaignStageSeed,campaignStageTheme,generate,validateStage,advanceJumpAssist,resolveEnemyContact,advanceEnemyPatrol,advanceEnemy,isVentActive,advanceBoss,strikeBoss,activateDash,stepDash,collectHearts,completionMedal,advanceMovingPlatforms,landOnPlatforms,activateCheckpoint,respawnAtCheckpoint,touchesHazard,collectRelics};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
