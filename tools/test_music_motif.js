@@ -5,7 +5,10 @@ for(const mode of ['explore','boss']){
   const m=generateMusicMotif(seed,mode);
   assert.deepEqual(m,generateMusicMotif(seed,mode));
   assert.equal(m.notes.length,16);
-  assert.ok(m.notes.every(n=>Number.isInteger(n.midi)&&n.midi>=48&&n.midi<=82&&n.ticks===1));
+  assert.equal(m.ticksPerBeat,2);
+  assert.equal(m.notes.reduce((sum,n)=>sum+n.ticks,0),32);
+  assert.ok(new Set(m.notes.map(n=>n.ticks)).size>1);
+  assert.ok(m.notes.every(n=>Number.isInteger(n.midi)&&n.midi>=48&&n.midi<=82&&Number.isInteger(n.ticks)&&n.ticks>=1&&n.ticks<=3));
  }
  assert.notDeepEqual(generateMusicMotif(1,mode).notes,generateMusicMotif(2,mode).notes);
 }
