@@ -70,7 +70,7 @@ kbd{border:1px solid #81739e}
 <option value="bulwark">Bulwark — Five Hearts</option>
 </select></label>
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
-<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
 <label class="mobile-input-mode">Touch controls <select id="mobile-control-mode" aria-label="Touch control layout"><option value="modern">Floating stick + swipe dash</option><option value="classic">Classic buttons</option></select></label>
@@ -1101,6 +1101,48 @@ function draw(){
  }
 }
 
+// Explicit opt-in; one bounded oscillator at a time, independent of game clock.
+const musicButton=document.querySelector('#music-toggle');
+let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0;
+function stopMusicVoice(){
+ if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();musicVoice=null;}
+ musicKey='';musicIndex=0;musicNext=0;
+}
+function musicTick(){
+ if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopMusicVoice();return;}
+ const key=String(seed);
+ if(key!==musicKey){stopMusicVoice();musicKey=key;}
+ const now=musicContext.currentTime;
+ if(now<musicNext)return;
+ const motif=PlatformFactory.generateMusicMotif(seed,'explore');
+ const note=motif.notes[musicIndex++%motif.notes.length];
+ const duration=note.ticks*60/motif.bpm/motif.ticksPerBeat;
+ if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();}
+ const osc=musicContext.createOscillator(),gain=musicContext.createGain();
+ osc.type=motif.instrument.oscillator;
+ osc.frequency.value=440*Math.pow(2,(note.midi-69)/12);
+ gain.gain.setValueAtTime(0,now);
+ gain.gain.linearRampToValueAtTime(motif.instrument.gain*.25,now+.01);
+ gain.gain.linearRampToValueAtTime(0,now+duration*.9);
+ osc.connect(gain);gain.connect(musicContext.destination);
+ osc.onended=()=>{osc.disconnect();gain.disconnect();if(musicVoice===osc)musicVoice=null;};
+ musicVoice=osc;osc.start(now);osc.stop(now+duration);musicNext=now+duration;
+}
+musicButton.addEventListener('click',async()=>{
+ musicEnabled=!musicEnabled;
+ try{
+  if(musicEnabled){
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(!Audio)throw Error('Audio unavailable');
+   musicContext=musicContext||new Audio();
+   await musicContext.resume();
+  }else stopMusicVoice();
+ }catch{musicEnabled=false;stopMusicVoice();}
+ musicButton.textContent=musicEnabled?'Music on':'Music off';
+ musicButton.setAttribute('aria-pressed',String(musicEnabled));
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusicVoice();});
+window.addEventListener('blur',stopMusicVoice);
 let animationFrameId=null;
 function scheduleTick(){
  if(!document.hidden&&animationFrameId===null)animationFrameId=requestAnimationFrame(tick);
@@ -1110,6 +1152,7 @@ function tick(timestamp){
  if(document.hidden){clock.reset();return;}
  if(paused||won)clock.reset();
  else clock.tick(timestamp);
+ try{musicTick();}catch{musicEnabled=false;stopMusicVoice();musicButton.textContent='Music off';musicButton.setAttribute('aria-pressed','false');}
  draw();scheduleTick();
 }
 window.addEventListener('keydown',e=>{
