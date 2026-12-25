@@ -70,7 +70,7 @@ kbd{border:1px solid #81739e}
 <option value="bulwark">Bulwark — Five Hearts</option>
 </select></label>
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
-<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><label>Music volume <input id="music-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume"></label><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
 <label class="mobile-input-mode">Touch controls <select id="mobile-control-mode" aria-label="Touch control layout"><option value="modern">Floating stick + swipe dash</option><option value="classic">Classic buttons</option></select></label>
@@ -1104,6 +1104,20 @@ function draw(){
 
 // Explicit opt-in; one bounded oscillator at a time, independent of game clock.
 const musicButton=document.querySelector('#music-toggle');
+const musicVolumeInput=document.querySelector('#music-volume');
+const MUSIC_VOLUME_KEY='platform-music-volume';
+let musicVolume=100;
+function normalizeMusicVolume(value){
+ if(value===null||value===undefined||String(value).trim()==='')return 100;
+ const n=Number(value);
+ return Number.isFinite(n)?Math.max(0,Math.min(100,n)):100;
+}
+try{musicVolume=normalizeMusicVolume(localStorage.getItem(MUSIC_VOLUME_KEY));}catch{}
+musicVolumeInput.value=String(musicVolume);
+musicVolumeInput.addEventListener('input',()=>{
+ musicVolume=normalizeMusicVolume(musicVolumeInput.value);
+ try{localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume));}catch{}
+});
 let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0,musicMotif=null,musicGain=null,musicRequest=0;
 function stopMusicVoice(){
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();musicVoice=null;}
@@ -1127,7 +1141,7 @@ function musicTick(){
  osc.type=motif.instrument.oscillator;
  osc.frequency.value=440*Math.pow(2,(note.midi-69)/12);
  gain.gain.setValueAtTime(0,now);
- gain.gain.linearRampToValueAtTime(motif.instrument.gain*.25,now+.01);
+ gain.gain.linearRampToValueAtTime(motif.instrument.gain*.25*musicVolume/100,now+.01);
  gain.gain.linearRampToValueAtTime(0,now+duration*.9);
  osc.connect(gain);gain.connect(musicContext.destination);
  osc.onended=()=>{osc.disconnect();gain.disconnect();if(musicVoice===osc){musicVoice=null;musicGain=null;}};
