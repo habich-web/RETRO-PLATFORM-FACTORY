@@ -17,7 +17,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
    setPointerCapture(id){captured.add(id)},hasPointerCapture(id){return captured.has(id)},releasePointerCapture(id){captured.delete(id)},getBoundingClientRect(){return {left:0,top:0}},
    setAttribute(name,value){this[name]=String(value)},
    addEventListener(type,fn){listeners.set(type,fn)},
-   fire(type,data={}){listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
+   fire(type,data={}){return listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
  }
  const ctx=new Proxy({},{
   get(target,key){
@@ -56,7 +56,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  let time=0;
  function frames(hz,count){for(let i=0;i<count;i++){assert.ok(nextFrame,'animation loop stopped');time+=1000/hz;const fn=nextFrame;nextFrame=null;pendingId=null;fn(time)}}
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
- return {read,frames,key,events,nodes,touch,storage,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
+ return {read,frames,key,events,nodes,touch,storage,window,document,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
 
 // Route map legend and markers must differ by shape, not just color.
@@ -1236,3 +1236,24 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(game.nodes.get('#music-toggle')['aria-pressed'],'false');
  game.frames(60,2);
 }
+
+// Exercise actual music lifecycle with a bounded fake Web Audio device.
+(async()=>{
+ const game=boot();let voices=0,stops=0,disconnects=0;
+ game.window.AudioContext=class {
+  constructor(){this.state='running';this.currentTime=0;this.destination={};}
+  async resume(){}
+  createOscillator(){voices++;return {frequency:{},connect(){},start(){},stop(){stops++},disconnect(){disconnects++}};}
+  createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){disconnects++}};}
+ };
+ const button=game.nodes.get('#music-toggle');
+ await button.fire('click');
+ assert.equal(button['aria-pressed'],'true');
+ game.read('musicTick()');game.read('musicTick()');
+ assert.equal(voices,1);
+ game.document.hidden=true;game.events.get('document:visibilitychange')();
+ assert.equal(game.read('musicVoice'),null);assert.ok(disconnects>=2);
+ game.document.hidden=false;game.read('musicTick()');assert.equal(voices,2);
+ await button.fire('click');assert.equal(game.read('musicVoice'),null);
+ assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
+})().catch(error=>{console.error(error);process.exitCode=1;});
