@@ -24,3 +24,12 @@ for(const mode of ['explore','boss']){
  assert.ok(p.envelope.attack_s+p.envelope.decay_s+p.envelope.release_s<0.25);
 }
 assert.notDeepEqual(generateMusicMotif(42,'explore').instrument,generateMusicMotif(42,'boss').instrument);
+
+const {isBossArenaActive}=require('../generator.js');
+const arena={min:1000,max:1400,defeated:false};
+for(const x of [560,1500,559,1501,NaN,Infinity])assert.equal(isBossArenaActive(arena,{x}),false);
+for(const x of [561,1000,1499])assert.equal(isBossArenaActive(arena,{x}),true);
+assert.equal(isBossArenaActive({...arena,defeated:true},{x:1000}),false);
+assert.equal(isBossArenaActive(null,{x:1000}),false);
+assert.equal(isBossArenaActive(arena,null),false);
+console.log('Boss arena music boundary checks passed');
