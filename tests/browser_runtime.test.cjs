@@ -15,6 +15,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   const listeners=new Map(),captured=new Set();
   return {value,textContent:'',tagName:'BUTTON',dataset:{},style:{},classList:{toggle(){}},listeners,
    setPointerCapture(id){captured.add(id)},hasPointerCapture(id){return captured.has(id)},releasePointerCapture(id){captured.delete(id)},getBoundingClientRect(){return {left:0,top:0}},
+   setAttribute(name,value){this[name]=String(value)},
    addEventListener(type,fn){listeners.set(type,fn)},
    fire(type,data={}){listeners.get(type)?.({preventDefault(){},pointerId:1,...data})}};
  }
@@ -28,7 +29,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
@@ -1223,4 +1224,15 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
   assert.equal(row.calls[3],0,JSON.stringify(row));
  }
  console.log('PASS: animated object drawing outside viewport is skipped; edge/reentry and active/inactive frames preserved',JSON.stringify(result));
+}
+
+// Audio is opt-in and unavailable audio must not interrupt gameplay.
+{
+ const game=boot();
+ assert.equal(game.read('musicEnabled'),false);
+ assert.equal(game.read('musicContext'),null);
+ game.nodes.get('#music-toggle').fire('click');
+ assert.equal(game.read('musicEnabled'),false);
+ assert.equal(game.nodes.get('#music-toggle')['aria-pressed'],'false');
+ game.frames(60,2);
 }
