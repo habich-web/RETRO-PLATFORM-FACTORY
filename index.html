@@ -396,7 +396,7 @@ function update(){
  if(groundJumped)playSoundCue('jump');
  if(groundJumped)qaRecordJump();
  if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump)){
-  qaRecordJump();
+  qaRecordJump();playSoundCue('jump');
   burst(hero.x+14,hero.y+35,'#9bdbff',16);
  }
  const oldY=hero.y,oldX=hero.x;
@@ -409,7 +409,7 @@ function update(){
    qaAttemptState.active.landings++;qaAttemptState.pendingLanding=false;
   }
   hero.airJumps=0;
-  if(!wasGrounded&&landingVelocity>2)hero.landTicks=5;
+  if(!wasGrounded&&landingVelocity>2){hero.landTicks=5;playSoundCue('land');}
   if(wasGrounded)hero.gait=(hero.gait+Math.abs(hero.x-oldX))%(heroAnimation.stepPixels*8);
  }
  const unlocked=PlatformFactory.activateCheckpoint(world,hero,checkpointIndex);
