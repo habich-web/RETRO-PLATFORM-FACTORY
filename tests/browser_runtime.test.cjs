@@ -1253,7 +1253,10 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(voices,1);
  game.document.hidden=true;game.events.get('document:visibilitychange')();
  assert.equal(game.read('musicVoice'),null);assert.ok(disconnects>=2);
- game.document.hidden=false;game.read('musicTick()');assert.equal(voices,2);
+ game.document.hidden=false;game.events.get('document:visibilitychange')();
+ assert.equal(game.read('paused'),true);
+ game.read('musicTick()');assert.equal(voices,1,'Returning to tab must not bypass pause');
+ game.read('togglePause(false)');game.read('musicTick()');assert.equal(voices,2);
  await button.fire('click');assert.equal(game.read('musicVoice'),null);
  assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
 })().catch(error=>{console.error(error);process.exitCode=1;});
