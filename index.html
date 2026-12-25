@@ -1104,9 +1104,10 @@ function draw(){
 
 // Explicit opt-in; one bounded oscillator at a time, independent of game clock.
 const musicButton=document.querySelector('#music-toggle');
-let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0,musicMotif=null;
+let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0,musicMotif=null,musicGain=null,musicRequest=0;
 function stopMusicVoice(){
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();musicVoice=null;}
+ if(musicGain){musicGain.disconnect();musicGain=null;}
  musicKey='';musicIndex=0;musicNext=0;musicMotif=null;
 }
 function musicTick(){
@@ -1119,6 +1120,7 @@ function musicTick(){
  const note=motif.notes[musicIndex++%motif.notes.length];
  const duration=note.ticks*60/motif.bpm/motif.ticksPerBeat;
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();}
+ if(musicGain)musicGain.disconnect();
  const osc=musicContext.createOscillator(),gain=musicContext.createGain();
  osc.type=motif.instrument.oscillator;
  osc.frequency.value=440*Math.pow(2,(note.midi-69)/12);
@@ -1126,10 +1128,11 @@ function musicTick(){
  gain.gain.linearRampToValueAtTime(motif.instrument.gain*.25,now+.01);
  gain.gain.linearRampToValueAtTime(0,now+duration*.9);
  osc.connect(gain);gain.connect(musicContext.destination);
- osc.onended=()=>{osc.disconnect();gain.disconnect();if(musicVoice===osc)musicVoice=null;};
- musicVoice=osc;osc.start(now);osc.stop(now+duration);musicNext=now+duration;
+ osc.onended=()=>{osc.disconnect();gain.disconnect();if(musicVoice===osc){musicVoice=null;musicGain=null;}};
+ musicVoice=osc;musicGain=gain;osc.start(now);osc.stop(now+duration);musicNext=now+duration;
 }
 musicButton.addEventListener('click',async()=>{
+ const request=++musicRequest;
  musicEnabled=!musicEnabled;
  try{
   if(musicEnabled){
@@ -1138,7 +1141,8 @@ musicButton.addEventListener('click',async()=>{
    musicContext=musicContext||new Audio();
    await musicContext.resume();
   }else stopMusicVoice();
- }catch{musicEnabled=false;stopMusicVoice();}
+ }catch{if(request===musicRequest){musicEnabled=false;stopMusicVoice();}}
+ if(request!==musicRequest)return;
  musicButton.textContent=musicEnabled?'Music on':'Music off';
  musicButton.setAttribute('aria-pressed',String(musicEnabled));
 });
