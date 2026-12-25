@@ -431,14 +431,14 @@ function update(){
   hero.vy=-physics.jump*1.35;hero.onGround=false;hero.support=null;
  }
  for(const gem of world.shards)if(!gem.got&&Math.abs(hero.x+14-gem.x)<26&&Math.abs(hero.y+18-gem.y)<32){
-  gem.got=true;score++;burst(gem.x,gem.y,'#ffecaa',5);
+  gem.got=true;score++;playSoundCue('pickup');burst(gem.x,gem.y,'#ffecaa',5);
  }
  const bonus=PlatformFactory.collectRelics(world,hero);
- if(bonus){score+=bonus*5;status.textContent='Sky relic found! +5 shards.';burst(hero.x,hero.y,'#d7a2ff',20);}
+ if(bonus){playSoundCue('pickup');score+=bonus*5;status.textContent='Sky relic found! +5 shards.';burst(hero.x,hero.y,'#d7a2ff',20);}
  const heals=PlatformFactory.collectHearts(world,hero);
- if(heals){score+=heals*2;status.textContent='Heart recovered! +2 score.';burst(hero.x+14,hero.y,'#ffb6c8',16);}
+ if(heals){playSoundCue('pickup');score+=heals*2;status.textContent='Heart recovered! +2 score.';burst(hero.x+14,hero.y,'#ffb6c8',16);}
  const opened=PlatformFactory.breakCaches(world,hero);
- if(opened){score+=opened*7;status.textContent='Secret cache! +7 points.';burst(hero.x+14,hero.y+10,'#ffe1a0',20);}
+ if(opened){playSoundCue('secret');score+=opened*7;status.textContent='Secret cache! +7 points.';burst(hero.x+14,hero.y+10,'#ffe1a0',20);}
  let died=false;
  for(const e of world.enemies){
   if(e.defeated)continue;
