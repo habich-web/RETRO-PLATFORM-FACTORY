@@ -29,7 +29,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
