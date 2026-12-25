@@ -1,0 +1,37 @@
+name: Hero gait regression
+on:
+  pull_request:
+    paths:
+      - generator.js
+      - .github/workflows/hero-gait-regression.yml
+permissions:
+  contents: read
+jobs:
+  hero-gait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const {generateHeroAnimation,sampleHeroPose} = require('./generator.js');
+          for (const id of ['strider','skybound','bulwark']) {
+            const style = generateHeroAnimation(42,id);
+            const hero = {onGround:true,vx:2,vy:0,facing:1,gait:0};
+            const poses = [];
+            for(let i=0;i<=64;i++){
+              hero.gait=i*style.stepPixels/8;
+              const before=JSON.stringify(hero);
+              const pose=sampleHeroPose(style,hero,0);
+              assert.equal(JSON.stringify(hero),before);
+              assert.equal(pose.state,'run');
+              for(const k of ['footA','footB','arm','spread','accessory']) assert(Number.isInteger(pose[k]));
+              poses.push(pose);
+            }
+            assert.deepEqual(poses[0],poses[64]);
+            assert(poses.some((p,i)=>i%8!==0 && p.footA!==poses[i-i%8].footA));
+          }
+          JS

@@ -41,7 +41,9 @@ function sampleHeroPose(style,hero,frame){
  const gait=Number.isFinite(hero.gait)?Math.max(0,hero.gait):0;
  const phase=gait/stepPixels;
  const stride=Number.isFinite(phase)?Math.floor(phase)%8:0;
- const wave=[0,1,2,1,0,-1,-2,-1][stride];
+ const gaitWave=[0,1,2,1,0,-1,-2,-1];
+ const fraction=Number.isFinite(phase)?phase-Math.floor(phase):0;
+ const wave=gaitWave[stride]+(gaitWave[(stride+1)%8]-gaitWave[stride])*fraction;
  const idleTicks=Number.isFinite(style.idleTicks)&&style.idleTicks>0?Math.min(style.idleTicks,3600):36;
  const idleOffset=Number.isFinite(style.idleOffset)?Math.max(0,style.idleOffset)%3600:0;
  const idle=Math.floor((t% (Math.max(1,Math.floor(idleTicks/4))*4)+idleOffset)/Math.max(1,Math.floor(idleTicks/4)))%4;
@@ -49,11 +51,11 @@ function sampleHeroPose(style,hero,frame){
   spread:0,accessory:0,blink:((t%Math.max(60,idleTicks*3)+idleOffset)%Math.max(60,idleTicks*3))<3};
  if(state==='idle'){pose.bob=idle===1?1:0;pose.accessory=idle%2;}
  if(state==='run'){
-  pose.bob=Math.abs(wave)===2?-1:0;pose.lean=1;pose.arm=wave;pose.spread=wave;
+  pose.bob=Math.abs(wave)>=1.5?-1:0;pose.lean=1;pose.arm=Math.round(wave)||0;pose.spread=pose.arm;
   const lift=Number.isFinite(style.lift)&&style.lift>0?Math.min(style.lift,8):HERO_MOTION[style.heroId].lift;
   pose.footA=-Math.max(0,wave)*lift/2;pose.footB=-Math.max(0,-wave)*lift/2;
   pose.footA=Math.round(pose.footA)||0;pose.footB=Math.round(pose.footB)||0;
-  pose.accessory=Math.abs(wave)+1;
+  pose.accessory=Math.round(Math.abs(wave))+1;
  }
  if(state==='rise'){pose.bob=-1;pose.lean=1;pose.arm=-2;pose.footA=-5;pose.footB=-3;pose.accessory=3;}
  if(state==='fall'){pose.arm=-3;pose.footA=-1;pose.footB=-3;pose.accessory=3;}
