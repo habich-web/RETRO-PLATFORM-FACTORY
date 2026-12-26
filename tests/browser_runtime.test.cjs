@@ -1292,6 +1292,33 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.read("playSoundCue('jump')");assert.equal(voices,8,'Muted effects allocate no voice');
  effectsControl.value='50';effectsControl.fire('input');
  game.read("playSoundCue('jump')");assert.equal(voices,9,'Unmuting restores playback');
+ // An old oscillator's delayed ended callback must not clear its replacement.
+ const oldCue=game.read('cueVoice');
+ game.read("playSoundCue('pickup')");
+ const replacement=game.read('cueVoice');
+ assert.notEqual(replacement,oldCue);
+ oldCue.onended();
+ assert.equal(game.read('cueVoice'),replacement);
+ assert.equal(game.storage.get('platform-effects-volume'),'50');
+ // Backgrounding while a cue is active must release it and prevent playback.
+ game.document.hidden=true;game.events.get('document:visibilitychange')();
+ assert.equal(game.read('cueVoice'),null);
+ const hiddenVoices=voices;
+ game.read("playSoundCue('jump')");assert.equal(voices,hiddenVoices);
+ game.document.hidden=false;game.events.get('document:visibilitychange')();
+ assert.equal(game.read('paused'),true);
+ game.read('togglePause(false)');
+ game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
+ game.read('loadLevel(campaignLevel)');
+ assert.equal(game.read('cueVoice'),null,'Stage replacement releases the cue');
+ assert.equal(game.read('cueGain'),null);
+ game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
+ game.events.get('blur')();
+ assert.equal(game.read('cueVoice'),null,'Window blur releases the cue');
+ assert.equal(game.read('cueGain'),null);
+ game.read('togglePause(false)');
+ game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
+ console.log('PASS: cue replacement, stale completion, storage, hidden tab, stage replacement and blur');
  await button.fire('click');assert.equal(game.read('cueVoice'),null);
  assert.equal(game.read('musicVoice'),null);
  assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
