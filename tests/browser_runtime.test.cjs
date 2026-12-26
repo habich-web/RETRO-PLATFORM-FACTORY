@@ -29,7 +29,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-toggle','#effects-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
@@ -1232,6 +1232,7 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(game.read('musicEnabled'),false);
  assert.equal(game.read('musicContext'),null);
  assert.equal(game.read('musicVolume'),100);
+ assert.equal(game.read('effectsEnabled'),false);
  assert.equal(game.read('normalizeMusicVolume(null)'),100);
  assert.equal(game.read('normalizeMusicVolume("bad")'),100);
  assert.equal(game.read('normalizeMusicVolume(-1)'),0);
@@ -1247,6 +1248,9 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.nodes.get('#music-toggle').fire('click');
  assert.equal(game.read('musicEnabled'),false);
  assert.equal(game.nodes.get('#music-toggle')['aria-pressed'],'false');
+ game.nodes.get('#effects-toggle').fire('click');
+ assert.equal(game.read('effectsEnabled'),false);
+ assert.equal(game.nodes.get('#effects-toggle')['aria-pressed'],'false');
  game.frames(60,2);
 }
 
@@ -1270,6 +1274,9 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.read('world.boss.defeated=true;musicTick()');assert.equal(voices,2);
  game.read('musicContext.currentTime=musicNext;musicTick()');assert.equal(voices,3);
  assert.equal(game.read('musicMotif.bpm'),96);
+ game.read("playSoundCue('jump')");assert.equal(voices,3,'Music alone must not enable effects');
+ const effectsButton=game.nodes.get('#effects-toggle');
+ await effectsButton.fire('click');assert.equal(effectsButton['aria-pressed'],'true');
  game.document.hidden=true;game.events.get('document:visibilitychange')();
  assert.equal(game.read('musicVoice'),null);assert.ok(disconnects>=2);
  game.document.hidden=false;game.events.get('document:visibilitychange')();
@@ -1319,7 +1326,28 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.read('togglePause(false)');
  game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
  console.log('PASS: cue replacement, stale completion, storage, hidden tab, stage replacement and blur');
- await button.fire('click');assert.equal(game.read('cueVoice'),null);
- assert.equal(game.read('musicVoice'),null);
- assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
+ const activeCue=game.read('cueVoice');
+ await button.fire('click');assert.equal(game.read('musicVoice'),null);
+ assert.equal(button['aria-pressed'],'false');
+ assert.equal(game.read('cueVoice'),activeCue,'Music off must not stop effects');
+ game.read('musicTick()');assert.equal(game.read('cueVoice'),activeCue);
+ const effectsOnlyVoices=voices;
+ game.read("playSoundCue('pickup')");assert.equal(voices,effectsOnlyVoices+1);
+ game.read('musicTick()');assert.equal(voices,effectsOnlyVoices+1,'Effects alone allocate no music voice');
+ await button.fire('click');game.read('musicTick()');assert.ok(game.read('musicVoice!==null'));
+ const activeMusic=game.read('musicVoice');
+ await effectsButton.fire('click');assert.equal(game.read('cueVoice'),null);
+ assert.equal(effectsButton['aria-pressed'],'false');
+ assert.equal(game.read('musicVoice'),activeMusic,'Effects off must not stop music');
+ await button.fire('click');assert.equal(game.read('musicVoice'),null);
+ assert.ok(stops>=2);
+ // A late resume completion cannot re-enable a channel that was toggled off.
+ let completeResume;
+ game.read('musicContext.state="suspended"');
+ game.read('musicContext').resume=()=>new Promise(resolve=>{completeResume=resolve;});
+ const enabling=effectsButton.fire('click');
+ await effectsButton.fire('click');
+ completeResume();await enabling;
+ assert.equal(effectsButton['aria-pressed'],'false');assert.equal(game.read('effectsEnabled'),false);
+ console.log('PASS: independent explicit audio toggles and stale resume isolation');
 })().catch(error=>{console.error(error);process.exitCode=1;});
