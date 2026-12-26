@@ -70,7 +70,7 @@ kbd{border:1px solid #81739e}
 <option value="bulwark">Bulwark — Five Hearts</option>
 </select></label>
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
-<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><label>Music volume <input id="music-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume"></label><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><label>Music volume <input id="music-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume"></label><button id="effects-toggle" aria-pressed="false">Effects off</button><label>Effects volume <input id="effects-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Effects volume"></label><button id="map-toggle">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
 <label class="mobile-input-mode">Touch controls <select id="mobile-control-mode" aria-label="Touch control layout"><option value="modern">Floating stick + swipe dash</option><option value="classic">Classic buttons</option></select></label>
@@ -212,7 +212,7 @@ function campaignTotals(){
 }
 function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
 function loadLevel(index,carryHealth=null){
- stopMusicVoice();
+ stopSoundCue();stopMusicVoice();
  qaEndAttempt(false,'stage-replaced');
  campaignLevel=index;
  seed=PlatformFactory.campaignStageSeed(rootSeed,index);
@@ -314,7 +314,7 @@ function toggleMap(){
 }
 function togglePause(force){
  if(won)return;
- paused=force===undefined?!paused:Boolean(force);if(paused)stopMusicVoice();clearInput();clock.reset();
+ paused=force===undefined?!paused:Boolean(force);if(paused){stopSoundCue();stopMusicVoice();}clearInput();clock.reset();
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
@@ -347,6 +347,7 @@ function hurt(reason,jump){
  combo.count=0;combo.lastFrame=-10000;
  hero.health--;
  if(hero.health<=0){die(reason,jump);return true;}
+ playSoundCue('damage');
  hero.invuln=85;hero.vy=-6;hero.vx=-3;hero.onGround=false;hero.support=null;
  hero.dashFrames=0;hero.coyoteFrames=0;hero.jumpBufferFrames=0;
  status.textContent=reason+' '+hero.health+' hearts left!';
@@ -393,9 +394,10 @@ function update(){
  PlatformFactory.stepLedges(world.skyLedges,hero.support);
  const pressedJump=jump&&!hero.jumpHeld;
  const groundJumped=PlatformFactory.advanceJumpAssist(hero,jump,physics.jump);
+ if(groundJumped)playSoundCue('jump');
  if(groundJumped)qaRecordJump();
  if(!groundJumped&&PlatformFactory.airborneJump(hero,pressedJump,physics.jump)){
-  qaRecordJump();
+  qaRecordJump();playSoundCue('jump');
   burst(hero.x+14,hero.y+35,'#9bdbff',16);
  }
  const oldY=hero.y,oldX=hero.x;
@@ -408,7 +410,7 @@ function update(){
    qaAttemptState.active.landings++;qaAttemptState.pendingLanding=false;
   }
   hero.airJumps=0;
-  if(!wasGrounded&&landingVelocity>2)hero.landTicks=5;
+  if(!wasGrounded&&landingVelocity>2){hero.landTicks=5;playSoundCue('land');}
   if(wasGrounded)hero.gait=(hero.gait+Math.abs(hero.x-oldX))%(heroAnimation.stepPixels*8);
  }
  const unlocked=PlatformFactory.activateCheckpoint(world,hero,checkpointIndex);
@@ -430,14 +432,14 @@ function update(){
   hero.vy=-physics.jump*1.35;hero.onGround=false;hero.support=null;
  }
  for(const gem of world.shards)if(!gem.got&&Math.abs(hero.x+14-gem.x)<26&&Math.abs(hero.y+18-gem.y)<32){
-  gem.got=true;score++;burst(gem.x,gem.y,'#ffecaa',5);
+  gem.got=true;score++;playSoundCue('pickup');burst(gem.x,gem.y,'#ffecaa',5);
  }
  const bonus=PlatformFactory.collectRelics(world,hero);
- if(bonus){score+=bonus*5;status.textContent='Sky relic found! +5 shards.';burst(hero.x,hero.y,'#d7a2ff',20);}
+ if(bonus){playSoundCue('pickup');score+=bonus*5;status.textContent='Sky relic found! +5 shards.';burst(hero.x,hero.y,'#d7a2ff',20);}
  const heals=PlatformFactory.collectHearts(world,hero);
- if(heals){score+=heals*2;status.textContent='Heart recovered! +2 score.';burst(hero.x+14,hero.y,'#ffb6c8',16);}
+ if(heals){playSoundCue('pickup');score+=heals*2;status.textContent='Heart recovered! +2 score.';burst(hero.x+14,hero.y,'#ffb6c8',16);}
  const opened=PlatformFactory.breakCaches(world,hero);
- if(opened){score+=opened*7;status.textContent='Secret cache! +7 points.';burst(hero.x+14,hero.y+10,'#ffe1a0',20);}
+ if(opened){playSoundCue('secret');score+=opened*7;status.textContent='Secret cache! +7 points.';burst(hero.x+14,hero.y+10,'#ffe1a0',20);}
  let died=false;
  for(const e of world.enemies){
   if(e.defeated)continue;
@@ -1119,13 +1121,51 @@ musicVolumeInput.addEventListener('input',()=>{
  try{localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume));}catch{}
 });
 let musicContext=null,musicEnabled=false,musicVoice=null,musicKey='',musicIndex=0,musicNext=0,musicMotif=null,musicGain=null,musicRequest=0;
+const effectsButton=document.querySelector('#effects-toggle');
+let effectsEnabled=false,effectsRequest=0;
+const effectsVolumeInput=document.querySelector('#effects-volume');
+const EFFECTS_VOLUME_KEY='platform-effects-volume';
+let effectsVolume=100;
+try{effectsVolume=normalizeMusicVolume(localStorage.getItem(EFFECTS_VOLUME_KEY));}catch{}
+effectsVolumeInput.value=String(effectsVolume);
+effectsVolumeInput.addEventListener('input',()=>{
+ effectsVolume=normalizeMusicVolume(effectsVolumeInput.value);
+ if(effectsVolume===0)stopSoundCue();
+ try{localStorage.setItem(EFFECTS_VOLUME_KEY,String(effectsVolume));}catch{}
+});
+let cueVoice=null,cueGain=null;
+function stopSoundCue(){
+ const voice=cueVoice,gain=cueGain;cueVoice=null;cueGain=null;
+ if(voice){try{voice.stop();}catch{}voice.disconnect();}
+ if(gain)gain.disconnect();
+}
+function playSoundCue(kind){
+ if(!effectsEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden||effectsVolume===0)return;
+ try{
+  stopSoundCue();
+  const cue=PlatformFactory.generateSoundCue(kind,seed);
+  const now=musicContext.currentTime;
+  const osc=musicContext.createOscillator(),gain=musicContext.createGain();
+  cueVoice=osc;cueGain=gain;
+  osc.type=cue.oscillator;
+  osc.frequency.setValueAtTime(cue.startHz,now);
+  osc.frequency.linearRampToValueAtTime(cue.endHz,now+cue.duration);
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(cue.gain*effectsVolume/100,now+.01);
+  gain.gain.linearRampToValueAtTime(0,now+cue.duration);
+  osc.connect(gain);gain.connect(musicContext.destination);
+  osc.onended=()=>{osc.disconnect();gain.disconnect();if(cueVoice===osc){cueVoice=null;cueGain=null;}};
+  osc.start(now);osc.stop(now+cue.duration);
+ }catch{stopSoundCue();}
+}
 function stopMusicVoice(){
  if(musicVoice){try{musicVoice.stop();}catch{}musicVoice.disconnect();musicVoice=null;}
  if(musicGain){musicGain.disconnect();musicGain=null;}
  musicKey='';musicIndex=0;musicNext=0;musicMotif=null;
 }
 function musicTick(){
- if(!musicEnabled||!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopMusicVoice();return;}
+ if(!musicContext||musicContext.state!=='running'||paused||won||document.hidden){stopSoundCue();stopMusicVoice();return;}
+ if(!musicEnabled){stopMusicVoice();return;}
  const boss=world.boss;
  const mode=PlatformFactory.isBossArenaActive(boss,hero)?'boss':'explore';
  const key=String(seed)+':'+mode;
@@ -1147,23 +1187,37 @@ function musicTick(){
  osc.onended=()=>{osc.disconnect();gain.disconnect();if(musicVoice===osc){musicVoice=null;musicGain=null;}};
  musicVoice=osc;musicGain=gain;osc.start(now);osc.stop(now+duration);musicNext=now+duration;
 }
-musicButton.addEventListener('click',async()=>{
- const request=++musicRequest;
- musicEnabled=!musicEnabled;
+async function toggleAudioChannel(channel){
+ const music=channel==='music';
+ const request=music?++musicRequest:++effectsRequest;
+ if(music)musicEnabled=!musicEnabled;else effectsEnabled=!effectsEnabled;
+ const enabled=music?musicEnabled:effectsEnabled;
+ const stop=music?stopMusicVoice:stopSoundCue;
+ const button=music?musicButton:effectsButton;
+ const label=music?'Music':'Effects';
+ // Each channel owns its toggle and pending request; both share one device.
  try{
-  if(musicEnabled){
+  if(enabled){
    const Audio=window.AudioContext||window.webkitAudioContext;
    if(!Audio)throw Error('Audio unavailable');
    musicContext=musicContext||new Audio();
    await musicContext.resume();
-  }else stopMusicVoice();
- }catch{if(request===musicRequest){musicEnabled=false;stopMusicVoice();}}
- if(request!==musicRequest)return;
- musicButton.textContent=musicEnabled?'Music on':'Music off';
- musicButton.setAttribute('aria-pressed',String(musicEnabled));
-});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusicVoice();});
-window.addEventListener('blur',stopMusicVoice);
+  }else stop();
+ }catch{
+  if(request===(music?musicRequest:effectsRequest)){
+   if(music)musicEnabled=false;else effectsEnabled=false;
+   stop();
+  }
+ }
+ if(request!==(music?musicRequest:effectsRequest))return;
+ const active=music?musicEnabled:effectsEnabled;
+ button.textContent=label+(active?' on':' off');
+ button.setAttribute('aria-pressed',String(active));
+}
+musicButton.addEventListener('click',()=>toggleAudioChannel('music'));
+effectsButton.addEventListener('click',()=>toggleAudioChannel('effects'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopSoundCue();stopMusicVoice();}});
+window.addEventListener('blur',()=>{stopSoundCue();stopMusicVoice();});
 let animationFrameId=null;
 function scheduleTick(){
  if(!document.hidden&&animationFrameId===null)animationFrameId=requestAnimationFrame(tick);
