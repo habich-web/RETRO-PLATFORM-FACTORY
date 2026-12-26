@@ -1351,3 +1351,30 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(effectsButton['aria-pressed'],'false');assert.equal(game.read('effectsEnabled'),false);
  console.log('PASS: independent explicit audio toggles and stale resume isolation');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Run the actual early startup diagnostic, before the gameplay script.
+{
+ const diagnostic=scripts[0][1];
+ function startup(hasFactory=true,hasCanvas=true){
+  const panel={style:{display:'none'},textContent:''},events=new Map(),timers=[];
+  const window={addEventListener:(type,fn)=>events.set(type,fn),setTimeout:fn=>timers.push(fn)};
+  if(hasFactory)window.PlatformFactory={};
+  const document={getElementById:id=>id==='startup-diagnostic'?panel:id==='game'?{getContext:()=>hasCanvas?{}:null}:null};
+  vm.runInNewContext(diagnostic,{window,document});
+  return {panel,events,finish:()=>timers.forEach(fn=>fn())};
+ }
+ let t=startup();t.finish();assert.equal(t.panel.style.display,'none');
+ t=startup(false);
+ const missing={target:{tagName:'SCRIPT',getAttribute:()=> 'generator.js'}};
+ t.events.get('error')(missing);t.events.get('error')(missing);
+ t.events.get('error')({message:'PlatformFactory is not defined',filename:'file:///private/index.html',lineno:128});
+ t.finish();assert.equal(t.panel.style.display,'block');
+ assert.equal(t.panel.textContent.match(/Could not load script/g).length,1);
+ assert.match(t.panel.textContent,/PlatformFactory is unavailable/);
+ assert.match(t.panel.textContent,/Keep index.html and generator.js together/);
+ assert.doesNotMatch(t.panel.textContent,/file:\/\/\/private/);
+ t=startup(true,false);t.finish();assert.match(t.panel.textContent,/2D canvas is unavailable/);
+ t=startup();t.events.get('unhandledrejection')({reason:new Error('example')});t.finish();
+ assert.match(t.panel.textContent,/Unhandled promise rejection: example/);
+ console.log('Startup diagnostic regression passed');
+}

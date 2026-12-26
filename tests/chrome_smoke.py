@@ -852,3 +852,45 @@ with tempfile.TemporaryDirectory() as tmp:
     for stage in stages:
         print(f"Campaign stage {stage['identity']['stage'] + 1} {stage['identity']['theme']} "
               f"seed {stage['identity']['seed']}: {stage['result']['status']} in {stage['result']['steps']} frames")
+
+# Negative-path startup: deliberately omit generator.js from a temporary
+# copy of the real page, without changing production files or network state.
+# The independent probe runs after the startup watchdog and checks that the
+# diagnostic is actually visible and the static seed control can receive focus.
+missing_generator_probe = r"""
+<script>
+window.setTimeout(() => {
+ const panel=document.getElementById('startup-diagnostic');
+ const seed=document.getElementById('seed');
+ const message=panel ? panel.textContent : '';
+ if(seed)seed.focus();
+ const report=document.createElement('pre');
+ report.id='missing-generator-probe';
+ report.textContent=JSON.stringify({
+  diagnosticVisible:!!panel && getComputedStyle(panel).display!=='none' && panel.getBoundingClientRect().height>0,
+  reportsScript:message.includes('Could not load script: generator.js'),
+  reportsFactory:message.includes('PlatformFactory is unavailable'),
+  actionable:message.includes('Keep index.html and generator.js together'),
+  seedFocusable:!!seed && !seed.disabled && document.activeElement===seed,
+  gameUnavailable:typeof window.PlatformFactory==='undefined'
+ });
+ document.body.append(report);
+},2000);
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'index.html'
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    if source.count('</html>') != 1 or '<script src="generator.js"></script>' not in source:
+        sys.exit('FAIL: missing-generator probe source assumptions changed')
+    page.write_text(source.replace('</html>', missing_generator_probe + '</html>'), encoding='utf-8')
+    dom = run(['--virtual-time-budget=3000', '--dump-dom'], page.as_uri()).stdout
+    match = re.search(r'<pre id="missing-generator-probe">([^<]+)</pre>', dom)
+    if not match:
+        sys.exit('FAIL: missing-generator diagnostic probe did not run')
+    report = json.loads(match[1])
+    expected = {'diagnosticVisible', 'reportsScript', 'reportsFactory', 'actionable', 'seedFocusable', 'gameUnavailable'}
+    if set(report) != expected or not all(value is True for value in report.values()):
+        sys.exit('FAIL: missing-generator startup diagnostic: ' + json.dumps(report))
+    (OUT / 'missing-generator-startup.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    print('PASS: actual Chrome reports missing generator and static seed control remains focusable')
