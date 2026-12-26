@@ -29,7 +29,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-toggle','#effects-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
@@ -1232,6 +1232,7 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(game.read('musicEnabled'),false);
  assert.equal(game.read('musicContext'),null);
  assert.equal(game.read('musicVolume'),100);
+ assert.equal(game.read('effectsEnabled'),false);
  assert.equal(game.read('normalizeMusicVolume(null)'),100);
  assert.equal(game.read('normalizeMusicVolume("bad")'),100);
  assert.equal(game.read('normalizeMusicVolume(-1)'),0);
@@ -1239,10 +1240,17 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  const volume=game.nodes.get('#music-volume');
  volume.value='35';volume.fire('input');
  assert.equal(game.read('musicVolume'),35);
+ assert.equal(game.read('effectsVolume'),100);
+ const effects=game.nodes.get('#effects-volume');effects.value='20';effects.fire('input');
+ assert.equal(game.read('effectsVolume'),20);
+ assert.equal(game.read('musicVolume'),35);
  assert.equal(game.read("localStorage.getItem(MUSIC_VOLUME_KEY)"),'35');
  game.nodes.get('#music-toggle').fire('click');
  assert.equal(game.read('musicEnabled'),false);
  assert.equal(game.nodes.get('#music-toggle')['aria-pressed'],'false');
+ game.nodes.get('#effects-toggle').fire('click');
+ assert.equal(game.read('effectsEnabled'),false);
+ assert.equal(game.nodes.get('#effects-toggle')['aria-pressed'],'false');
  game.frames(60,2);
 }
 
@@ -1252,7 +1260,7 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.window.AudioContext=class {
   constructor(){this.state='running';this.currentTime=0;this.destination={};}
   async resume(){}
-  createOscillator(){voices++;return {frequency:{},connect(){},start(){},stop(){stops++},disconnect(){disconnects++}};}
+  createOscillator(){voices++;return {frequency:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},start(){},stop(){stops++},disconnect(){disconnects++}};}
   createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){disconnects++}};}
  };
  const button=game.nodes.get('#music-toggle');
@@ -1266,12 +1274,80 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  game.read('world.boss.defeated=true;musicTick()');assert.equal(voices,2);
  game.read('musicContext.currentTime=musicNext;musicTick()');assert.equal(voices,3);
  assert.equal(game.read('musicMotif.bpm'),96);
+ game.read("playSoundCue('jump')");assert.equal(voices,3,'Music alone must not enable effects');
+ const effectsButton=game.nodes.get('#effects-toggle');
+ await effectsButton.fire('click');assert.equal(effectsButton['aria-pressed'],'true');
  game.document.hidden=true;game.events.get('document:visibilitychange')();
  assert.equal(game.read('musicVoice'),null);assert.ok(disconnects>=2);
  game.document.hidden=false;game.events.get('document:visibilitychange')();
  assert.equal(game.read('paused'),true);
  game.read('musicTick()');assert.equal(voices,3,'Returning to tab must not bypass pause');
  game.read('togglePause(false)');game.read('musicTick()');assert.equal(voices,4);
+ game.read("playSoundCue('jump')");assert.equal(voices,5);
+ assert.ok(game.read('cueVoice!==null'));
+ game.read("playSoundCue('jump')");assert.equal(voices,6);
+ game.read('togglePause(true)');assert.equal(game.read('cueVoice'),null);
+ game.read("playSoundCue('jump')");assert.equal(voices,6);
+ game.read('togglePause(false)');
+ game.read("playSoundCue('jump')");assert.equal(voices,7);
+ game.read("hero.invuln=10;hurt('test',false)");assert.equal(voices,7);
+ game.read("hero.invuln=0;hero.health=3;hurt('test',false)");assert.equal(voices,8);
+ assert.equal(game.read('hero.health'),2);
+ const effectsControl=game.nodes.get('#effects-volume');
+ effectsControl.value='0';effectsControl.fire('input');
+ assert.equal(game.read('cueVoice'),null,'Muting effects stops the active cue');
+ game.read("playSoundCue('jump')");assert.equal(voices,8,'Muted effects allocate no voice');
+ effectsControl.value='50';effectsControl.fire('input');
+ game.read("playSoundCue('jump')");assert.equal(voices,9,'Unmuting restores playback');
+ // An old oscillator's delayed ended callback must not clear its replacement.
+ const oldCue=game.read('cueVoice');
+ game.read("playSoundCue('pickup')");
+ const replacement=game.read('cueVoice');
+ assert.notEqual(replacement,oldCue);
+ oldCue.onended();
+ assert.equal(game.read('cueVoice'),replacement);
+ assert.equal(game.storage.get('platform-effects-volume'),'50');
+ // Backgrounding while a cue is active must release it and prevent playback.
+ game.document.hidden=true;game.events.get('document:visibilitychange')();
+ assert.equal(game.read('cueVoice'),null);
+ const hiddenVoices=voices;
+ game.read("playSoundCue('jump')");assert.equal(voices,hiddenVoices);
+ game.document.hidden=false;game.events.get('document:visibilitychange')();
+ assert.equal(game.read('paused'),true);
+ game.read('togglePause(false)');
+ game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
+ game.read('loadLevel(campaignLevel)');
+ assert.equal(game.read('cueVoice'),null,'Stage replacement releases the cue');
+ assert.equal(game.read('cueGain'),null);
+ game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
+ game.events.get('blur')();
+ assert.equal(game.read('cueVoice'),null,'Window blur releases the cue');
+ assert.equal(game.read('cueGain'),null);
+ game.read('togglePause(false)');
+ game.read("playSoundCue('jump')");assert.ok(game.read('cueVoice!==null'));
+ console.log('PASS: cue replacement, stale completion, storage, hidden tab, stage replacement and blur');
+ const activeCue=game.read('cueVoice');
  await button.fire('click');assert.equal(game.read('musicVoice'),null);
- assert.equal(button['aria-pressed'],'false');assert.ok(stops>=2);
+ assert.equal(button['aria-pressed'],'false');
+ assert.equal(game.read('cueVoice'),activeCue,'Music off must not stop effects');
+ game.read('musicTick()');assert.equal(game.read('cueVoice'),activeCue);
+ const effectsOnlyVoices=voices;
+ game.read("playSoundCue('pickup')");assert.equal(voices,effectsOnlyVoices+1);
+ game.read('musicTick()');assert.equal(voices,effectsOnlyVoices+1,'Effects alone allocate no music voice');
+ await button.fire('click');game.read('musicTick()');assert.ok(game.read('musicVoice!==null'));
+ const activeMusic=game.read('musicVoice');
+ await effectsButton.fire('click');assert.equal(game.read('cueVoice'),null);
+ assert.equal(effectsButton['aria-pressed'],'false');
+ assert.equal(game.read('musicVoice'),activeMusic,'Effects off must not stop music');
+ await button.fire('click');assert.equal(game.read('musicVoice'),null);
+ assert.ok(stops>=2);
+ // A late resume completion cannot re-enable a channel that was toggled off.
+ let completeResume;
+ game.read('musicContext.state="suspended"');
+ game.read('musicContext').resume=()=>new Promise(resolve=>{completeResume=resolve;});
+ const enabling=effectsButton.fire('click');
+ await effectsButton.fire('click');
+ completeResume();await enabling;
+ assert.equal(effectsButton['aria-pressed'],'false');assert.equal(game.read('effectsEnabled'),false);
+ console.log('PASS: independent explicit audio toggles and stale resume isolation');
 })().catch(error=>{console.error(error);process.exitCode=1;});
