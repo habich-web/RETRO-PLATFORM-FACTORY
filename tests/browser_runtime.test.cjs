@@ -1378,3 +1378,30 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.match(t.panel.textContent,/Unhandled promise rejection: example/);
  console.log('Startup diagnostic regression passed');
 }
+
+// Keyboard-focused toolbar buttons must keep native Space activation.
+// Pointer-focused toolbar controls retain the original gameplay Space binding.
+{
+ const game=boot();
+ const dispatch=(target,code='Space')=>{
+  let prevented=false;
+  game.events.get('keydown')({target,code,repeat:false,preventDefault(){prevented=true;}});
+  return prevented;
+ };
+ const release=()=>game.events.get('keyup')({code:'Space'});
+ for(const id of ['play-seed','generate','pause','music-toggle','effects-toggle','map-toggle','next','resume']){
+  const target={tagName:'BUTTON',id,matches:selector=>selector==='.toolbar button:focus-visible'};
+  assert.equal(dispatch(target),false,id+' must preserve native Space activation');
+  assert.equal(game.read("keys.has('Space')"),false,id+' must not also jump');
+  release();
+ }
+ const pointerButton={tagName:'BUTTON',id:'pause',matches:()=>false};
+ assert.equal(dispatch(pointerButton),true,'Pointer-focused control retains gameplay Space');
+ assert.equal(game.read("keys.has('Space')"),true);
+ release();
+ assert.equal(dispatch({tagName:'CANVAS'}),true,'Game retains Space jump');
+ assert.equal(game.read("keys.has('Space')"),true);
+ release();
+ assert.equal(game.read("keys.has('Space')"),false);
+ console.log('PASS: focused toolbar Space activation and gameplay Space isolation');
+}
