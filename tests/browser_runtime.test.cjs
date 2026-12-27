@@ -1405,3 +1405,38 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  assert.equal(game.read("keys.has('Space')"),false);
  console.log('PASS: focused toolbar Space activation and gameplay Space isolation');
 }
+
+// Exercise the browser's real checkpoint/death/retry lifecycle as one contract.
+// Positioning is an explicit test fixture, not a claim of input-only play.
+{
+ const cases=[['forest',42,'strider'],['ember',18484,'skybound'],['twilight',12345,'bulwark']];
+ for(const [theme,seed,heroClass] of cases){
+  const game=boot(false,'?theme='+theme+'&seed='+seed+'&hero='+heroClass+'&gfxseed=91');
+  const initial=game.read('JSON.stringify({world,hero,heroAnimation,camera,score,frame,checkpointIndex,deaths,stageStartHealth})');
+  // Reach checkpoint 2 on its real static platform; the update must unlock it.
+  game.read(`(()=>{
+   const cp=world.checkpoints[1],p=world.platforms[cp.platformIndex];
+   Object.assign(hero,{x:cp.flagX,y:cp.y-hero.h,vx:0,vy:0,onGround:true,support:p});
+   update();
+  })()`);
+  assert.equal(game.read('checkpointIndex'),1,theme+' checkpoint activation');
+  // Fixture for already collected items and an opened cache. Death preserves
+  // world progress and charges the existing three-point penalty.
+  game.read("world.shards[0].got=true;world.relics[0].got=true;world.caches[0].opened=true;score=12");
+  game.read("hero.x=world.length-100;hero.y=H+201;hero.onGround=false;hero.support=null;hero.vx=0;hero.vy=1;update()");
+  assert.equal(game.read('deaths'),1,theme+' actual fall respawn');
+  assert.equal(game.read('checkpointIndex'),1);
+  assert.equal(game.read('hero.x'),game.read('world.checkpoints[1].x'));
+  assert.equal(game.read('hero.y+hero.h'),game.read('world.checkpoints[1].y'));
+  assert.equal(game.read('hero.support===world.platforms[world.checkpoints[1].platformIndex]'),true);
+  assert.equal(game.read('hero.health'),game.read('hero.maxHealth'));
+  assert.equal(game.read('score'),9);
+  assert.equal(game.read('world.shards[0].got&&world.relics[0].got&&world.caches[0].opened'),true);
+  assert.ok(game.read('camera')>=0&&game.read('camera')<=game.read('world.length-W'));
+  // Keyboard retry is distinct from death: rebuild the same deterministic world.
+  game.key('KeyT');
+  assert.equal(game.read('JSON.stringify({world,hero,heroAnimation,camera,score,frame,checkpointIndex,deaths,stageStartHealth})'),initial,
+    theme+' retry restores the exact original stage and all mutable objects');
+ }
+ console.log('PASS: checkpoint activation, actual fall respawn and exact stage retry in three biomes/classes');
+}
