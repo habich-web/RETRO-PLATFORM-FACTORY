@@ -313,8 +313,28 @@ keyboard_probe = r"""
   key(pauseControl,'keyup','ArrowRight');
   check(!keys.has('ArrowRight')&&!keyboardCodes.has('ArrowRight'),'keyboard release failed');
   check(document.activeElement===pauseControl,'gameplay moved DOM focus');
+  const map=document.getElementById('map-toggle');
+  const contrast=(a,b)=>{
+   const luminance=color=>{
+    const rgb=color.match(/\d+(?:\.\d+)?/g).slice(0,3).map(v=>Number(v)/255);
+    const linear=rgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+    return linear[0]*.2126+linear[1]*.7152+linear[2]*.0722;
+   };
+   const x=luminance(a),y=luminance(b);
+   return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  };
+  const measure=()=>{const s=getComputedStyle(map);return {ratio:contrast(s.color,s.backgroundColor),shadow:s.boxShadow};};
+  check(map.getAttribute('aria-pressed')==='false'&&map.textContent==='Map (M)','initial map state');
+  const off=measure();
+  map.focus();key(map,'keydown','KeyM');key(map,'keyup','KeyM');
+  check(showMap&&map.getAttribute('aria-pressed')==='true'&&map.textContent==='Map (M)','keyboard map state');
+  const on=measure();
+  check(off.ratio>=4.5&&on.ratio>=4.5&&off.shadow!==on.shadow,'map state contrast or inset indicator');
+  map.click();
+  check(!showMap&&map.getAttribute('aria-pressed')==='false'&&map.textContent==='Map (M)','click map state');
+
   report.textContent=JSON.stringify({styles,seedInputIsolated:true,selectIsolated:true,
-    pauseResume:true,movementRelease:true,focusRetained:true,toolbarSpaceDefault:true,synthetic:true});
+    pauseResume:true,movementRelease:true,focusRetained:true,toolbarSpaceDefault:true,mapState:true,mapContrast:{off:off.ratio,on:on.ratio},synthetic:true});
  }catch(error){report.textContent='FAIL: '+String(error);}
 })();
 </script>
@@ -330,7 +350,7 @@ with tempfile.TemporaryDirectory() as tmp:
         sys.exit("FAIL: standalone keyboard focus and operation: " + (match[1][:500] if match else "missing result"))
     result = json.loads(match[1])
     if (len(result["styles"]) != 5 or not all(result.get(field) is True for field in
-            ("seedInputIsolated", "selectIsolated", "pauseResume", "movementRelease", "focusRetained", "toolbarSpaceDefault", "synthetic"))):
+            ("seedInputIsolated", "selectIsolated", "pauseResume", "movementRelease", "focusRetained", "toolbarSpaceDefault", "mapState", "synthetic"))):
         sys.exit("FAIL: incomplete keyboard focus evidence")
     (OUT / "offline-keyboard.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print("PASS: actual Chrome standalone programmatic focus and synthetic keyboard operation")
