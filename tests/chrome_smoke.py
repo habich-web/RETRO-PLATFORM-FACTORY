@@ -299,6 +299,10 @@ keyboard_probe = r"""
   key(profile,'keyup','ArrowRight');
   const pauseControl=document.getElementById('pause');
   pauseControl.focus();
+  check(pauseControl.matches('.toolbar button:focus-visible'),'pause button lacks keyboard focus');
+  check(key(pauseControl,'keydown','Space'),'Space activation default was canceled');
+  check(!keys.has('Space')&&!keyboardCodes.has('Space'),'toolbar Space leaked gameplay');
+  key(pauseControl,'keyup','Space');
   key(pauseControl,'keydown','KeyP');key(pauseControl,'keyup','KeyP');
   check(paused&&pauseControl.textContent==='Resume','keyboard pause failed');
   key(pauseControl,'keydown','KeyP');key(pauseControl,'keyup','KeyP');
@@ -310,7 +314,7 @@ keyboard_probe = r"""
   check(!keys.has('ArrowRight')&&!keyboardCodes.has('ArrowRight'),'keyboard release failed');
   check(document.activeElement===pauseControl,'gameplay moved DOM focus');
   report.textContent=JSON.stringify({styles,seedInputIsolated:true,selectIsolated:true,
-    pauseResume:true,movementRelease:true,focusRetained:true,synthetic:true});
+    pauseResume:true,movementRelease:true,focusRetained:true,toolbarSpaceDefault:true,synthetic:true});
  }catch(error){report.textContent='FAIL: '+String(error);}
 })();
 </script>
@@ -326,7 +330,7 @@ with tempfile.TemporaryDirectory() as tmp:
         sys.exit("FAIL: standalone keyboard focus and operation: " + (match[1][:500] if match else "missing result"))
     result = json.loads(match[1])
     if (len(result["styles"]) != 5 or not all(result.get(field) is True for field in
-            ("seedInputIsolated", "selectIsolated", "pauseResume", "movementRelease", "focusRetained", "synthetic"))):
+            ("seedInputIsolated", "selectIsolated", "pauseResume", "movementRelease", "focusRetained", "toolbarSpaceDefault", "synthetic"))):
         sys.exit("FAIL: incomplete keyboard focus evidence")
     (OUT / "offline-keyboard.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print("PASS: actual Chrome standalone programmatic focus and synthetic keyboard operation")

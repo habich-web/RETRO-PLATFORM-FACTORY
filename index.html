@@ -1233,6 +1233,9 @@ function tick(timestamp){
 window.addEventListener('keydown',e=>{
  if(document.hidden)return;
  if(e.target&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+ // Keep native Space activation for keyboard-focused toolbar buttons.
+ // Mouse/touch focus and the game itself retain the existing jump binding.
+ if(e.code==='Space'&&e.target?.matches?.('.toolbar button:focus-visible'))return;
  if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code))e.preventDefault();
  if(e.repeat&&(e.code==='KeyR'||e.code==='KeyT'||e.code==='KeyP'||e.code==='KeyN'||e.code==='KeyM'))return;
  if(e.code==='KeyR')reset();
