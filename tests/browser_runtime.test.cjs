@@ -1440,3 +1440,27 @@ console.log('PASS: offscreen static objects skip canvas commands; both edges and
  }
  console.log('PASS: checkpoint activation, actual fall respawn and exact stage retry in three biomes/classes');
 }
+
+// The route map is a toggle: stable label, one shared visual/accessibility state.
+{
+ const game=boot();
+ const map=game.nodes.get('#map-toggle');
+ assert.match(html,/<button id="map-toggle" aria-pressed="false">Map \(M\)<\/button>/);
+ game.key('KeyM');
+ assert.equal(game.read('showMap'),true);
+ assert.equal(map['aria-pressed'],'true');
+ game.events.get('keydown')({code:'KeyM',repeat:true,preventDefault(){}});
+ assert.equal(game.read('showMap'),true,'Repeated M must not toggle the map');
+ assert.equal(map['aria-pressed'],'true');
+ map.fire('click');
+ assert.equal(game.read('showMap'),false);
+ assert.equal(map['aria-pressed'],'false');
+ map.fire('click');
+ game.key('KeyT');
+ assert.equal(game.read('showMap'),true,'Existing map preference survives stage retry');
+ assert.equal(map['aria-pressed'],'true');
+ game.key('KeyM');
+ assert.equal(game.read('showMap'),false);
+ assert.equal(map['aria-pressed'],'false');
+ console.log('PASS: map toggle accessibility state, keyboard repeat and stage retry');
+}
