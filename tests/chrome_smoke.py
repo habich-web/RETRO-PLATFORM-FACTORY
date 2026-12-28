@@ -1031,8 +1031,10 @@ profile_restart_probe = r"""
    report.textContent='PASS: disabled';return;
   }
   const snapshot=()=>window.PlatformFrameTimingEvidence.snapshot();
+  check(!document.hidden&&!paused&&!won,'profile not active');
+  frameProfileReset(true);
   for(let i=0;i<=120;i++)frameProfileRecord(i*16);
-  check(snapshot().complete&&snapshot().statistics.median_ms===16,'initial sample');
+  check(snapshot().complete&&snapshot().statistics.median_ms===16,'initial sample: '+JSON.stringify(snapshot()));
   check(panel.textContent.includes(':\n{'),'JSON not on a new line');
   const before=JSON.stringify({seed,hero,frame,elapsedFrames,paused});
   button.click();
@@ -1050,7 +1052,8 @@ with tempfile.TemporaryDirectory() as tmp:
     page = Path(tmp) / 'frame-profile-restart.html'
     shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
-    page.write_text(source.replace('</html>', profile_restart_probe + '</html>'), encoding='utf-8')
+    page.write_text(source.replace('<script>', visibility_fixture + '<script>', 1)
+                    .replace('</html>', profile_restart_probe + '</html>', 1), encoding='utf-8')
     for enabled in (False, True):
         url = page.as_uri() + '?seed=18484&theme=forest&hero=strider'
         if enabled:
