@@ -1012,3 +1012,55 @@ with tempfile.TemporaryDirectory() as tmp:
         sys.exit('FAIL: incomplete mobile visibility evidence seed 18484')
     (OUT / 'mobile-visibility.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
     print('PASS: Chromium mobile viewport, repeated synthetic background/resume, single frame chain and canvas draw')
+
+# Real Chrome DOM and click wiring for the opt-in frame profile, with explicitly
+# controlled timestamps. This is not a physical-device performance measurement.
+profile_restart_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='frame-profile-restart-result';document.body.append(report);
+ try {
+  const button=document.getElementById('frame-profile-restart');
+  const panel=document.getElementById('frame-profile');
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  const visible=node=>!node.hidden&&getComputedStyle(node).display!=='none';
+  const enabled=location.search.includes('qa-frame-profile=1');
+  check(visible(button)===enabled&&visible(panel)===enabled,'opt-in visibility');
+  if(!enabled){
+   check(typeof window.PlatformFrameTimingEvidence==='undefined','unexpected profile');
+   report.textContent='PASS: disabled';return;
+  }
+  const snapshot=()=>window.PlatformFrameTimingEvidence.snapshot();
+  check(!document.hidden&&!paused&&!won,'profile not active');
+  frameProfileReset(true);
+  for(let i=0;i<=120;i++)frameProfileRecord(i*16);
+  check(snapshot().complete&&snapshot().statistics.median_ms===16,'initial sample: '+JSON.stringify(snapshot()));
+  check(panel.textContent.includes(':\n{'),'JSON not on a new line');
+  const before=JSON.stringify({seed,hero,frame,elapsedFrames,paused});
+  button.click();
+  check(snapshot().sample_count===0&&snapshot().context===null,'click did not clear measurement');
+  check(JSON.stringify({seed,hero,frame,elapsedFrames,paused})===before,'click changed gameplay');
+  for(let i=0;i<=120;i++)frameProfileRecord(3000+i*32);
+  check(snapshot().complete&&snapshot().sample_count===120&&snapshot().statistics.median_ms===32,'second sample');
+  check(!snapshot().physical_device_verified&&!snapshot().gpu_time_verified,'false device evidence');
+  report.textContent='PASS: enabled';
+ }catch(error){report.textContent='FAIL: '+String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'frame-profile-restart.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    page.write_text(source.replace('<script>', visibility_fixture + '<script>', 1)
+                    .replace('</html>', profile_restart_probe + '</html>', 1), encoding='utf-8')
+    for enabled in (False, True):
+        url = page.as_uri() + '?seed=18484&theme=forest&hero=strider'
+        if enabled:
+            url += '&qa-frame-profile=1'
+        dom = run(['--dump-dom'], url).stdout
+        expected = 'enabled' if enabled else 'disabled'
+        if f'<pre id="frame-profile-restart-result">PASS: {expected}</pre>' not in dom:
+            match = re.search(r'<pre id="frame-profile-restart-result">([^<]+)</pre>', dom)
+            sys.exit('FAIL: Chrome frame profile restart: ' + (match[1] if match else 'missing result'))
+    print('PASS: Chrome opt-in frame profile visibility, second sample and unchanged game state (synthetic timestamps)')

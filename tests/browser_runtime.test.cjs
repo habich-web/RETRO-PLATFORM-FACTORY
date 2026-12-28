@@ -29,8 +29,9 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-toggle','#effects-volume','#play-seed','#generate','#status','#frame-profile'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-toggle','#effects-volume','#play-seed','#generate','#status','#frame-profile','#frame-profile-restart'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
+ nodes.get('#frame-profile-restart').hidden=true;
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
  nodes.get('#profile').value='precision';nodes.get('#theme').value='forest';nodes.get('#mode').value='campaign';nodes.get('#hero-class').value='strider';
@@ -65,6 +66,9 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  const measured=boot(false,'?seed=18484&theme=forest&qa-frame-profile=1');
  const snapshot=()=>JSON.parse(measured.read('JSON.stringify(window.PlatformFrameTimingEvidence.snapshot())'));
  assert.equal(normal.read('typeof window.PlatformFrameTimingEvidence'),'undefined');
+ assert.equal(normal.nodes.get('#frame-profile-restart').hidden,true);
+ assert.equal(normal.nodes.get('#frame-profile-restart').listeners.has('click'),false);
+ assert.equal(measured.nodes.get('#frame-profile-restart').hidden,false);
  measured.frames(60,12);normal.frames(60,12);
  assert.equal(snapshot().sample_count,11);assert.equal(snapshot().statistics,null);
  assert.equal(measured.read('JSON.stringify({world,hero,frame,elapsedFrames})'),
@@ -77,6 +81,18 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  assert.equal(result.gpu_time_verified,false);assert.equal(result.physical_device_verified,false);
  assert.equal(result.context.seed,18484);
  measured.frames(30,20);assert.deepEqual(snapshot(),result,'A completed sample is frozen');
+ const marker='Frame profile (browser callbacks only; no GPU timing):\n';
+ assert.ok(measured.nodes.get('#frame-profile').textContent.startsWith(marker));
+ assert.deepEqual(JSON.parse(measured.nodes.get('#frame-profile').textContent.slice(marker.length)),result);
+ const gameBefore=measured.read('JSON.stringify({world,hero,frame,elapsedFrames,paused})');
+ measured.nodes.get('#frame-profile-restart').fire('click');
+ assert.equal(snapshot().sample_count,0);
+ assert.equal(snapshot().context,null);
+ assert.equal(snapshot().statistics,null);
+ assert.equal(measured.read('JSON.stringify({world,hero,frame,elapsedFrames,paused})'),gameBefore);
+ measured.frames(30,121);
+ assert.ok(Math.abs(snapshot().statistics.median_ms-1000/30)<1e-8);
+ assert.equal(snapshot().sample_count,120);
  measured.key('KeyT');assert.equal(snapshot().sample_count,0);
  measured.frames(60,10);
  measured.document.hidden=true;measured.events.get('document:visibilitychange')();
