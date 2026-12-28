@@ -813,6 +813,37 @@ for(const variant of ['forest','ember','twilight']){
 }
 console.log('PASS: seeded boss appearances and four telegraphed poses for all three variants');
 
+// Damage/recovery cues remain visible without periodic opacity changes in reduced motion.
+{
+ const game=boot();
+ const result=JSON.parse(game.read(`(()=>{
+  const original=rect,savedAlpha=ctx.globalAlpha,rows=[];
+  const boss={variant:'forest',x:200,y:160,w:56,h:58,health:3,maxHealth:3,hitCooldown:15,attackTimer:0,shots:[]};
+  const recipe=bossArtRecipe(18484,boss.variant);
+  hero.invuln=75;hero.dashFrames=0;
+  const before=JSON.stringify({hero,boss});
+  try{
+   for(const reduced of [false,true]){
+    cameraMotionPreference.matches=reduced;
+    for(const frame of [0,4]){
+     const heroAlpha=[],bossAlpha=[];
+     rect=()=>heroAlpha.push(ctx.globalAlpha);drawHeroSprite(hero,heroAnimation,frame);
+     rect=()=>bossAlpha.push(ctx.globalAlpha);drawBossSprite(boss,frame,recipe);
+     rows.push({reduced,frame,heroAlpha:heroAlpha[0],bossAlpha:bossAlpha[0],restored:ctx.globalAlpha});
+    }
+   }
+   cameraMotionPreference.matches=true;hero.invuln=0;boss.hitCooldown=0;
+   const healthy=[];rect=()=>healthy.push(ctx.globalAlpha);
+   drawHeroSprite(hero,heroAnimation,0);drawBossSprite(boss,0,recipe);
+   return JSON.stringify({rows,unchanged:before===JSON.stringify({hero:{...hero,invuln:75},boss:{...boss,hitCooldown:15}}),healthy});
+  }finally{rect=original;ctx.globalAlpha=savedAlpha;}
+ })()`));
+ assert.deepEqual(result.rows.map(r=>[r.heroAlpha,r.bossAlpha]),[[.45,.55],[1,1],[.8,.8],[.8,.8]]);
+ assert.ok(result.rows.every(r=>r.restored===1));
+ assert.ok(result.unchanged);assert.ok(result.healthy.every(alpha=>alpha===1));
+}
+console.log('PASS: live reduced-motion preference replaces recovery flashing with steady visual cues');
+
 // Integrated real draw dispatch: all painters coexist on each generated theme.
 // Drawing cannot change the gameplay state, including active mobile gestures.
 for(const theme of ['forest','ember','twilight']){
