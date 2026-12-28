@@ -631,13 +631,15 @@ function drawBossSprite(e,t,recipe){
  const pose=bossVisualPose(e,t,recipe),variant=e.variant;
  const armor=variant==='ember'?['#833747','#f3a156','#ffe3aa']:
   variant==='twilight'?['#315779','#8ee9ec','#cceaff']:['#376e59','#b6dd86','#edfcbb'];
- const [plate,trim,light]=armor,ink='#252339',gait=pose.state==='patrol'?pose.gait:0;
+ const reducedMotion=Boolean(cameraMotionPreference?.matches);
+ const [plate,trim,light]=armor,ink='#252339',gait=pose.state==='patrol'&&!reducedMotion?pose.gait:0;
  const compressed=pose.state==='windup'?Math.round(pose.charge*5):pose.state==='hurt'?3:0;
- const top=compressed+(pose.state==='patrol'?pose.bob:0),shoulder=recipe.shoulder;
+ const top=compressed+(pose.state==='patrol'&&!reducedMotion?pose.bob:0),shoulder=recipe.shoulder;
  const paint=(x,y,w,h,c)=>rect(e.x+x,e.y+y,w,h,c);
  const originalAlpha=ctx.globalAlpha;
  // Keep the eye and attack source visible on the left, where real shots leave.
- ctx.globalAlpha=e.hitCooldown>0&&t%6<3?.55:1;
+ // Keep a steady recovery cue in reduced-motion mode, without periodic flashing.
+ ctx.globalAlpha=e.hitCooldown>0?(reducedMotion ? .8 : t%6<3 ? .55 : 1):1;
  paint(6,43+gait,18,15-gait,ink);paint(32,43-gait,18,15+gait,ink);
  paint(6,54+Math.min(0,gait),20,4,trim);paint(30,54+Math.min(0,-gait),20,4,trim);
  paint(4,10+top,48,37-top,ink);paint(8,13+top,40,30-top,plate);
@@ -726,7 +728,7 @@ function drawHeroSprite(hero,style,t){
  const pose=PlatformFactory.sampleHeroPose(style,hero,t),cfg=PlatformFactory.HEROES[hero.heroClass];
  const ink='#30253f',accent=style.accent,face=pose.facing,top=pose.bob,lean=pose.lean;
  const paint=(x,y,w,h,color)=>rect(hero.x+(face===-1?hero.w-x-w:x),hero.y+y,w,h,color);
- const opacity=hero.invuln>0&&t%8<4?.45:1;
+ const opacity=hero.invuln>0?(cameraMotionPreference?.matches ? .8 : t%8<4 ? .45 : 1):1;
  if(pose.state==='dash'){
   ctx.globalAlpha=.23;paint(-17,5,28,34,'#94f3ff');paint(-28,14,20,16,'#94f3ff');
  }
