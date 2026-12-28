@@ -918,3 +918,97 @@ with tempfile.TemporaryDirectory() as tmp:
         sys.exit('FAIL: missing-generator startup diagnostic: ' + json.dumps(report))
     (OUT / 'missing-generator-startup.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     print('PASS: actual Chrome reports missing generator and static seed control remains focusable')
+
+# Mobile-sized actual Chromium DOM/canvas probe with a controlled visibility
+# property and RAF clock. Native OS backgrounding is deliberately not claimed.
+visibility_fixture = r"""
+<script>
+window.qaVisibility = {hidden:false, next:0, pending:new Map()};
+Object.defineProperty(document,'hidden',{configurable:true,get:()=>qaVisibility.hidden});
+window.requestAnimationFrame=fn=>{
+ const id=qaVisibility.next++;
+ qaVisibility.pending.set(id,fn);
+ return id;
+};
+window.cancelAnimationFrame=id=>qaVisibility.pending.delete(id);
+</script>
+"""
+visibility_probe = r"""
+<script>
+(() => {
+ const report=document.createElement('pre');report.id='mobile-visibility-result';document.body.append(report);
+ try {
+  const q=window.qaVisibility;
+  const check=(ok,message)=>{if(!ok)throw Error('seed '+seed+': '+message);};
+  const key=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}));
+  const visibility=hidden=>{
+   q.hidden=hidden;
+   document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const paint=time=>{
+   check(q.pending.size===1,'expected exactly one pending frame');
+   const [id,fn]=q.pending.entries().next().value;
+   q.pending.delete(id);fn(time);
+   check(q.pending.size===1,'frame did not schedule exactly one successor');
+  };
+  check(innerWidth<=520,'mobile viewport fixture not applied');
+  check(q.pending.size===1,'startup has more than one animation chain');
+  check(!paused,'startup unexpectedly paused');
+  let time=0;
+  paint(time);paint(time+=1000/60);
+  const started=elapsedFrames;
+  check(started>0,'startup canvas simulation not advancing');
+  // Simulate three long background intervals; the exposed clock must never
+  // catch up a hidden interval or apply keys held before suspension.
+  for(let i=0;i<3;i++){
+   key('keydown','ArrowRight');
+   check(keys.has('ArrowRight'),'pre-background key not held');
+   visibility(true);visibility(true);
+   const frozen=elapsedFrames;
+   check(paused&&q.pending.size===0&&keys.size===0,'background failed to clear/pause');
+   key('keydown','ArrowRight');key('keydown','KeyP');
+   check(paused&&keys.size===0&&q.pending.size===0,'hidden input affected state');
+   time+=60000;
+   visibility(false);visibility(false);
+   check(paused&&q.pending.size===1,'return must schedule just one paused frame');
+   paint(time);
+   check(elapsedFrames===frozen,'paused return advanced simulation');
+   document.getElementById('pause').click();
+   check(!paused&&keys.size===0,'explicit resume failed or input leaked');
+   paint(time+=1000/60);
+   check(elapsedFrames===frozen,'first resumed frame caught up hidden time');
+   paint(time+=1000/60);
+   check(elapsedFrames===frozen+1,'second resumed frame did not advance once');
+  }
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  check(pixels.some((value,index)=>index%4!==3&&value!==0),'canvas blank after resume');
+  report.textContent=JSON.stringify({seed,cycles:3,viewport:innerWidth,framesAdvanced:elapsedFrames-started,
+   singleChain:true,hiddenInputCleared:true,explicitResume:true,canvasDrawn:true,
+   syntheticVisibility:true,syntheticRAF:true});
+ }catch(error){report.textContent='FAIL: '+String(error);}
+})();
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / 'mobile-visibility.html'
+    shutil.copyfile(ROOT / 'generator.js', page.parent / 'generator.js')
+    source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    if source.count('<script>') < 1 or source.count('</html>') != 1:
+        sys.exit('FAIL: visibility probe source assumptions changed')
+    page.write_text(source.replace('<script>', visibility_fixture + '<script>', 1)
+                    .replace('</html>', visibility_probe + '</html>', 1), encoding='utf-8')
+    dom = run(['--window-size=480,800', '--dump-dom'],
+              page.as_uri() + '?seed=18484&theme=forest&hero=strider').stdout
+    match = re.search(r'<pre id="mobile-visibility-result">([^<]+)</pre>', dom)
+    if not match or not match[1].startswith('{'):
+        (OUT / 'mobile-visibility-failure.html').write_text(dom, encoding='utf-8')
+        sys.exit('FAIL: Chromium synthetic mobile visibility probe seed 18484: ' +
+                 (match[1][:500] if match else 'missing result'))
+    result = json.loads(match[1])
+    if (result.get('seed') != 18484 or result.get('cycles') != 3 or
+            result.get('framesAdvanced') != 3 or
+            not all(result.get(field) is True for field in ('singleChain','hiddenInputCleared',
+                     'explicitResume','canvasDrawn','syntheticVisibility','syntheticRAF'))):
+        sys.exit('FAIL: incomplete mobile visibility evidence seed 18484')
+    (OUT / 'mobile-visibility.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+    print('PASS: Chromium mobile viewport, repeated synthetic background/resume, single frame chain and canvas draw')
