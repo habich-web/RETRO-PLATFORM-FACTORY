@@ -29,7 +29,7 @@ function boot(reducedMotion=false,query='',storageDenied=false){
   set(target,key,value){target[key]=value;return true}
  });
  const canvas=makeNode();canvas.getContext=()=>ctx;
- for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-toggle','#effects-volume','#play-seed','#generate','#status'])nodes.set(id,makeNode());
+ for(const id of ['#profile','#theme','#seed','#mode','#hero-class','#map-toggle','#next','#resume','#pause','#music-toggle','#music-volume','#effects-toggle','#effects-volume','#play-seed','#generate','#status','#frame-profile'])nodes.set(id,makeNode());
  for(const id of ['#mobile-control-mode','#modern-touch-controls','.touch-controls.legacy','#mobile-stick','#stick-base','#stick-knob','#mobile-action'])nodes.set(id,makeNode());
  nodes.get('#mobile-control-mode').value='modern';
  nodes.set('#game',canvas);
@@ -58,6 +58,39 @@ function boot(reducedMotion=false,query='',storageDenied=false){
  function key(code){events.get('keydown')({code,repeat:false,preventDefault(){}})}
  return {read,frames,key,events,nodes,touch,storage,window,document,get frameRequests(){return frameRequests},get pendingFrame(){return nextFrame!==null}};
 }
+
+// Opt-in local RAF interval profile: no synthetic samples are claimed as physical-device evidence.
+{
+ const normal=boot(false,'?seed=18484&theme=forest');
+ const measured=boot(false,'?seed=18484&theme=forest&qa-frame-profile=1');
+ const snapshot=()=>JSON.parse(measured.read('JSON.stringify(window.PlatformFrameTimingEvidence.snapshot())'));
+ assert.equal(normal.read('typeof window.PlatformFrameTimingEvidence'),'undefined');
+ measured.frames(60,12);normal.frames(60,12);
+ assert.equal(snapshot().sample_count,11);assert.equal(snapshot().statistics,null);
+ assert.equal(measured.read('JSON.stringify({world,hero,frame,elapsedFrames})'),
+  normal.read('JSON.stringify({world,hero,frame,elapsedFrames})'),'Profiling must not alter gameplay');
+ measured.key('KeyP');measured.frames(30,8);assert.equal(snapshot().sample_count,0);
+ measured.key('KeyP');measured.frames(60,121);
+ let result=snapshot();assert.equal(result.complete,true);assert.equal(result.sample_count,120);
+ assert.ok(Math.abs(result.statistics.median_ms-1000/60)<1e-8);
+ assert.ok(Math.abs(result.statistics.p95_ms-1000/60)<1e-8);
+ assert.equal(result.gpu_time_verified,false);assert.equal(result.physical_device_verified,false);
+ assert.equal(result.context.seed,18484);
+ measured.frames(30,20);assert.deepEqual(snapshot(),result,'A completed sample is frozen');
+ measured.key('KeyT');assert.equal(snapshot().sample_count,0);
+ measured.frames(60,10);
+ measured.document.hidden=true;measured.events.get('document:visibilitychange')();
+ assert.equal(snapshot().sample_count,0);
+ measured.document.hidden=false;measured.events.get('document:visibilitychange')();measured.key('KeyP');
+ measured.frames(30,121);assert.ok(Math.abs(snapshot().statistics.median_ms-1000/30)<1e-8);
+ measured.events.get('resize')();assert.equal(snapshot().sample_count,0);
+ measured.frames(60,5);measured.read('frameProfileRecord(NaN)');assert.equal(snapshot().sample_count,0);
+ measured.frames(60,6);measured.read('cameraMotionPreference.matches=true');measured.frames(60,1);
+ assert.equal(snapshot().sample_count,0);assert.equal(snapshot().context.reduced_motion,true);
+ measured.frames(60,5);measured.key('KeyM');measured.frames(60,1);
+ assert.equal(snapshot().sample_count,0);assert.equal(snapshot().context.map_visible,true);
+}
+console.log('PASS: bounded opt-in callback profile, context isolation, pause/visibility resets and gameplay isolation');
 
 // Route map legend and markers must differ by shape, not just color.
 {

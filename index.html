@@ -87,6 +87,7 @@ kbd{border:1px solid #81739e}
 </div>
 <p><kbd>A</kbd>/<kbd>D</kbd> or arrows: move · <kbd>Space</kbd>/<kbd>W</kbd>/<kbd>↑</kbd>: jump · <kbd>Shift</kbd>/<kbd>K</kbd>: dash · <kbd>P</kbd>: pause · <kbd>T</kbd>: retry · <kbd>R</kbd>: new run · <kbd>N</kbd>: next world · <kbd>M</kbd>: route map · Gamepad supported</p>
 <p id="status" aria-live="polite">Find the portal. Collect sky relics, jump over spikes and activate checkpoint flags.</p>
+<pre id="frame-profile" hidden style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></pre>
 </main>
 
 <div id="startup-diagnostic" role="alert" style="display:none;margin:10px 0;padding:12px;border:2px solid #ffb86c;border-radius:8px;background:#302139;color:#fff;white-space:pre-wrap;overflow-wrap:anywhere"></div>
@@ -191,6 +192,61 @@ if(qaAttemptState)window.PlatformAttemptEvidence=Object.freeze({
  }
 });
 const cameraMotionPreference=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
+// Local, opt-in callback timing. This measures RAF intervals, not GPU time or device certification.
+const FRAME_PROFILE_LIMIT=120;
+const frameProfilePanel=/(?:[?&])qa-frame-profile=1(?:&|$)/.test(window.location?.search||'')
+ ? document.querySelector('#frame-profile'):null;
+const frameProfile=frameProfilePanel?{previous:null,intervals:[],context:null}:null;
+function frameProfileSnapshot(){
+ if(!frameProfile)return null;
+ const {context,intervals}=frameProfile,complete=intervals.length===FRAME_PROFILE_LIMIT;
+ let statistics=null;
+ if(complete){
+  const sorted=intervals.slice().sort((a,b)=>a-b),mid=sorted.length/2;
+  statistics={median_ms:(sorted[mid-1]+sorted[mid])/2,p95_ms:sorted[Math.ceil(.95*sorted.length)-1],
+   max_ms:sorted[sorted.length-1]};
+ }
+ return {schema:1,kind:'browser-animation-callback-intervals',producer_authenticated:false,
+  gpu_time_verified:false,physical_device_verified:false,complete,sample_count:intervals.length,
+  context:context?{...context}:null,statistics};
+}
+function frameProfileReset(force=false){
+ if(!frameProfile)return;
+ frameProfile.previous=null;
+ if(!force&&frameProfile.intervals.length===FRAME_PROFILE_LIMIT)return;
+ frameProfile.intervals=[];frameProfile.context=null;
+ const message='Frame profile: collecting 120 consecutive active browser intervals…';
+ if(frameProfilePanel.textContent!==message)frameProfilePanel.textContent=message;
+}
+function frameProfileRecord(timestamp){
+ if(!frameProfile)return;
+ if(document.hidden||paused||won){frameProfileReset();return;}
+ if(!Number.isFinite(timestamp)){frameProfileReset();return;}
+ const width=window.innerWidth??null,height=window.innerHeight??null,dpr=window.devicePixelRatio??null,
+  reducedMotion=!!cameraMotionPreference?.matches;
+ if(frameProfile.context&&(frameProfile.context.viewport_width!==width||
+    frameProfile.context.viewport_height!==height||frameProfile.context.device_pixel_ratio!==dpr||
+    frameProfile.context.reduced_motion!==reducedMotion||frameProfile.context.map_visible!==showMap))
+  frameProfileReset(true);
+ if(frameProfile.intervals.length===FRAME_PROFILE_LIMIT)return;
+ if(!frameProfile.context)frameProfile.context={seed,rootSeed,rootGraphicsSeed,stage:campaignLevel,theme:world.theme,
+  hero:hero.heroClass,profile:world.profile,canvas_width:W,canvas_height:H,
+  viewport_width:width,viewport_height:height,device_pixel_ratio:dpr,reduced_motion:reducedMotion,map_visible:showMap};
+ if(frameProfile.previous!==null){
+  const delta=timestamp-frameProfile.previous;
+  if(!Number.isFinite(delta)||delta<=0){frameProfileReset();return;}
+  frameProfile.intervals.push(delta);
+ }
+ frameProfile.previous=timestamp;
+ if(frameProfile.intervals.length===FRAME_PROFILE_LIMIT){
+  const result=frameProfileSnapshot();
+  frameProfilePanel.textContent='Frame profile (browser callbacks only; no GPU timing):\\n'+JSON.stringify(result,null,2);
+ }
+}
+if(frameProfile){
+ frameProfilePanel.hidden=false;
+ window.PlatformFrameTimingEvidence=Object.freeze({snapshot:frameProfileSnapshot});
+}
 const clock=PlatformFactory.createFixedClock(update);
 function updateCamera(snap=false){
  camera=PlatformFactory.followCamera(camera,hero,world.length,W,{snap,reducedMotion:!!cameraMotionPreference?.matches});
@@ -213,6 +269,7 @@ function campaignTotals(){
 }
 function stageTitle(){return ['VERDANT RUINS','EMBER CANYONS','TWILIGHT PEAKS'][['forest','ember','twilight'].indexOf(world.theme)];}
 function loadLevel(index,carryHealth=null){
+ frameProfileReset(true);
  stopSoundCue();stopMusicVoice();
  qaEndAttempt(false,'stage-replaced');
  campaignLevel=index;
@@ -315,7 +372,7 @@ function toggleMap(){
 }
 function togglePause(force){
  if(won)return;
- paused=force===undefined?!paused:Boolean(force);if(paused){stopSoundCue();stopMusicVoice();}clearInput();clock.reset();
+ paused=force===undefined?!paused:Boolean(force);frameProfileReset();if(paused){stopSoundCue();stopMusicVoice();}clearInput();clock.reset();
  pauseButton.textContent=paused?'Resume':'Pause';
  status.textContent=paused?'Paused — press P or Resume to continue.':'Go! Reach the violet portal.';
 }
@@ -1227,11 +1284,11 @@ function scheduleTick(){
 }
 function tick(timestamp){
  animationFrameId=null;
- if(document.hidden){clock.reset();return;}
+ if(document.hidden){frameProfileReset();clock.reset();return;}
  if(paused||won)clock.reset();
  else clock.tick(timestamp);
  try{musicTick();}catch{musicEnabled=false;stopMusicVoice();musicButton.textContent='Music off';musicButton.setAttribute('aria-pressed','false');}
- draw();scheduleTick();
+ draw();frameProfileRecord(timestamp);scheduleTick();
 }
 window.addEventListener('keydown',e=>{
  if(document.hidden)return;
@@ -1249,11 +1306,11 @@ window.addEventListener('keydown',e=>{
  else {keyboardCodes.add(e.code);keys.add(e.code);}
 });
 window.addEventListener('keyup',e=>{keyboardCodes.delete(e.code);releaseCode(e.code);});
-window.addEventListener('resize',()=>{cancelTouchInput();});
+window.addEventListener('resize',()=>{cancelTouchInput();frameProfileReset(true);});
 window.addEventListener('blur',()=>{clearInput();if(!paused&&!won)togglePause(true);});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
-  clearInput();if(!paused&&!won)togglePause(true);
+  frameProfileReset();clearInput();if(!paused&&!won)togglePause(true);
   if(animationFrameId!==null){cancelAnimationFrame(animationFrameId);animationFrameId=null;}
   clock.reset();
  }else{clock.reset();scheduleTick();}
