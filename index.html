@@ -71,7 +71,7 @@ kbd{border:1px solid #81739e}
 <option value="bulwark">Bulwark — Five Hearts</option>
 </select></label>
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" aria-label="World seed"></label>
-<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><label>Music volume <input id="music-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume"></label><button id="effects-toggle" aria-pressed="false">Effects off</button><label>Effects volume <input id="effects-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Effects volume"></label><button id="map-toggle" aria-pressed="false">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button>
+<button id="play-seed">Play seed</button><button id="generate">New run</button><button id="pause">Pause</button><button id="music-toggle" aria-pressed="false">Music off</button><label>Music volume <input id="music-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume"></label><button id="effects-toggle" aria-pressed="false">Effects off</button><label>Effects volume <input id="effects-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Effects volume"></label><button id="map-toggle" aria-pressed="false">Map (M)</button><button id="next" disabled>Next world (N)</button><button id="resume">Resume saved campaign</button><button id="frame-profile-restart" type="button" hidden>Measure frames again</button>
 </div>
 <canvas id="game" width="960" height="540" aria-label="Platform game" role="img"></canvas>
 <label class="mobile-input-mode">Touch controls <select id="mobile-control-mode" aria-label="Touch control layout"><option value="modern">Floating stick + swipe dash</option><option value="classic">Classic buttons</option></select></label>
@@ -197,6 +197,7 @@ const FRAME_PROFILE_LIMIT=120;
 const frameProfilePanel=/(?:[?&])qa-frame-profile=1(?:&|$)/.test(window.location?.search||'')
  ? document.querySelector('#frame-profile'):null;
 const frameProfile=frameProfilePanel?{previous:null,intervals:[],context:null}:null;
+const frameProfileRestart=document.querySelector('#frame-profile-restart');
 function frameProfileSnapshot(){
  if(!frameProfile)return null;
  const {context,intervals}=frameProfile,complete=intervals.length===FRAME_PROFILE_LIMIT;
@@ -240,11 +241,13 @@ function frameProfileRecord(timestamp){
  frameProfile.previous=timestamp;
  if(frameProfile.intervals.length===FRAME_PROFILE_LIMIT){
   const result=frameProfileSnapshot();
-  frameProfilePanel.textContent='Frame profile (browser callbacks only; no GPU timing):\\n'+JSON.stringify(result,null,2);
+  frameProfilePanel.textContent='Frame profile (browser callbacks only; no GPU timing):\n'+JSON.stringify(result,null,2);
  }
 }
 if(frameProfile){
  frameProfilePanel.hidden=false;
+ frameProfileRestart.hidden=false;
+ frameProfileRestart.addEventListener('click',()=>frameProfileReset(true));
  window.PlatformFrameTimingEvidence=Object.freeze({snapshot:frameProfileSnapshot});
 }
 const clock=PlatformFactory.createFixedClock(update);
